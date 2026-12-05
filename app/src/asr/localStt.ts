@@ -1,14 +1,15 @@
 // On-phone speech recognition: same SttClient interface as stt.ts, but the audio never leaves the device.
-// sherpa-onnx zipformer small-ru (vosk) runs in a Web Worker; see worker.ts.
+// A sherpa-onnx zipformer model (see modelStore.ts) runs in a Web Worker; see worker.ts.
 import type { SttClient } from './stt'
 import type { Reply, Request } from './worker'
+import type { ModelInfo } from './modelStore'
 
 export interface LocalStt extends SttClient {
   /** Resolves when the model is loaded (rejects with the reason if not). */
   ready: Promise<void>
 }
 
-export function startLocalStt(onText: (text: string) => void, onError?: (err: unknown) => void): LocalStt {
+export function startLocalStt(model: Pick<ModelInfo, 'id' | 'kind'>, onText: (text: string) => void, onError?: (err: unknown) => void): LocalStt {
   const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
   const send = (r: Request, transfer: Transferable[] = []) => worker.postMessage(r, transfer)
   // One growing buffer for the utterance: no allocation per BLE frame, converted to float in the worker.
@@ -33,8 +34,7 @@ export function startLocalStt(onText: (text: string) => void, onError?: (err: un
     rejectReady(err)
     onError?.(err)
   }
-  // the worker resolves URLs against its own script, so hand it an absolute one
-  send({ kind: 'create', base: new URL(import.meta.env.BASE_URL + 'models/ru-small/', document.baseURI).href })
+  send({ kind: 'create', model: { id: model.id, kind: model.kind } })
 
   return {
     ready,

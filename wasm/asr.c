@@ -1,25 +1,58 @@
-// Thin layer over the sherpa-onnx C API: offline transducer, greedy search, so JS never builds config structs.
+// Thin layer over the sherpa-onnx C API: offline models (transducer, Whisper, CTC, SenseVoice, Paraformer), so JS never builds config structs.
 // Approach borrowed from github.com/ymkthr/train-jp (packages/even-g2-asr), adapted for the Russian zipformer.
 #include <stdlib.h>
 #include <string.h>
 
 #include "sherpa-onnx/c-api/c-api.h"
 
-const SherpaOnnxOfflineRecognizer *asr_create(const char *encoder, const char *decoder, const char *joiner,
-                                              const char *tokens) {
-  SherpaOnnxOfflineRecognizerConfig c;
-  memset(&c, 0, sizeof(c));
-  c.feat_config.sample_rate = 16000;
-  c.feat_config.feature_dim = 80;
-  c.model_config.transducer.encoder = encoder;
-  c.model_config.transducer.decoder = decoder;
-  c.model_config.transducer.joiner = joiner;
-  c.model_config.tokens = tokens;
-  c.model_config.num_threads = 1;
-  c.model_config.provider = "cpu";
-  c.model_config.model_type = "transducer";
-  c.decoding_method = "greedy_search";
-  return SherpaOnnxCreateOfflineRecognizer(&c);
+// kind: 0 transducer (a=encoder b=decoder c=joiner), 1 Whisper (a=encoder b=decoder, lang "" = detect),
+// 2 NeMo CTC (a=model), 3 SenseVoice (a=model, lang), 4 Paraformer (a=model), 5 NeMo transducer (like 0).
+const SherpaOnnxOfflineRecognizer *asr_create(int kind, const char *a, const char *b, const char *c, const char *tokens,
+                                              const char *lang) {
+  SherpaOnnxOfflineRecognizerConfig cfg;
+  memset(&cfg, 0, sizeof(cfg));
+  cfg.feat_config.sample_rate = 16000;
+  cfg.feat_config.feature_dim = 80;
+  SherpaOnnxOfflineModelConfig *m = &cfg.model_config;
+  m->tokens = tokens;
+  m->num_threads = 1;
+  m->provider = "cpu";
+  switch (kind) {
+    case 0:
+      m->transducer.encoder = a;
+      m->transducer.decoder = b;
+      m->transducer.joiner = c;
+      m->model_type = "transducer";
+      break;
+    case 1:
+      m->whisper.encoder = a;
+      m->whisper.decoder = b;
+      m->whisper.language = lang ? lang : "";
+      m->whisper.task = "transcribe";
+      m->whisper.tail_paddings = -1;
+      break;
+    case 2:
+      m->nemo_ctc.model = a;
+      break;
+    case 3:
+      m->sense_voice.model = a;
+      m->sense_voice.language = lang ? lang : "";
+      m->sense_voice.use_itn = 1;
+      break;
+    case 4:
+      m->paraformer.model = a;
+      break;
+    case 5:
+      m->transducer.encoder = a;
+      m->transducer.decoder = b;
+      m->transducer.joiner = c;
+      m->model_type = "nemo_transducer";
+      break;
+    default:
+      return NULL;
+  }
+  cfg.decoding_method = "greedy_search";
+  return SherpaOnnxCreateOfflineRecognizer(&cfg);
 }
 
 // The caller frees the returned string.

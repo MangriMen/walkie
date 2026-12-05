@@ -23,7 +23,7 @@ from websockets.datastructures import Headers
 from websockets.http11 import Response
 
 PORT = int(os.environ.get("RELAY_PORT", "8766"))
-ROOM_RE = re.compile(r"^[A-Z0-9]{4,6}$")
+ROOM_RE = re.compile(r"^[A-Z0-9]{8}$")
 HISTORY = 100        # messages kept per room for catch-up
 MAX_TEXT = 500
 MAX_ROOM_USERS = 20

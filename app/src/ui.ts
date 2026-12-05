@@ -1,3 +1,5 @@
+import { LANG_NAMES, langLabel, parseRepo } from './asr/modelStore'
+
 export type Status = 'connecting' | 'listening' | 'paused' | 'error'
 
 let titleEl: HTMLElement
@@ -5,25 +7,60 @@ let statusEl: HTMLElement
 let feedEl: HTMLElement
 let joinEl: HTMLFormElement
 let leaveEl: HTMLButtonElement
+let footerEl: HTMLElement
+let sheetEl: HTMLDialogElement
+
+const HINT = '8 letters or digits. Everyone with the same code hears each other.'
+
+const ICON_MIC =
+  '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V22h2v-3.1A7 7 0 0 0 19 12h-2Z"/></svg>'
 
 export function mountUi() {
   const app = document.querySelector<HTMLDivElement>('#app')!
   app.innerHTML = `
-    <main class="panel">
-      <header>
-        <div>
+    <main class="app">
+      <header class="bar">
+        <div class="titles">
           <h1 id="title">Walkie</h1>
           <div id="status" class="status" role="status" hidden></div>
         </div>
-        <button id="leave" type="button" class="secondary" hidden>Leave</button>
+        <div class="actions">
+          <button id="speechBtn" type="button" class="chip" aria-haspopup="dialog" aria-label="Speech recognition settings">${ICON_MIC}<span id="speechChip">…</span></button>
+          <button id="leave" type="button" class="ghost" hidden>Leave</button>
+        </div>
       </header>
-      <form id="joinForm" class="join">
-        <input id="room" placeholder="Room code" aria-label="Room code" required pattern="[A-Za-z0-9]{4,6}" maxlength="6" enterkeyhint="go" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off">
-        <button type="submit">Join</button>
-        <p id="hint" class="hint">4–6 letters or digits. Everyone with the same code hears each other.</p>
+
+      <form id="joinForm" class="card join">
+        <label for="room">Room code</label>
+        <div class="join-row">
+          <input id="room" placeholder="K7M2QX9R" required pattern="[A-Za-z0-9]{8}" minlength="8" maxlength="8" enterkeyhint="go" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off">
+          <button type="submit">Join</button>
+        </div>
+        <button id="newRoom" type="button" class="ghost">Create a new room</button>
+        <p id="hint" class="hint">${HINT}</p>
       </form>
+
       <section id="feed" class="feed" aria-live="polite" hidden></section>
-      <footer id="footer" hidden>Tap to record, tap again to send · double-tap to exit</footer>
+      <p id="footer" class="foot" hidden>Tap the glasses to record, tap again to send · double-tap to exit</p>
+
+      <dialog id="sheet" class="sheet" aria-labelledby="sheetTitle" tabindex="-1">
+        <div class="sheet-head">
+          <h2 id="sheetTitle">Speech recognition</h2>
+          <button id="sheetClose" type="button" class="ghost small">Done</button>
+        </div>
+        <p class="sub">Runs on this phone, offline. Models download once from the host.</p>
+        <div id="speechRows" class="models"></div>
+        <p id="speechNote" class="hint"></p>
+        <form id="findForm" class="find">
+          <h3>Add a model</h3>
+          <div class="join-row">
+            <input id="findQ" type="search" placeholder="Search, or paste a Hugging Face link" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
+            <button type="submit" class="ghost">Search</button>
+          </div>
+          <div id="findRows"></div>
+          <p id="findNote" class="hint">Models come from Hugging Face (sherpa-onnx format) and need internet.</p>
+        </form>
+      </dialog>
     </main>
   `
   titleEl = app.querySelector('#title')!
@@ -31,14 +68,31 @@ export function mountUi() {
   feedEl = app.querySelector('#feed')!
   joinEl = app.querySelector('#joinForm')!
   leaveEl = app.querySelector('#leave')!
+  footerEl = app.querySelector('#footer')!
+  sheetEl = app.querySelector('#sheet')!
+  app.querySelector<HTMLButtonElement>('#speechBtn')!.onclick = openSheet
+  app.querySelector<HTMLFormElement>('#findForm')!.onsubmit = e => (e.preventDefault(), void find())
+  app.querySelector<HTMLButtonElement>('#sheetClose')!.onclick = () => sheetEl.close()
+  sheetEl.addEventListener('click', e => e.target === sheetEl && sheetEl.close()) // tap on the backdrop
   injectStyles()
+}
+
+function openSheet() {
+  sheetEl.showModal()
+  sheetEl.focus() // not the first button: it would show a focus ring on open
 }
 
 export function setRoomHandler(join: (code: string) => void, leave: () => void) {
   joinEl.onsubmit = e => {
     e.preventDefault()
     const code = joinEl.querySelector<HTMLInputElement>('#room')!.value.trim().toUpperCase()
-    if (/^[A-Z0-9]{4,6}$/.test(code)) join(code)
+    if (/^[A-Z0-9]{8}$/.test(code)) join(code)
+  }
+  // 8 random characters (no look-alikes) = about 40 bits: a stranger cannot guess a room
+  joinEl.querySelector<HTMLButtonElement>('#newRoom')!.onclick = () => {
+    const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
+    const r = crypto.getRandomValues(new Uint8Array(8))
+    join(Array.from(r, b => abc[b % abc.length]).join(''))
   }
   leaveEl.onclick = leave
 }
@@ -47,15 +101,14 @@ export function setRoomHandler(join: (code: string) => void, leave: () => void) 
 export function setRoomView(code: string) {
   const inRoom = !!code
   titleEl.textContent = code || 'Walkie'
+  titleEl.classList.toggle('code', inRoom)
   joinEl.hidden = inRoom
   leaveEl.hidden = !inRoom
   feedEl.hidden = !inRoom
   statusEl.hidden = !inRoom
-  document.querySelector<HTMLElement>('#footer')!.hidden = !inRoom
+  footerEl.hidden = !inRoom
   if (inRoom) joinEl.querySelector<HTMLInputElement>('#room')!.blur()
 }
-
-const HINT = '4–6 letters or digits. Everyone with the same code hears each other.'
 
 /** Error shown on the join screen (the status line only exists inside a room). '' restores the hint. */
 export function setNotice(text: string) {
@@ -69,63 +122,279 @@ export function setStatus(kind: Status, text: string) {
   statusEl.textContent = text
 }
 
-export function setFeed(msgs: { uid: number; name: string; text: string }[], myUid: number) {
+// ---- speech model picker -------------------------------------------------------------------
+
+export interface SpeechRow {
+  id: string
+  lang: string
+  title: string
+  note: string
+  bytes: number
+  installed: boolean
+  progress: number | null // 0..1 while downloading
+}
+interface SpeechHandler {
+  select(id: string): void
+  download(id: string): void
+  remove(id: string): void
+  search(q: string): Promise<{ repo: string; added: boolean }[]>
+  add(repo: string): Promise<void>
+}
+let speechHandler: SpeechHandler = {
+  select() {},
+  download() {},
+  remove() {},
+  search: async () => [],
+  add: async () => {},
+}
+export function setSpeechHandler(h: typeof speechHandler) {
+  speechHandler = h
+}
+
+let sheetOpened = false
+
+/** One row per model, grouped by language. Tapping an installed row picks it; others offer Download. */
+export function setSpeech(rows: SpeechRow[], activeId: string, note: string) {
+  const current = rows.find(r => r.id === activeId)
+  document.querySelector('#speechChip')!.textContent = current ? langLabel(current) : '…'
+  document.querySelector('#speechBtn')!.classList.toggle('attn', !!current && !current.installed)
+  // first run: the chosen model is not on the phone yet, so open the picker once
+  if (current && !current.installed && !sheetOpened && !sheetEl.open) {
+    sheetOpened = true
+    openSheet()
+  }
+  const list = document.querySelector('#speechRows')!
+  list.replaceChildren()
+  const langs = [...new Set(rows.map(r => r.lang))]
+  for (const lang of langs) {
+    const group = el('section', 'group')
+    group.append(el('h3', '', LANG_NAMES[lang] ?? lang.toUpperCase()))
+    for (const r of rows.filter(x => x.lang === lang)) group.append(modelRow(r, r.id === activeId))
+    list.append(group)
+  }
+  const n = document.querySelector<HTMLElement>('#speechNote')!
+  n.textContent = note
+  n.classList.toggle('err', !!note)
+}
+
+function modelRow(r: SpeechRow, isActive: boolean): HTMLElement {
+  const row = el('div', `model${isActive ? ' active' : ''}`)
+  const body = r.installed ? (el('button', 'model-pick') as HTMLButtonElement) : el('div', 'model-pick')
+  if (body instanceof HTMLButtonElement) {
+    body.type = 'button'
+    body.setAttribute('role', 'radio')
+    body.setAttribute('aria-checked', String(isActive))
+    body.onclick = () => speechHandler.select(r.id)
+  }
+  const text = el('span', 'model-text')
+  text.append(el('span', 'model-title', r.title), el('span', 'model-note', `${r.note} · ${Math.round(r.bytes / 1e6)} MB`))
+  body.append(el('span', 'radio'), text)
+  row.append(body)
+  if (r.progress !== null) {
+    row.append(el('span', 'model-state', `${Math.round(r.progress * 100)}%`))
+    const bar = el('div', 'bar-progress')
+    const fill = el('div', 'bar-fill')
+    fill.style.width = `${Math.round(r.progress * 100)}%`
+    bar.append(fill)
+    row.append(bar)
+  } else if (!r.installed) {
+    const b = el('button', 'small', 'Download') as HTMLButtonElement
+    b.type = 'button'
+    b.onclick = () => speechHandler.download(r.id)
+    row.append(b)
+  } else {
+    row.append(el('span', isActive ? 'model-state ok' : 'model-state', isActive ? 'In use' : 'Ready'))
+    // two taps, so a slip does not throw away a 28 MB download
+    const del = el('button', 'ghost small', 'Delete') as HTMLButtonElement
+    del.type = 'button'
+    del.setAttribute('aria-label', `Delete ${r.title}`)
+    del.onclick = () => {
+      if (del.dataset.armed) return speechHandler.remove(r.id)
+      del.dataset.armed = '1'
+      del.textContent = 'Sure?'
+      setTimeout(() => ((del.textContent = 'Delete'), delete del.dataset.armed), 3000)
+    }
+    row.append(del)
+  }
+  return row
+}
+
+// ---- finding more models ---------------------------------------------------------------------
+
+let finding = false
+async function find() {
+  const q = document.querySelector<HTMLInputElement>('#findQ')!.value.trim()
+  const rows = document.querySelector('#findRows')!
+  const note = document.querySelector<HTMLElement>('#findNote')!
+  const say = (t: string, err = false) => ((note.textContent = t), note.classList.toggle('err', err))
+  if (!q || finding) return
+  finding = true
+  rows.replaceChildren()
+  say('Searching…')
+  try {
+    // "owner/name" or a link: add that repo directly, no search
+    const repo = /[/]/.test(q) ? parseRepo(q) : null
+    if (repo) {
+      await speechHandler.add(repo)
+      say('Added: see the list above.')
+    } else {
+      const found = await speechHandler.search(q)
+      say(found.length ? '' : 'Nothing found.')
+      for (const f of found) {
+        const row = el('div', 'found')
+        row.append(el('span', 'found-name', f.repo))
+        const b = el('button', 'ghost small', f.added ? 'Added' : 'Add') as HTMLButtonElement
+        b.type = 'button'
+        b.disabled = f.added
+        b.onclick = async () => {
+          b.disabled = true
+          b.textContent = '…'
+          try {
+            await speechHandler.add(f.repo)
+            b.textContent = 'Added'
+          } catch (err) {
+            b.disabled = false
+            b.textContent = 'Add'
+            say(`${f.repo}: ${err instanceof Error ? err.message : err}`, true)
+          }
+        }
+        row.append(b)
+        rows.append(row)
+      }
+    }
+  } catch (err) {
+    say(err instanceof Error ? err.message : String(err), true)
+  }
+  finding = false
+}
+
+// ---- feed ----------------------------------------------------------------------------------
+
+export function setFeed(msgs: { uid: number; name: string; text: string; ts: number }[], myUid: number) {
   const stick = feedEl.scrollHeight - feedEl.scrollTop - feedEl.clientHeight < 40
   feedEl.replaceChildren()
   if (!msgs.length) feedEl.append(el('div', 'empty', 'No messages yet.\nTap the glasses to talk.'))
+  let prev: (typeof msgs)[number] | undefined
   for (const m of msgs) {
     const mine = m.uid === myUid
-    const box = el('div', mine ? 'msg mine' : 'msg')
-    box.append(el('div', 'who', mine ? 'You' : m.name), el('div', 'txt', m.text))
+    const sameAuthor = prev && prev.uid === m.uid && prev.name === m.name && m.ts - prev.ts < 120
+    const box = el('div', `msg${mine ? ' mine' : ''}${sameAuthor ? ' cont' : ''}`)
+    if (!sameAuthor) {
+      const who = el('div', 'who')
+      who.append(el('span', '', mine ? 'You' : m.name), el('time', '', clock(m.ts)))
+      box.append(who)
+    }
+    box.append(el('div', 'txt', m.text))
     feedEl.append(box)
+    prev = m
   }
   if (stick) feedEl.scrollTop = feedEl.scrollHeight
 }
 
+const clock = (ts: number) => new Date(ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
+
 function el(tag: string, cls: string, text = ''): HTMLElement {
   const e = document.createElement(tag)
-  e.className = cls
+  if (cls) e.className = cls
   e.textContent = text
   return e
 }
 
 function injectStyles() {
-  // ER brand dark-theme surfaces: #232323 / #2E2E2E / #3E3E3E.
-  // ER OS green (#3CFA44) + signal red (#FF453A) for state.
   const css = `
-    :root { color-scheme: dark; }
-    html, body { margin: 0; height: 100%; background: #232323; color: #E5E5E5;
-      font: 16px/1.4 -apple-system, BlinkMacSystemFont, 'Helvetica Neue', system-ui, sans-serif;
+    /* Even Hub phone-side tokens (design-guidelines): dark palette, yellow accent, 4/8 px grid. No glasses green here. */
+    :root { color-scheme: dark; --bg:#111111; --surface:#1A1A1A; --field:rgba(255,255,255,0.08); --line:rgba(255,255,255,0.12);
+      --text:#FFFFFF; --dim:#8A8A8A; --accent:#FEF991; --on-accent:#232323; --red:#FF453A;
+      --r:12px; --h:48px; --h-sm:36px; }
+    * { box-sizing: border-box; }
+    html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
+      font: 400 16px/1.4 'FK Grotesk Neue', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', system-ui, sans-serif; letter-spacing: -0.01em;
       touch-action: manipulation; -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
-    #app { display: flex; height: 100%; }
-    .panel { display: flex; flex-direction: column; gap: 16px;
-      width: 100%; max-width: 640px; margin: 0 auto; padding: 24px; box-sizing: border-box; }
+    #app { height: 100%; }
     [hidden] { display: none !important; }
-    header { display: flex; align-items: center; justify-content: space-between; }
-    h1 { font-size: 22px; font-weight: 600; margin: 0; letter-spacing: 0.04em; }
-    .status { font-size: 13px; margin-top: 2px; }
-    .status::before { content: '●'; margin-right: 6px; }
-    .status-connecting { color: #A7A7A7; }
-    .status-listening  { color: #E5E5E5; }
-    .status-listening::before { color: #FF453A; animation: blink 1s infinite; }
+    .app { display: flex; flex-direction: column; gap: 16px; height: 100%; max-width: 640px; margin: 0 auto;
+      padding: max(20px, env(safe-area-inset-top)) 20px max(16px, env(safe-area-inset-bottom)); }
+
+    .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--h); }
+    .titles { min-width: 0; }
+    h1 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
+    h1.code { font-size: 24px; letter-spacing: 0.12em; font-variant-numeric: tabular-nums; }
+    .actions { display: flex; align-items: center; gap: 8px; }
+
+    .status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--dim); letter-spacing: 0; }
+    .status::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--dim); flex: none; }
+    .status-paused { color: var(--text); }
+    .status-paused::before { background: var(--accent); }
+    .status-listening { color: var(--text); }
+    .status-listening::before { background: var(--red); animation: blink 1s infinite; }
+    .status-error { color: var(--red); }
+    .status-error::before { background: var(--red); }
     @keyframes blink { 50% { opacity: 0.25; } }
-    .hint.err { color: #FF453A; }
-    .status-paused     { color: #3CFA44; }
-    .status-error      { color: #FF453A; }
-    button { min-height: 44px; padding: 10px 16px; border-radius: 8px; border: 0; background: #3CFA44; color: #232323; font-size: 16px; font-weight: 600; }
-    button.secondary { background: #3E3E3E; color: #E5E5E5; }
-    .join { display: flex; flex-wrap: wrap; gap: 8px; }
-    .join input { flex: 1; min-height: 44px; box-sizing: border-box; min-width: 0; padding: 10px; border-radius: 8px; border: 1px solid #3E3E3E;
-      background: #2E2E2E; color: #E5E5E5; font-size: 16px; text-transform: uppercase; }
-    .hint { flex-basis: 100%; margin: 4px 0 0; font-size: 13px; color: #A0A0A0; }
-    .feed { flex: 1; overflow: auto; display: flex; flex-direction: column; gap: 8px;
-      background: #2E2E2E; border: 1px solid #3E3E3E; border-radius: 12px; padding: 12px; min-height: 180px; }
-    .empty { margin: auto; text-align: center; color: #A0A0A0; white-space: pre-line; }
-    .msg { align-self: flex-start; max-width: 85%; background: #3E3E3E; border-radius: 12px; padding: 8px 12px; }
-    .msg.mine { align-self: flex-end; background: rgba(60,250,68,0.15); }
-    .who { font-size: 11px; color: #C0C0C0; }
+
+    /* one button shape: 12 px corners; 48 px tall (36 px "small"); primary = accent, ghost = outline, chip = field */
+    button { font: inherit; font-weight: 500; min-height: var(--h); padding: 0 20px; border-radius: var(--r); border: 0;
+      background: var(--accent); color: var(--on-accent); }
+    button:active { filter: brightness(0.9); }
+    button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
+    button.small { min-height: var(--h-sm); padding: 0 12px; font-size: 14px; }
+    .chip { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: var(--field); color: var(--text);
+      border: 0; min-height: var(--h-sm); padding: 0 12px; font-size: 14px; position: relative; }
+    .chip.attn::after { content: ''; position: absolute; top: -2px; right: -2px; width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
+
+    .card { background: var(--surface); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
+    .join label, .group h3 { font-size: 11px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--dim); }
+    .join label { display: block; }
+    .join-row { display: flex; gap: 8px; }
+    .join input { flex: 1; min-width: 0; height: var(--h); padding: 0 16px; border-radius: var(--r); border: 0;
+      background: var(--field); color: var(--text); font: 500 20px/1 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.16em; text-transform: uppercase; }
+    .join input::placeholder { color: rgba(255,255,255,0.2); }
+    .join input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+    .join-row button { min-width: 88px; }
+    .join > button { width: 100%; }
+    .hint { margin: 0; font-size: 13px; color: var(--dim); letter-spacing: 0; }
+    .hint.err { color: var(--red); }
+
+    .feed { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
+    .empty { margin: auto; text-align: center; color: var(--dim); white-space: pre-line; }
+    .msg { align-self: flex-start; max-width: 82%; background: var(--surface); border-radius: 16px 16px 16px 4px; padding: 8px 12px; margin-top: 8px; }
+    .msg.cont { margin-top: 0; }
+    .msg.mine { align-self: flex-end; background: rgba(254,249,145,0.14); border-radius: 16px 16px 4px 16px; }
+    .who { display: flex; gap: 8px; align-items: baseline; font-size: 13px; color: var(--dim); font-weight: 500; letter-spacing: 0; }
+    .who time { font-weight: 400; opacity: 0.8; }
     .txt { white-space: pre-wrap; word-break: break-word; }
-    footer { font-size: 12px; color: #A0A0A0; text-align: center; margin-top: auto; }
+    .foot { margin: 0; font-size: 13px; color: var(--dim); text-align: center; letter-spacing: 0; }
+
+    .sheet { width: 100%; max-width: 640px; margin: auto auto 0; padding: 20px 20px max(20px, env(safe-area-inset-bottom)); border: 0;
+      border-radius: 24px 24px 0 0; background: var(--bg); color: var(--text); max-height: 85vh; overflow: auto; }
+    .sheet:focus { outline: none; }
+    .sheet::backdrop { background: rgba(0,0,0,0.6); }
+    .sheet-head { display: flex; align-items: center; justify-content: space-between; }
+    .sheet h2 { margin: 0; font-size: 18px; font-weight: 500; letter-spacing: -0.01em; }
+    .sub { margin: 4px 0 16px; font-size: 13px; color: var(--dim); letter-spacing: 0; }
+    .group { margin-bottom: 16px; }
+    .group h3 { margin: 0 0 8px; }
+    .model { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 64px; padding: 8px 8px 8px 16px;
+      background: var(--surface); border: 1px solid transparent; border-radius: var(--r); margin-bottom: 8px; }
+    .model.active { border-color: var(--accent); }
+    .model-pick { all: unset; flex: 1; display: flex; align-items: center; gap: 12px; min-height: var(--h); cursor: default; }
+    button.model-pick { cursor: pointer; }
+    .radio { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--dim); flex: none; }
+    .model.active .radio { border-color: var(--accent); background: radial-gradient(var(--accent) 40%, transparent 45%); }
+    .model-text { display: flex; flex-direction: column; min-width: 0; }
+    .model-title { font-weight: 500; }
+    .model-note { font-size: 13px; color: var(--dim); letter-spacing: 0; }
+    .model-state { font-size: 13px; color: var(--dim); padding: 0 8px; letter-spacing: 0; }
+    .model-state.ok { color: var(--text); }
+    .bar-progress { position: absolute; left: 16px; right: 16px; bottom: 8px; height: 4px; background: var(--field); border-radius: 2px; overflow: hidden; }
+    .find { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
+    .find h3 { margin: 0; font-size: 11px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--dim); }
+    .find input { flex: 1; min-width: 0; height: var(--h); padding: 0 16px; border-radius: var(--r); border: 0; background: var(--field); color: var(--text); font: inherit; }
+    .find input::placeholder { color: rgba(255,255,255,0.35); }
+    .find input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+    .found { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--h); padding: 4px 4px 4px 16px; background: var(--surface); border-radius: var(--r); margin-bottom: 8px; }
+    .found-name { min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
+    button:disabled { opacity: 0.5; }
+    .bar-fill { height: 100%; background: var(--accent); transition: width 0.2s; }
   `
   const style = document.createElement('style')
   style.textContent = css

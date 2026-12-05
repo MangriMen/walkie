@@ -9,7 +9,8 @@ import {
 import { startSttStream, type SttClient } from './asr/stt'
 import { startLocalStt } from './asr/localStt'
 import { startRelay, type RelayMsg } from './relay'
-import { mountUi, setStatus, setNotice, setRoomHandler, setRoomView, setFeed as renderFeed } from './ui'
+import { BUILTIN, allModels, findModel, addCustom, langLabel, isInstalled, downloadModel, removeModel, searchRepos, resolveRepo } from './asr/modelStore'
+import { mountUi, setStatus, setNotice, setRoomHandler, setRoomView, setFeed as renderFeed, setSpeech, setSpeechHandler } from './ui'
 
 mountUi()
 
@@ -23,7 +24,12 @@ const STT_LANG = (import.meta.env.VITE_STT_LANG as string) || 'ru'
 
 // Start loading the speech model now: the BLE round-trips below take seconds and do not depend on it.
 // The callbacks are hoisted declarations; they only run after recognition starts, long after `bridge` exists.
-let earlyLocal = STT_LOCAL ? startLocalStt(t => onText(t), e => onError(e)) : null
+// The chosen speech model is a per-device preference (page localStorage: the origin is stable in the QR/LAN modes).
+let active = BUILTIN[0]
+try {
+  active = findModel(localStorage.getItem('model')) ?? active
+} catch {}
+let earlyLocal = STT_LOCAL ? startLocalStt(active, t => onText(t), e => onError(e)) : null
 
 const bridge = await waitForEvenAppBridge()
 
@@ -33,7 +39,7 @@ let phase: 'idle' | 'rec' | 'stt' = 'idle'
 let note = ''
 let sttError = '' // sticky until the next recording
 let room = ''
-let model: 'loading' | 'ready' | 'failed' = STT_LOCAL ? 'loading' : 'ready' // on-phone speech model
+let model: 'loading' | 'ready' | 'failed' | 'missing' = STT_LOCAL ? 'loading' : 'ready' // on-phone speech model
 let sttWatchdog: number | undefined
 
 const transcript = new TextContainerProperty({
@@ -90,7 +96,7 @@ function header(): string {
   if (!room) return 'Enter room code on phone'
   if (phase === 'rec') return `#${room} listening… (tap to send)`
   if (phase === 'stt') return `#${room} transcribing…`
-  if (conn === 'ok') return `#${room} · ${note || 'tap to talk'}`
+  if (conn === 'ok') return `#${room} ${langLabel(active)} · ${note || 'tap to talk'}`
   return `#${room} ${conn === 'connecting' ? 'connecting…' : conn}`
 }
 
@@ -239,7 +245,7 @@ function startStt() {
     return
   }
   model = 'loading'
-  const local = earlyLocal ?? startLocalStt(onText, onError)
+  const local = earlyLocal ?? startLocalStt(active, onText, onError)
   earlyLocal = null
   stt = local
   local.ready.then(
@@ -250,8 +256,11 @@ function startStt() {
     },
     err => {
       if (stt !== local) return
-      model = 'failed'
-      sttError = `Speech model failed: ${errText(err)} (tap to retry)`
+      const missing = errText(err).includes('not downloaded')
+      model = missing ? 'missing' : 'failed'
+      sttError = missing
+        ? `Download the speech model (tap ${langLabel(active)} at the top)`
+        : `Speech model failed: ${errText(err)} (tap to retry)`
       setState({})
     },
   )
@@ -265,9 +274,9 @@ let sendRelay: ReturnType<typeof startRelay> | null = null
 function toggleMic() {
   if (!stt || !room) return
   if (model !== 'ready') {
-    // model still downloading/compiling, or it failed: try again on tap
+    // loading; failed (try again on tap); or not downloaded yet (the phone has the Download button)
     if (model === 'failed') startStt()
-    setState({ note: 'loading speech model…' })
+    setState({ note: model === 'missing' ? 'download speech model on phone' : 'loading speech model…' })
     return
   }
   if (phase === 'stt') return // header says "transcribing…"; one utterance at a time
@@ -345,6 +354,75 @@ const unsubscribe = bridge.onEvenHubEvent(event => {
 })
 
 window.addEventListener('beforeunload', cleanup)
+
+// Speech settings on the phone: pick a model, download it from the host.
+const installed = new Set<string>()
+const progress = new Map<string, number>()
+let speechNote = ''
+function showSpeech() {
+  setSpeech(
+    allModels().map(m => ({ ...m, installed: installed.has(m.id), progress: progress.get(m.id) ?? null })),
+    active.id,
+    speechNote,
+  )
+}
+document.querySelector<HTMLElement>('#speechBtn')!.hidden = !STT_LOCAL
+if (STT_LOCAL) {
+  setSpeechHandler({
+    select(id) {
+      active = findModel(id) ?? active
+      try {
+        localStorage.setItem('model', active.id)
+      } catch {}
+      speechNote = ''
+      showSpeech()
+      startStt()
+      setState({})
+    },
+    async search(q) {
+      const known = new Set(allModels().map(m => m.repo))
+      return (await searchRepos(q)).map(repo => ({ repo, added: known.has(repo) }))
+    },
+    async add(repo) {
+      const found = await resolveRepo(repo)
+      addCustom(found.info)
+      showSpeech()
+    },
+    async remove(id) {
+      const m = findModel(id)
+      if (!m) return
+      try {
+        await removeModel(m)
+        installed.delete(id)
+        speechNote = ''
+        if (id === active.id) startStt() // reports "model not downloaded" until it is fetched again
+      } catch (err) {
+        speechNote = `Delete failed: ${errText(err)}`
+      }
+      showSpeech()
+      setState({})
+    },
+    async download(id) {
+      const m = findModel(id)
+      if (!m || progress.has(id)) return
+      speechNote = ''
+      progress.set(id, 0)
+      showSpeech()
+      try {
+        await downloadModel(m, f => (progress.set(id, f), showSpeech()))
+        installed.add(id)
+        sttError = ''
+        if (m.id === active.id) startStt()
+      } catch (err) {
+        speechNote = `Download failed: ${errText(err)}`
+      }
+      progress.delete(id)
+      showSpeech()
+      setState({})
+    },
+  })
+  Promise.all(allModels().map(async m => ((await isInstalled(m.id)) && installed.add(m.id)))).then(showSpeech, showSpeech)
+}
 
 // Last, so a failing bridge call cannot leave the app without event handling (double-tap exit).
 setRoomHandler(code => void joinRoom(code), () => void joinRoom(''))

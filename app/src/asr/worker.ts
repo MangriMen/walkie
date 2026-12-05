@@ -1,12 +1,14 @@
 // Runs sherpa-onnx (single-thread WASM, see ../../../wasm) off the UI thread.
-// create: fetch the model files and build the recognizer. recognize: 16 kHz mono float PCM -> text.
+// create: read the downloaded model files (modelStore) and build the recognizer. recognize: 16 kHz mono float PCM -> text.
 import createSherpaModule from './sherpa/asr.js'
+import { getFile, rolesOf, type Kind } from './modelStore'
 
-export type Request = { kind: 'create'; base: string } | { kind: 'recognize'; id: number; pcm: Int16Array }
+export type Request = { kind: 'create'; model: { id: string; kind: Kind } } | { kind: 'recognize'; id: number; pcm: Int16Array }
 /** id 0 answers create. `ms` = time spent in the call. */
 export type Reply = { id: number; text: string; ms: number } | { id: number; error: string }
 
-const FILES = ['encoder.int8.onnx', 'decoder.onnx', 'joiner.int8.onnx', 'tokens.txt']
+// numbers match `asr_create` in wasm/asr.c
+const KIND: Record<Kind, number> = { transducer: 0, whisper: 1, 'nemo-ctc': 2, 'sense-voice': 3, paraformer: 4, 'nemo-transducer': 5 }
 // Without leading silence the first word is often dropped.
 const PAD = 4800 // 0.3 s at 16 kHz
 
@@ -14,25 +16,28 @@ let m: Awaited<ReturnType<typeof createSherpaModule>>
 let handle = 0
 let loading: Promise<void> | undefined
 
-async function load(base: string) {
-  // compiling the wasm and downloading the model are independent: do both at once
+async function load(model: { id: string; kind: Kind }) {
+  const roles = rolesOf(model.kind) // the model's files, tokens last
+  // compiling the wasm and reading the model are independent: do both at once
   const [mod, bufs] = await Promise.all([
     createSherpaModule(),
     Promise.all(
-      FILES.map(async f => {
-        const res = await fetch(base + f)
-        // a dev server answers a missing file with index.html (200), which must not reach onnxruntime
-        if (!res.ok || res.headers.get('content-type')?.includes('text/html')) throw new Error(`${f}: not found (HTTP ${res.status})`)
-        return new Uint8Array(await res.arrayBuffer())
+      roles.map(async f => {
+        const data = await getFile(model.id, f)
+        if (!data) throw new Error('model not downloaded')
+        return new Uint8Array(data)
       }),
     ),
   ])
   m = mod
-  FILES.forEach((f, i) => m.FS.writeFile('/' + f, bufs[i], { canOwn: true }))
-  const args = FILES.map(f => m.stringToNewUTF8('/' + f))
-  handle = m._asr_create(args[0], args[1], args[2], args[3])
-  args.forEach(p => m._free(p))
-  for (const f of FILES) m.FS.unlink('/' + f)
+  roles.forEach((f, i) => m.FS.writeFile('/' + f, bufs[i], { canOwn: true }))
+  // asr_create(kind, a, b, c, tokens, lang): unused file slots stay NULL, Whisper language "" = detect it
+  const paths = roles.map(f => m.stringToNewUTF8('/' + f))
+  const tokens = paths.pop()!
+  const lang = m.stringToNewUTF8('')
+  handle = m._asr_create(KIND[model.kind], paths[0] ?? 0, paths[1] ?? 0, paths[2] ?? 0, tokens, lang)
+  ;[...paths, tokens, lang].forEach(p => m._free(p))
+  for (const f of roles) m.FS.unlink('/' + f)
   if (!handle) throw new Error('sherpa-onnx could not create the recognizer')
 }
 
@@ -42,7 +47,7 @@ addEventListener('message', async (e: MessageEvent<Request>) => {
   const t0 = performance.now()
   try {
     if (r.kind === 'create') {
-      loading = load(r.base)
+      loading = load(r.model)
       await loading
       postMessage({ id, text: '', ms: performance.now() - t0 } satisfies Reply)
     } else {
