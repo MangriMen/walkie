@@ -1,0 +1,96 @@
+// Push-to-talk on the glasses: a tap starts recording, the next tap stops it and hands the audio to the
+// recognizer (on the phone, or the Whisper server); the text comes back through onText and goes to the room.
+import type { SttClient } from './asr/stt'
+
+/** rec = the mic is on; stt = waiting for the transcript (one utterance at a time). */
+export type Phase = 'idle' | 'rec' | 'stt'
+
+/** Where a transcript goes. say() returns false when it could not be sent (offline). */
+export interface Outbox {
+  say(text: string): boolean
+}
+
+export interface PttDeps {
+  /** Glasses microphone on/off (bridge.audioControl). */
+  mic(on: boolean): void
+  /** The current recognizer: it is replaced when the speech model changes. */
+  recognizer(): SttClient | null
+  /** The room to send to, read when a recording stops. */
+  outbox(): Outbox | null
+  /** The phase changed (also after a tap or an answer that only brings a note for the header; '' = none). */
+  changed(phase: Phase, note: string): void
+}
+
+export interface Ptt {
+  readonly phase: Phase
+  /** A tap on the glasses. online = false: do not start a recording that could not be sent. */
+  toggle(online: boolean): void
+  /** The recognizer's answer. */
+  onText(raw: string): void
+  /** The recognizer failed: back to idle, mic off. Silent: the caller redraws. */
+  fail(): void
+  /** Leaving the room: drop a recording in progress, stop waiting for a transcript. Silent: the caller redraws. */
+  leave(): void
+}
+
+// The last audio frames are still in flight over BLE when the stop tap arrives: close the utterance a bit later.
+const TAIL_MS = 250
+// Safety net: if the recognizer never answers, unblock the next tap.
+const WATCHDOG_MS = 20000
+
+export function createPtt(d: PttDeps): Ptt {
+  let phase: Phase = 'idle'
+  let watchdog: number | undefined
+  // Captured when recording stops: switching rooms meanwhile must not redirect the text.
+  let outbox: Outbox | null = null
+
+  const set = (p: Phase, note = '') => {
+    phase = p
+    d.changed(p, note)
+  }
+
+  return {
+    get phase() {
+      return phase
+    },
+    toggle(online) {
+      if (phase === 'stt') return // header says "transcribing…"
+      const starting = phase !== 'rec'
+      if (starting && !online) return // header says offline; do not record what cannot be sent
+      d.mic(starting)
+      if (starting) {
+        clearTimeout(watchdog)
+        d.recognizer()?.begin()
+        set('rec')
+      } else {
+        window.setTimeout(() => d.recognizer()?.end(), TAIL_MS)
+        outbox = d.outbox()
+        set('stt')
+        watchdog = window.setTimeout(() => {
+          if (phase === 'stt') set('idle', 'no answer, try again')
+        }, WATCHDOG_MS)
+      }
+    },
+    onText(raw) {
+      const text = raw.trim()
+      const sent = text ? outbox?.say(text) : false
+      // A late answer (after the watchdog gave up) is still sent, but must not disturb a newer recording.
+      if (phase !== 'stt') return
+      clearTimeout(watchdog)
+      set('idle', !text ? '(nothing heard)' : sent ? '' : 'offline, not sent')
+    },
+    fail() {
+      clearTimeout(watchdog)
+      if (phase === 'rec') d.mic(false)
+      phase = 'idle'
+    },
+    leave() {
+      if (phase === 'rec') {
+        d.mic(false)
+        d.recognizer()?.cancel() // the transcript of a half-said phrase is dropped
+      }
+      clearTimeout(watchdog)
+      phase = 'idle'
+    },
+  }
+}

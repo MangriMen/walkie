@@ -8,7 +8,7 @@ export interface SttClient {
   /** Start a new utterance (opens the socket if needed). */
   begin(): void
   sendPcm(chunk: Uint8Array): void
-  /** Finish the utterance; the transcript arrives via onSnapshot. */
+  /** Finish the utterance; the transcript arrives via onText. */
   end(): void
   /** Abandon the utterance: its result, if one still arrives, is dropped. */
   cancel(): void

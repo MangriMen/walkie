@@ -10,8 +10,8 @@ export interface ModelInfo {
   note: string // one short line under the title
   bytes: number
   kind: Kind
-  /** Hugging Face repo the files come from; without it the files come from this host (`public/models/<id>/`). */
-  repo?: string
+  /** Hugging Face repo the files come from. */
+  repo: string
 }
 
 /** Group headings in the picker; a language not listed here is shown by its code. */
@@ -31,16 +31,16 @@ const ROLES: Record<Kind, string[]> = {
 export const rolesOf = (k: Kind) => [...ROLES[k], 'tokens']
 
 const HF = 'huggingface.co'
-// Hosted next to the page (LAN mode, works without internet): see wasm/README.md
-const HOST_FILES: Record<string, string> = { encoder: 'encoder.int8.onnx', decoder: 'decoder.onnx', joiner: 'joiner.int8.onnx', tokens: 'tokens.txt' }
 
 /** Ready-made list. Anything else is found with the search in the picker and kept in localStorage. */
 export const BUILTIN: ModelInfo[] = [
-  { id: 'ru-small', lang: 'ru', title: 'Zipformer small', note: 'Fast, no punctuation · this host', bytes: 27450004, kind: 'transducer' },
-  { id: 'en-small', lang: 'en', title: 'Zipformer small', note: 'Fast, no punctuation · this host', bytes: 28372370, kind: 'transducer' },
+  { id: 'ru-small', lang: 'ru', title: 'Zipformer small', note: 'Fast, no punctuation · Hugging Face', bytes: 27450004, kind: 'transducer', repo: 'alphacep/vosk-model-small-ru' },
+  { id: 'vosk-ru', lang: 'ru', title: 'Zipformer ru', note: 'Accurate for its size, no punctuation · Hugging Face', bytes: 72000000, kind: 'transducer', repo: 'alphacep/vosk-model-ru' },
+  { id: 'gigaam-v4', lang: 'ru', title: 'GigaAM v4', note: 'Best: punctuation, English words in Latin · Hugging Face', bytes: 247000000, kind: 'nemo-transducer', repo: 'csukuangfj/sherpa-onnx-nemo-transducer-punct-giga-am-v4-ru-en-2026-11-28' },
+  { id: 'en-small', lang: 'en', title: 'Zipformer small', note: 'Fast, no punctuation · Hugging Face', bytes: 28372370, kind: 'transducer', repo: 'csukuangfj/sherpa-onnx-zipformer-small-en-2023-06-26' },
   { id: 'whisper-tiny', lang: 'multi', title: 'Whisper tiny', note: 'Any language, punctuation · Hugging Face', bytes: 103600000, kind: 'whisper', repo: 'csukuangfj/sherpa-onnx-whisper-tiny' },
   { id: 'whisper-base', lang: 'multi', title: 'Whisper base', note: 'Any language, better · Hugging Face', bytes: 160600000, kind: 'whisper', repo: 'csukuangfj/sherpa-onnx-whisper-base' },
-  { id: 'gigaam-v2-ru', lang: 'ru', title: 'GigaAM v2 CTC', note: 'Most accurate Russian · Hugging Face', bytes: 236500000, kind: 'nemo-ctc', repo: 'csukuangfj/sherpa-onnx-nemo-ctc-giga-am-v2-russian-2025-04-19' },
+  { id: 'gigaam-v2-ru', lang: 'ru', title: 'GigaAM v2 CTC', note: 'Accurate, no punctuation · Hugging Face', bytes: 236500000, kind: 'nemo-ctc', repo: 'csukuangfj/sherpa-onnx-nemo-ctc-giga-am-v2-russian-2025-04-19' },
 ]
 
 function loadCustom(): ModelInfo[] {
@@ -61,7 +61,9 @@ export function addCustom(m: ModelInfo) {
   } catch {}
 }
 
-const DONE = '.complete2' // (v1 stored files under their original names; those installs read as not installed) // written last: a half-downloaded model never looks installed
+// Written last: a half-downloaded model never looks installed. (v1 stored files under their original names
+// with a '.complete' marker; those installs read as not installed and are cleaned up by the next download.)
+const DONE = '.complete2'
 
 function db(): Promise<IDBDatabase> {
   return new Promise((res, rej) => {
@@ -107,7 +109,6 @@ export async function removeModel(m: ModelInfo): Promise<void> {
 // ---- finding models on Hugging Face -----------------------------------------------------------------
 
 export interface Found {
-  repo: string
   info: ModelInfo
   urls: Record<string, string>
 }
@@ -167,20 +168,17 @@ export async function resolveRepo(repo: string): Promise<Found> {
   const multi = kind === 'whisper' && !/\.en\b|-en\b/.test(name)
   const lang = multi || kind === 'sense-voice' ? 'multi' : /(^|[-_.])ru(ssian)?([-_.]|$)/.test(name) ? 'ru' : /(^|[-_.])en(glish)?([-_.]|$)/.test(name) ? 'en' : 'multi'
   const info: ModelInfo = { id: short.toLowerCase().replace(/[^a-z0-9.-]+/g, '-'), lang, title: short.replace(/^sherpa-onnx-/, ''), note: `${repo.split('/')[0]} · Hugging Face`, bytes, kind, repo }
-  return { repo, info, urls }
+  return { info, urls }
 }
 
 /** Fetch every file of the model and store it. progress: 0..1. */
-export async function downloadModel(m: ModelInfo, progress: (frac: number) => void): Promise<void> {
-  const urls = m.repo
-    ? (await resolveRepo(m.repo)).urls
-    : Object.fromEntries(rolesOf(m.kind).map(r => [r, new URL(`${import.meta.env.BASE_URL}models/${m.id}/${HOST_FILES[r]}`, document.baseURI).href]))
-  for (const old of ['.complete', ...Object.values(HOST_FILES)]) await tx('readwrite', s => s.delete(`${m.id}/${old}`)) // leftovers of the first storage layout
+export async function downloadModel(m: ModelInfo, progress: (frac: number) => void, signal?: AbortSignal): Promise<void> {
+  const urls = (await resolveRepo(m.repo)).urls
+  for (const old of ['.complete', 'encoder.int8.onnx', 'decoder.onnx', 'joiner.int8.onnx', 'tokens.txt']) await tx('readwrite', s => s.delete(`${m.id}/${old}`)) // leftovers of the first storage layout
   let done = 0
   for (const role of rolesOf(m.kind)) {
-    const res = await fetch(urls[role])
-    // a dev server answers a missing file with index.html (200)
-    if (!res.ok || !res.body || res.headers.get('content-type')?.includes('text/html')) throw new Error(`${role}: not found (HTTP ${res.status})`)
+    const res = await fetch(urls[role], { signal })
+    if (!res.ok || !res.body) throw new Error(`${role}: not found (HTTP ${res.status})`)
     const parts: Uint8Array[] = []
     const reader = res.body.getReader()
     for (;;) {

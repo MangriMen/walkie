@@ -7,3 +7,5 @@ wasm/out/
 app/public/models/
 app/src/asr/sherpa/asr.js
 app/src/asr/sherpa/asr.wasm
+dist-ehpk/
+*.ehpk

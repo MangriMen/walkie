@@ -1,4 +1,5 @@
 import { LANG_NAMES, langLabel, parseRepo } from './asr/modelStore'
+import { errText } from './util'
 
 export type Status = 'connecting' | 'listening' | 'paused' | 'error'
 
@@ -11,6 +12,9 @@ let footerEl: HTMLElement
 let sheetEl: HTMLDialogElement
 
 const HINT = '8 letters or digits. Everyone with the same code hears each other.'
+
+const ICON_TRASH =
+  '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4l1-2Zm-3 6h12l-1 11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L6 9Z"/></svg>'
 
 const ICON_MIC =
   '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V22h2v-3.1A7 7 0 0 0 19 12h-2Z"/></svg>'
@@ -37,6 +41,8 @@ export function mountUi() {
           <button type="submit">Join</button>
         </div>
         <button id="newRoom" type="button" class="ghost">Create a new room</button>
+        <label for="server">Server <span class="opt">(optional)</span></label>
+        <input id="server" class="plain" placeholder="this host · 192.168.1.5:8766 · wss://example.com" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
         <p id="hint" class="hint">${HINT}</p>
       </form>
 
@@ -48,8 +54,16 @@ export function mountUi() {
           <h2 id="sheetTitle">Speech recognition</h2>
           <button id="sheetClose" type="button" class="ghost small">Done</button>
         </div>
-        <p class="sub">Runs on this phone, offline. Models download once from the host.</p>
+        <p class="sub">Recognition runs on this phone, offline. A model is downloaded once.</p>
         <div id="speechRows" class="models"></div>
+        <div id="whisperLang" class="seg-wrap" hidden>
+          <span class="seg-label">Whisper language</span>
+          <div class="seg" role="radiogroup" aria-label="Whisper language">
+            <button type="button" role="radio" data-lang="">Auto</button>
+            <button type="button" role="radio" data-lang="ru">Русский</button>
+            <button type="button" role="radio" data-lang="en">English</button>
+          </div>
+        </div>
         <p id="speechNote" class="hint"></p>
         <form id="findForm" class="find">
           <h3>Add a model</h3>
@@ -71,6 +85,7 @@ export function mountUi() {
   footerEl = app.querySelector('#footer')!
   sheetEl = app.querySelector('#sheet')!
   app.querySelector<HTMLButtonElement>('#speechBtn')!.onclick = openSheet
+  app.querySelectorAll<HTMLButtonElement>('#whisperLang button').forEach(b => (b.onclick = () => speechHandler.setLang(b.dataset.lang!)))
   app.querySelector<HTMLFormElement>('#findForm')!.onsubmit = e => (e.preventDefault(), void find())
   app.querySelector<HTMLButtonElement>('#sheetClose')!.onclick = () => sheetEl.close()
   sheetEl.addEventListener('click', e => e.target === sheetEl && sheetEl.close()) // tap on the backdrop
@@ -81,6 +96,10 @@ function openSheet() {
   sheetEl.showModal()
   sheetEl.focus() // not the first button: it would show a focus ring on open
 }
+
+/** The relay address typed on the join screen ('' = the default one). */
+export const getServer = () => document.querySelector<HTMLInputElement>('#server')!.value.trim()
+export const setServer = (v: string) => (document.querySelector<HTMLInputElement>('#server')!.value = v)
 
 export function setRoomHandler(join: (code: string) => void, leave: () => void) {
   joinEl.onsubmit = e => {
@@ -133,10 +152,12 @@ export interface SpeechRow {
   installed: boolean
   progress: number | null // 0..1 while downloading
 }
-interface SpeechHandler {
+export interface SpeechHandler {
   select(id: string): void
   download(id: string): void
   remove(id: string): void
+  cancel(id: string): void
+  setLang(lang: string): void
   search(q: string): Promise<{ repo: string; added: boolean }[]>
   add(repo: string): Promise<void>
 }
@@ -144,17 +165,27 @@ let speechHandler: SpeechHandler = {
   select() {},
   download() {},
   remove() {},
+  cancel() {},
+  setLang() {},
   search: async () => [],
   add: async () => {},
 }
-export function setSpeechHandler(h: typeof speechHandler) {
+export function setSpeechHandler(h: SpeechHandler) {
   speechHandler = h
+}
+
+/** The speech chip is only shown when recognition runs on the phone (there is nothing to pick otherwise). */
+export function showSpeechButton(show: boolean) {
+  document.querySelector<HTMLElement>('#speechBtn')!.hidden = !show
 }
 
 let sheetOpened = false
 
-/** One row per model, grouped by language. Tapping an installed row picks it; others offer Download. */
-export function setSpeech(rows: SpeechRow[], activeId: string, note: string) {
+/**
+ * One row per model, grouped by language. Tapping an installed row picks it; others offer Download.
+ * whisperLang: null hides the language switch (it only applies to Whisper models).
+ */
+export function setSpeech(rows: SpeechRow[], activeId: string, note: string, whisperLang: string | null) {
   const current = rows.find(r => r.id === activeId)
   document.querySelector('#speechChip')!.textContent = current ? langLabel(current) : '…'
   document.querySelector('#speechBtn')!.classList.toggle('attn', !!current && !current.installed)
@@ -172,6 +203,12 @@ export function setSpeech(rows: SpeechRow[], activeId: string, note: string) {
     for (const r of rows.filter(x => x.lang === lang)) group.append(modelRow(r, r.id === activeId))
     list.append(group)
   }
+  const lang = document.querySelector<HTMLElement>('#whisperLang')!
+  lang.hidden = whisperLang === null
+  for (const b of lang.querySelectorAll('button')) {
+    b.setAttribute('aria-checked', String(b.dataset.lang === whisperLang))
+    b.classList.toggle('on', b.dataset.lang === whisperLang)
+  }
   const n = document.querySelector<HTMLElement>('#speechNote')!
   n.textContent = note
   n.classList.toggle('err', !!note)
@@ -187,12 +224,21 @@ function modelRow(r: SpeechRow, isActive: boolean): HTMLElement {
     body.onclick = () => speechHandler.select(r.id)
   }
   const text = el('span', 'model-text')
-  text.append(el('span', 'model-title', r.title), el('span', 'model-note', `${r.note} · ${Math.round(r.bytes / 1e6)} MB`))
+  const mb = (b: number) => Math.round(b / 1e6)
+  const note = r.progress === null ? `${r.note} · ${mb(r.bytes)} MB${r.bytes > 150e6 ? ' · uses lots of RAM' : ''}` : `Downloading ${mb(r.progress * r.bytes)} of ${mb(r.bytes)} MB`
+  text.append(el('span', 'model-title', r.title), el('span', 'model-note', note))
   body.append(el('span', 'radio'), text)
   row.append(body)
+  const side = el('div', 'model-side')
+  row.append(side)
   if (r.progress !== null) {
-    row.append(el('span', 'model-state', `${Math.round(r.progress * 100)}%`))
+    const stop = el('button', 'ghost small', 'Cancel') as HTMLButtonElement
+    stop.type = 'button'
+    stop.onclick = () => speechHandler.cancel(r.id)
+    side.append(stop)
     const bar = el('div', 'bar-progress')
+    bar.setAttribute('role', 'progressbar')
+    bar.setAttribute('aria-valuenow', String(Math.round(r.progress * 100)))
     const fill = el('div', 'bar-fill')
     fill.style.width = `${Math.round(r.progress * 100)}%`
     bar.append(fill)
@@ -201,20 +247,23 @@ function modelRow(r: SpeechRow, isActive: boolean): HTMLElement {
     const b = el('button', 'small', 'Download') as HTMLButtonElement
     b.type = 'button'
     b.onclick = () => speechHandler.download(r.id)
-    row.append(b)
+    side.append(b)
   } else {
-    row.append(el('span', isActive ? 'model-state ok' : 'model-state', isActive ? 'In use' : 'Ready'))
-    // two taps, so a slip does not throw away a 28 MB download
-    const del = el('button', 'ghost small', 'Delete') as HTMLButtonElement
+    side.append(el('span', isActive ? 'model-state ok' : 'model-state', isActive ? 'In use' : 'Ready'))
+    // a trash icon; the first tap arms it ("Delete?"), the second deletes, so a slip does not throw away a download
+    const del = el('button', 'icon') as HTMLButtonElement
     del.type = 'button'
+    del.innerHTML = ICON_TRASH
     del.setAttribute('aria-label', `Delete ${r.title}`)
+    let timer = 0
     del.onclick = () => {
-      if (del.dataset.armed) return speechHandler.remove(r.id)
-      del.dataset.armed = '1'
-      del.textContent = 'Sure?'
-      setTimeout(() => ((del.textContent = 'Delete'), delete del.dataset.armed), 3000)
+      if (del.classList.contains('armed')) return speechHandler.remove(r.id)
+      del.classList.add('armed')
+      del.replaceChildren('Delete?')
+      timer = window.setTimeout(() => (del.classList.remove('armed'), (del.innerHTML = ICON_TRASH)), 3000)
     }
-    row.append(del)
+    del.addEventListener('blur', () => clearTimeout(timer))
+    side.append(del)
   }
   return row
 }
@@ -255,7 +304,7 @@ async function find() {
           } catch (err) {
             b.disabled = false
             b.textContent = 'Add'
-            say(`${f.repo}: ${err instanceof Error ? err.message : err}`, true)
+            say(`${f.repo}: ${errText(err)}`, true)
           }
         }
         row.append(b)
@@ -263,7 +312,7 @@ async function find() {
       }
     }
   } catch (err) {
-    say(err instanceof Error ? err.message : String(err), true)
+    say(errText(err), true)
   }
   finding = false
 }
@@ -345,7 +394,11 @@ function injectStyles() {
     .join label, .group h3 { font-size: 11px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--dim); }
     .join label { display: block; }
     .join-row { display: flex; gap: 8px; }
-    .join input { flex: 1; min-width: 0; height: var(--h); padding: 0 16px; border-radius: var(--r); border: 0;
+    .join .opt { text-transform: none; letter-spacing: 0; }
+    .join input.plain { height: var(--h); padding: 0 16px; border-radius: var(--r); border: 0; background: var(--field); color: var(--text); font: inherit; font-size: 14px; letter-spacing: 0; text-transform: none; }
+    .join input.plain::placeholder { color: rgba(255,255,255,0.3); }
+    .join input.plain:focus { outline: 2px solid var(--accent); outline-offset: 0; }
+    .join-row input { flex: 1; min-width: 0; height: var(--h); padding: 0 16px; border-radius: var(--r); border: 0;
       background: var(--field); color: var(--text); font: 500 20px/1 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.16em; text-transform: uppercase; }
     .join input::placeholder { color: rgba(255,255,255,0.2); }
     .join input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
@@ -373,7 +426,7 @@ function injectStyles() {
     .sub { margin: 4px 0 16px; font-size: 13px; color: var(--dim); letter-spacing: 0; }
     .group { margin-bottom: 16px; }
     .group h3 { margin: 0 0 8px; }
-    .model { position: relative; display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 64px; padding: 8px 8px 8px 16px;
+    .model { display: grid; grid-template-columns: 1fr auto; align-items: center; column-gap: 8px; min-height: 64px; padding: 8px 8px 8px 16px;
       background: var(--surface); border: 1px solid transparent; border-radius: var(--r); margin-bottom: 8px; }
     .model.active { border-color: var(--accent); }
     .model-pick { all: unset; flex: 1; display: flex; align-items: center; gap: 12px; min-height: var(--h); cursor: default; }
@@ -383,18 +436,26 @@ function injectStyles() {
     .model-text { display: flex; flex-direction: column; min-width: 0; }
     .model-title { font-weight: 500; }
     .model-note { font-size: 13px; color: var(--dim); letter-spacing: 0; }
-    .model-state { font-size: 13px; color: var(--dim); padding: 0 8px; letter-spacing: 0; }
+    .model-side { display: flex; align-items: center; gap: 4px; }
+    .model-state { font-size: 13px; color: var(--dim); padding: 0 4px; letter-spacing: 0; }
+    button.icon { min-height: var(--h-sm); min-width: var(--h-sm); padding: 0 8px; background: transparent; color: var(--dim); display: inline-flex; align-items: center; justify-content: center; font-size: 14px; }
+    button.icon.armed { background: var(--red); color: #fff; padding: 0 12px; }
     .model-state.ok { color: var(--text); }
-    .bar-progress { position: absolute; left: 16px; right: 16px; bottom: 8px; height: 4px; background: var(--field); border-radius: 2px; overflow: hidden; }
+    .bar-progress { grid-column: 1 / -1; height: 6px; margin: 0 8px 8px 0; background: var(--field); border-radius: 3px; overflow: hidden; }
+    .seg-wrap { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 16px; }
+    .seg-label { font-size: 11px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--dim); }
+    .seg { display: flex; gap: 4px; padding: 4px; background: var(--field); border-radius: var(--r); }
+    .seg button { flex: 1; min-height: var(--h-sm); padding: 0 8px; background: transparent; color: var(--dim); font-size: 14px; }
+    .seg button.on { background: var(--accent); color: var(--on-accent); }
     .find { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
     .find h3 { margin: 0; font-size: 11px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--dim); }
-    .find input { flex: 1; min-width: 0; height: var(--h); padding: 0 16px; border-radius: var(--r); border: 0; background: var(--field); color: var(--text); font: inherit; }
+    .find input { flex: 1; min-width: 0; height: var(--h); padding: 0 16px; border-radius: var(--r); border: 0; background: var(--field); color: var(--text); font: inherit; letter-spacing: 0; text-transform: none; }
     .find input::placeholder { color: rgba(255,255,255,0.35); }
     .find input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
     .found { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--h); padding: 4px 4px 4px 16px; background: var(--surface); border-radius: var(--r); margin-bottom: 8px; }
     .found-name { min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
     button:disabled { opacity: 0.5; }
-    .bar-fill { height: 100%; background: var(--accent); transition: width 0.2s; }
+    .bar-fill { height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.2s; }
   `
   const style = document.createElement('style')
   style.textContent = css

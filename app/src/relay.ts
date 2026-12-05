@@ -21,9 +21,28 @@ export interface RelayOpts {
   onState(connected: boolean, error?: string): void
 }
 
+// Default: /relay on the page's own host (the Vite dev proxy, or the relay itself when it serves the app in LAN mode).
+const DEFAULT_URL = import.meta.env.VITE_RELAY_URL || `ws://${location.host}/relay`
+
+/** What the user typed as the server: "192.168.1.5:8766", "relay.example.com" or a full ws(s):// URL ('' = default). */
+export function relayUrl(typed: string): string {
+  const t = typed.trim()
+  if (!t) return DEFAULT_URL
+  if (/^wss?:\/\//i.test(t)) return t
+  const bare = t.replace(/^https?:\/\//i, '')
+  const secure = /^https:/i.test(t) || !(/^(\d{1,3}(\.\d{1,3}){3}|localhost|[^/]*\.local)(:\d+)?(\/|$)/i.test(bare)) // plain ws only for LAN-looking hosts
+  return `${secure ? 'wss' : 'ws'}://${bare}`
+}
+
+export interface RelayClient {
+  /** false = not connected right now, the text was not sent. */
+  say(text: string): boolean
+  close(): void
+}
+
 const sendSay = (s: WebSocket, cid: number, text: string) => s.send(JSON.stringify({ type: 'say', text, cid }))
 
-export function startRelay(o: RelayOpts) {
+export function startRelay(o: RelayOpts): RelayClient {
   let ws: WebSocket | null = null
   let lastSeenId = 0 // in memory only: a fresh join gets the room's whole history
   let epoch = ''

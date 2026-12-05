@@ -1,9 +1,9 @@
 // Runs sherpa-onnx (single-thread WASM, see ../../../wasm) off the UI thread.
-// create: read the downloaded model files (modelStore) and build the recognizer. recognize: 16 kHz mono float PCM -> text.
+// create: read the downloaded model files (modelStore) and build the recognizer. recognize: 16 kHz mono 16-bit PCM -> text.
 import createSherpaModule from './sherpa/asr.js'
 import { getFile, rolesOf, type Kind } from './modelStore'
 
-export type Request = { kind: 'create'; model: { id: string; kind: Kind } } | { kind: 'recognize'; id: number; pcm: Int16Array }
+export type Request = { kind: 'create'; model: { id: string; kind: Kind }; hint: string } | { kind: 'recognize'; id: number; pcm: Int16Array }
 /** id 0 answers create. `ms` = time spent in the call. */
 export type Reply = { id: number; text: string; ms: number } | { id: number; error: string }
 
@@ -16,7 +16,7 @@ let m: Awaited<ReturnType<typeof createSherpaModule>>
 let handle = 0
 let loading: Promise<void> | undefined
 
-async function load(model: { id: string; kind: Kind }) {
+async function load(model: { id: string; kind: Kind }, hint: string) {
   const roles = rolesOf(model.kind) // the model's files, tokens last
   // compiling the wasm and reading the model are independent: do both at once
   const [mod, bufs] = await Promise.all([
@@ -34,7 +34,7 @@ async function load(model: { id: string; kind: Kind }) {
   // asr_create(kind, a, b, c, tokens, lang): unused file slots stay NULL, Whisper language "" = detect it
   const paths = roles.map(f => m.stringToNewUTF8('/' + f))
   const tokens = paths.pop()!
-  const lang = m.stringToNewUTF8('')
+  const lang = m.stringToNewUTF8(hint)
   handle = m._asr_create(KIND[model.kind], paths[0] ?? 0, paths[1] ?? 0, paths[2] ?? 0, tokens, lang)
   ;[...paths, tokens, lang].forEach(p => m._free(p))
   for (const f of roles) m.FS.unlink('/' + f)
@@ -47,7 +47,7 @@ addEventListener('message', async (e: MessageEvent<Request>) => {
   const t0 = performance.now()
   try {
     if (r.kind === 'create') {
-      loading = load(r.model)
+      loading = load(r.model, r.hint)
       await loading
       postMessage({ id, text: '', ms: performance.now() - t0 } satisfies Reply)
     } else {
