@@ -3,19 +3,32 @@ import {
   TextContainerProperty,
   CreateStartUpPageContainer,
   TextContainerUpgrade,
+  RebuildPageContainer,
   OsEventTypeList,
 } from '@evenrealities/even_hub_sdk'
 import { startSttStream } from './asr/stt'
-import { mountUi, setStatus, setTranscript } from './ui'
+import { startRelay, type RelayMsg } from './relay'
+import { mountUi, setStatus, setNotice, setRoomHandler, setRoomView, setFeed as renderFeed } from './ui'
 
 mountUi()
 
 // Local Whisper server (experiments/whisper-server), reached through the Vite dev proxy at /stt.
 // Override with VITE_STT_URL in .env.local when using a real server.
 const STT_URL = (import.meta.env.VITE_STT_URL as string) || `ws://${location.host}/stt`
+const RELAY_URL = (import.meta.env.VITE_RELAY_URL as string) || `ws://${location.host}/relay`
 const STT_LANG = (import.meta.env.VITE_STT_LANG as string) || 'ru'
 
 const bridge = await waitForEvenAppBridge()
+
+// UI state, declared up front: updateStatus() may run before the rest of the module has initialised.
+let conn = '' // '' = no room, 'connecting', 'ok', or an error text
+let phase: 'idle' | 'rec' | 'stt' = 'idle'
+let note = ''
+let sttError = '' // sticky until the next recording
+let room = ''
+let micOn = false
+let discardResult = false
+let sttWatchdog: number | undefined
 
 const transcript = new TextContainerProperty({
   xPosition: 0,
@@ -27,7 +40,7 @@ const transcript = new TextContainerProperty({
   paddingLength: 4,
   containerID: 1,
   containerName: 'transcript',
-  content: 'Tap to talk',
+  content: 'Enter room code on phone',
   isEventCapture: 1,
 })
 
@@ -35,28 +48,155 @@ const created = await bridge.createStartUpPageContainer(
   new CreateStartUpPageContainer({ containerTotalNum: 1, textObject: [transcript] }),
 )
 if (created !== 0) {
-  setStatus('error', `createStartUpPageContainer failed: ${created}`)
-  console.error('Failed to create startup page')
+  // The startup page can only be created once per app session; after a page reload (dev server HMR,
+  // WebView restart) the host still holds it and rejects a second create. Rebuild instead.
+  console.warn(`createStartUpPageContainer returned ${created}, rebuilding`)
+  const ok = await bridge.rebuildPageContainer(new RebuildPageContainer({ containerTotalNum: 1, textObject: [transcript] }))
+  if (!ok) {
+    sttError = `Cannot create glasses page (create=${created}, rebuild failed)`
+    updateStatus()
+  }
 }
 
+// Glasses show a header line plus the newest messages that fit ~ROWS rows.
+const ROWS = 8
+const COLS = 40 // rough chars per row at the default font
+const feed: RelayMsg[] = []
+
+// All bridge calls go through one queue: concurrent render + storage calls can crash the BLE link.
+let bridgeChain: Promise<unknown> = Promise.resolve()
+// A call that hangs (flaky BLE hop, up to ~30 s) must not block everything behind it, hence the cap.
+function queued<T>(fn: () => Promise<T>): Promise<T> {
+  const run = bridgeChain.then(() =>
+    Promise.race([fn(), new Promise<never>((_, rej) => setTimeout(() => rej(new Error('bridge call timed out')), 8000))]),
+  )
+  bridgeChain = run.catch(err => console.error('bridge call failed:', err))
+  return run
+}
 let lastRender = ''
 let renderTimer: number | null = null
-let currentContent = 'Tap to talk'
+
+// Header is derived from state, so reconnects cannot overwrite "listening…".
+
+function header(): string {
+  if (!room) return 'Enter room code on phone'
+  if (phase === 'rec') return `#${room} listening… (tap to send)`
+  if (phase === 'stt') return `#${room} transcribing…`
+  if (conn === 'ok') return `#${room} · ${note || 'tap to talk'}`
+  return `#${room} ${conn === 'connecting' ? 'connecting…' : conn}`
+}
+
+function render(): string {
+  const lines: string[] = []
+  let rows = 1
+  for (let i = feed.length - 1; i >= 0; i--) {
+    const name = feed[i].name.replace(/\s+/g, ' ').slice(0, 10)
+    const text = feed[i].text.slice(-COLS * 3) // keep the tail of very long messages
+    const line = `${name}: ${text}`
+    const n = Math.ceil(line.length / COLS)
+    if (rows + n > ROWS) break
+    lines.unshift(line)
+    rows += n
+  }
+  return [header(), ...lines].join('\n')
+}
 
 function scheduleGlassesRender() {
   if (renderTimer !== null) return
   renderTimer = window.setTimeout(async () => {
     renderTimer = null
-    if (currentContent === lastRender) return
-    lastRender = currentContent
-    await bridge.textContainerUpgrade(
-      new TextContainerUpgrade({
-        containerID: 1,
-        containerName: 'transcript',
-        content: currentContent,
-      }),
+    const content = render()
+    if (content === lastRender) return
+    lastRender = content
+    await queued(() =>
+      bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: 1, containerName: 'transcript', content })),
     )
   }, 120) // debounce display writes — BLE render queue is slow
+}
+
+
+function updateStatus() {
+  if (!room) return setNotice(sttError)
+  if (phase === 'rec') setStatus('listening', 'Recording…')
+  else if (phase === 'stt') setStatus('connecting', 'Transcribing…')
+  else if (sttError) setStatus('error', sttError)
+  else if (conn === 'ok') setStatus('paused', 'Connected')
+  else if (conn === 'connecting') setStatus('connecting', 'Connecting…')
+  else setStatus('error', conn || 'Reconnecting…')
+}
+
+function setState(patch: { conn?: string; phase?: typeof phase; note?: string }) {
+  conn = patch.conn ?? conn
+  phase = patch.phase ?? phase
+  note = patch.note ?? ''
+  updateStatus()
+  scheduleGlassesRender()
+}
+
+// Relay: room code is typed on the phone (glasses have no keyboard) and kept in bridge storage.
+let relay = null as ReturnType<typeof startRelay> | null
+let myUid = -1
+const setFeed = (_: RelayMsg[]) => renderFeed(feed, myUid)
+let joinGen = 0 // a newer joinRoom call cancels an older one that is still awaiting storage
+
+async function joinRoom(code: string) {
+  const gen = ++joinGen
+  if (micOn) {
+    // Leaving or switching rooms mid-recording: stop the mic and drop the transcript.
+    micOn = false
+    bridge.audioControl(false)
+    stt?.end()
+    discardResult = true
+    phase = 'idle'
+  }
+  relay?.close()
+  relay = null
+  feed.length = 0
+  room = code
+  setRoomView(code)
+  setFeed(feed)
+  if (!code) {
+    void queued(() => bridge.setLocalStorage('room', ''))
+    setState({ conn: '', phase: 'idle' })
+    return
+  }
+  setState({ conn: 'connecting', phase: 'idle' })
+  let uid = 0
+  let name = ''
+  try {
+    const user = await queued(() => bridge.getUserInfo())
+    uid = myUid = user.uid
+    name = user.name
+    void queued(() => bridge.setLocalStorage('room', code))
+  } catch (err) {
+    console.error('bridge storage/user failed:', err)
+  }
+  if (gen !== joinGen) return
+  const mine = startRelay({
+    url: RELAY_URL,
+    room: code,
+    uid,
+    name: name || `u${uid}`,
+    onEpoch(_e, reset) {
+      if (gen !== joinGen) return
+      if (reset) {
+        feed.length = 0
+        setFeed(feed)
+      }
+    },
+    onMsg(m) {
+      if (gen !== joinGen) return
+      feed.push(m)
+      if (feed.length > 100) feed.shift()
+      setFeed(feed)
+      scheduleGlassesRender()
+    },
+    onState(ok, err) {
+      if (gen !== joinGen) return
+      setState({ conn: ok ? 'ok' : err ?? 'offline, retrying…' })
+    },
+  })
+  relay = mine
 }
 
 // The default stt.ts is a blank stub that throws. Catch the throw so the UI
@@ -66,43 +206,54 @@ try {
   stt = startSttStream(
     STT_URL,
     STT_LANG,
-    ({ finalText, interimText }) => {
-      const combined = (finalText + interimText).trim()
-      // 240 chars is a rough fit for the 576x288 text container at default font.
-      currentContent = combined ? combined.slice(-240) : '(nothing heard)'
-      setTranscript(finalText, interimText)
-      setStatus('paused', 'Tap to talk · double-tap to exit')
-      scheduleGlassesRender()
+    ({ finalText }) => {
+      clearTimeout(sttWatchdog)
+      if (discardResult) {
+        discardResult = false
+        return
+      }
+      const text = finalText.trim()
+      // sendRelay was captured when recording stopped: switching rooms meanwhile must not redirect the text
+      const sent = text ? sendRelay?.say(text) : false
+      setState({ phase: 'idle', note: !text ? '(nothing heard)' : sent ? '' : 'offline, not sent' })
     },
     err => {
-      setStatus('error', `STT error: ${(err as Error)?.message ?? err}`)
+      sttError = `STT error: ${(err as Error)?.message ?? err}`
+      micOn = false
+      setState({ phase: 'idle' })
       console.error('STT error:', err)
     },
   )
 } catch (err) {
-  setStatus('error', (err as Error)?.message ?? 'STT startup failed')
+  sttError = (err as Error)?.message ?? 'STT startup failed'
+  updateStatus()
   console.error('STT startup failed:', err)
 }
 
-let micOn = false
-if (stt) setStatus('paused', 'Tap to talk · double-tap to exit')
+let sendRelay: ReturnType<typeof startRelay> | null = null
 
 // Push-to-talk: tap starts recording, next tap stops it and sends the audio
 // to the Whisper server; the transcript comes back through onSnapshot.
 function toggleMic() {
-  if (!stt) return
+  if (!stt || !room) return
+  if (phase === 'stt') return // header says "transcribing…"; one utterance at a time
+  if (!micOn && conn !== 'ok') return // header says offline; do not record what cannot be sent
   micOn = !micOn
   bridge.audioControl(micOn)
   if (micOn) {
+    sttError = ''
+    clearTimeout(sttWatchdog)
     stt.begin()
-    currentContent = 'Listening… (tap to send)'
-    setStatus('listening', 'Recording · tap to send · double-tap to exit')
+    setState({ phase: 'rec' })
   } else {
     stt.end()
-    currentContent = 'Transcribing…'
-    setStatus('connecting', 'Transcribing…')
+    sendRelay = relay
+    setState({ phase: 'stt' })
+    // Safety net: if the STT server never answers, unblock the next tap.
+    sttWatchdog = window.setTimeout(() => {
+      if (phase === 'stt') setState({ phase: 'idle', note: 'no answer, try again' })
+    }, 20000)
   }
-  scheduleGlassesRender()
 }
 
 let cleanedUp = false
@@ -111,6 +262,7 @@ function cleanup() {
   cleanedUp = true
   bridge.audioControl(false)
   stt?.close()
+  relay?.close()
   unsubscribe()
 }
 
@@ -158,3 +310,14 @@ const unsubscribe = bridge.onEvenHubEvent(event => {
 })
 
 window.addEventListener('beforeunload', cleanup)
+
+// Last, so a failing bridge call cannot leave the app without event handling (double-tap exit).
+setRoomHandler(code => void joinRoom(code), () => void joinRoom(''))
+try {
+  const savedRoom = await queued(() => bridge.getLocalStorage('room'))
+  if (savedRoom) {
+    void joinRoom(savedRoom)
+  }
+} catch (err) {
+  console.error('getLocalStorage failed:', err)
+}

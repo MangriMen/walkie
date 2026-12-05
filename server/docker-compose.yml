@@ -11,5 +11,9 @@ services:
       resources:
         reservations:
           devices: [{driver: nvidia, count: 1, capabilities: [gpu]}]
+  relay:
+    build: {context: ., dockerfile: Dockerfile.relay}
+    ports: ["127.0.0.1:8766:8766"]
+    restart: unless-stopped
 volumes:
   hf-cache:
