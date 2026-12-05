@@ -3,3 +3,7 @@ dist/
 .env
 .env.local
 .claude/settings.local.json
+wasm/out/
+app/public/models/
+app/src/asr/sherpa/asr.js
+app/src/asr/sherpa/asr.wasm

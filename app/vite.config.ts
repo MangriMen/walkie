@@ -6,4 +6,5 @@ export default defineConfig({
   server: { host: true, port: 5173, proxy: { '/stt': { target: 'ws://127.0.0.1:8765', ws: true, rewrite: () => '' },
       '/relay': { target: 'ws://127.0.0.1:8766', ws: true, rewrite: () => '' } } },
   build: { target: 'esnext' },
+  worker: { format: 'es' },
 })

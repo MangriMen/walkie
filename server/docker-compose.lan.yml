@@ -1,0 +1,12 @@
+# LAN mode (no internet): the relay also serves the built app on the same port, reachable from the Wi-Fi.
+#   cd app && bun run build            # builds dist/ (model + wasm are included from public/ and src/)
+#   cd server && docker compose -f docker-compose.yml -f docker-compose.lan.yml up -d relay
+# then, on the host:  bunx evenhub qr --url http://<host-ip>:8766
+services:
+  relay:
+    ports: !override
+      - "8766:8766"
+    environment:
+      RELAY_STATIC: /app/dist
+    volumes:
+      - ../app/dist:/app/dist:ro

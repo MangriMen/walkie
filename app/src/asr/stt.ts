@@ -1,14 +1,8 @@
-// Push-to-talk client for the local Whisper server (experiments/whisper-server).
+// Push-to-talk client for the Whisper server (server/server.py).
 //
 // Mic format from the G2: PCM s16le @ 16 kHz, mono. Protocol:
 //   -> {"type":"start","lang":"ru"}, binary PCM frames, {"type":"end"}
 //   <- {"type":"result","text":"..."} or {"type":"error","message":"..."}
-
-export interface SttSnapshot {
-  finalText: string
-  interimText: string
-  finished: boolean
-}
 
 export interface SttClient {
   /** Start a new utterance (opens the socket if needed). */
@@ -16,17 +10,20 @@ export interface SttClient {
   sendPcm(chunk: Uint8Array): void
   /** Finish the utterance; the transcript arrives via onSnapshot. */
   end(): void
+  /** Abandon the utterance: its result, if one still arrives, is dropped. */
+  cancel(): void
   close(): void
 }
 
 export function startSttStream(
   url: string,
   lang: string,
-  onSnapshot: (snap: SttSnapshot) => void,
+  onText: (text: string) => void,
   onError?: (err: unknown) => void,
 ): SttClient {
   let ws: WebSocket | null = null
   let pending: string[] = [] // control messages queued until the socket opens
+  let drop = 0 // results still to arrive for cancelled utterances
 
   function connect(): WebSocket {
     const sock = new WebSocket(url)
@@ -37,8 +34,10 @@ export function startSttStream(
     }
     sock.onmessage = e => {
       const msg = JSON.parse(e.data as string)
-      if (msg.type === 'result') onSnapshot({ finalText: msg.text, interimText: '', finished: true })
-      else if (msg.type === 'error') onError?.(new Error(msg.message))
+      if (msg.type !== 'result' && msg.type !== 'error') return
+      if (drop > 0) return void drop--
+      if (msg.type === 'result') onText(msg.text)
+      else onError?.(new Error(msg.message))
     }
     sock.onerror = () => onError?.(new Error(`Cannot reach STT server ${url}`))
     sock.onclose = () => {
@@ -66,6 +65,10 @@ export function startSttStream(
     },
     end() {
       sendControl({ type: 'end' })
+    },
+    cancel() {
+      drop++
+      sendControl({ type: 'end' }) // the server answers every utterance
     },
     close() {
       ws?.close()

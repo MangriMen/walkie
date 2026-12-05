@@ -6,17 +6,24 @@ import {
   RebuildPageContainer,
   OsEventTypeList,
 } from '@evenrealities/even_hub_sdk'
-import { startSttStream } from './asr/stt'
+import { startSttStream, type SttClient } from './asr/stt'
+import { startLocalStt } from './asr/localStt'
 import { startRelay, type RelayMsg } from './relay'
 import { mountUi, setStatus, setNotice, setRoomHandler, setRoomView, setFeed as renderFeed } from './ui'
 
 mountUi()
 
-// Local Whisper server (experiments/whisper-server), reached through the Vite dev proxy at /stt.
+// Whisper server (server/), reached through the Vite dev proxy at /stt.
 // Override with VITE_STT_URL in .env.local when using a real server.
 const STT_URL = (import.meta.env.VITE_STT_URL as string) || `ws://${location.host}/stt`
 const RELAY_URL = (import.meta.env.VITE_RELAY_URL as string) || `ws://${location.host}/relay`
+// On-phone recognition (sherpa-onnx WASM) is the default; VITE_STT_LOCAL=0 falls back to the Whisper server.
+const STT_LOCAL = import.meta.env.VITE_STT_LOCAL !== '0'
 const STT_LANG = (import.meta.env.VITE_STT_LANG as string) || 'ru'
+
+// Start loading the speech model now: the BLE round-trips below take seconds and do not depend on it.
+// The callbacks are hoisted declarations; they only run after recognition starts, long after `bridge` exists.
+let earlyLocal = STT_LOCAL ? startLocalStt(t => onText(t), e => onError(e)) : null
 
 const bridge = await waitForEvenAppBridge()
 
@@ -26,8 +33,7 @@ let phase: 'idle' | 'rec' | 'stt' = 'idle'
 let note = ''
 let sttError = '' // sticky until the next recording
 let room = ''
-let micOn = false
-let discardResult = false
+let model: 'loading' | 'ready' | 'failed' = STT_LOCAL ? 'loading' : 'ready' // on-phone speech model
 let sttWatchdog: number | undefined
 
 const transcript = new TextContainerProperty({
@@ -67,9 +73,11 @@ const feed: RelayMsg[] = []
 let bridgeChain: Promise<unknown> = Promise.resolve()
 // A call that hangs (flaky BLE hop, up to ~30 s) must not block everything behind it, hence the cap.
 function queued<T>(fn: () => Promise<T>): Promise<T> {
-  const run = bridgeChain.then(() =>
-    Promise.race([fn(), new Promise<never>((_, rej) => setTimeout(() => rej(new Error('bridge call timed out')), 8000))]),
-  )
+  const run = bridgeChain.then(() => {
+    let t: number
+    const timeout = new Promise<never>((_, rej) => (t = window.setTimeout(() => rej(new Error('bridge call timed out')), 8000)))
+    return Promise.race([fn(), timeout]).finally(() => clearTimeout(t))
+  })
   bridgeChain = run.catch(err => console.error('bridge call failed:', err))
   return run
 }
@@ -136,17 +144,23 @@ function setState(patch: { conn?: string; phase?: typeof phase; note?: string })
 // Relay: room code is typed on the phone (glasses have no keyboard) and kept in bridge storage.
 let relay = null as ReturnType<typeof startRelay> | null
 let myUid = -1
-const setFeed = (_: RelayMsg[]) => renderFeed(feed, myUid)
+// Redraw the phone feed at most once per frame: a reconnect delivers up to 100 messages in a burst.
+let feedFrame = 0
+function setFeed(_?: RelayMsg[]) {
+  if (feedFrame) return
+  feedFrame = requestAnimationFrame(() => {
+    feedFrame = 0
+    renderFeed(feed, myUid)
+  })
+}
 let joinGen = 0 // a newer joinRoom call cancels an older one that is still awaiting storage
 
 async function joinRoom(code: string) {
   const gen = ++joinGen
-  if (micOn) {
+  if (phase === 'rec') {
     // Leaving or switching rooms mid-recording: stop the mic and drop the transcript.
-    micOn = false
     bridge.audioControl(false)
-    stt?.end()
-    discardResult = true
+    stt?.cancel()
     phase = 'idle'
   }
   relay?.close()
@@ -165,24 +179,23 @@ async function joinRoom(code: string) {
   let name = ''
   try {
     const user = await queued(() => bridge.getUserInfo())
-    uid = myUid = user.uid
+    uid = user.uid
     name = user.name
     void queued(() => bridge.setLocalStorage('room', code))
   } catch (err) {
     console.error('bridge storage/user failed:', err)
   }
+  myUid = uid // also when getUserInfo failed: our own messages must still be recognised as ours
   if (gen !== joinGen) return
   const mine = startRelay({
     url: RELAY_URL,
     room: code,
     uid,
     name: name || `u${uid}`,
-    onEpoch(_e, reset) {
+    onReset() {
       if (gen !== joinGen) return
-      if (reset) {
-        feed.length = 0
-        setFeed(feed)
-      }
+      feed.length = 0
+      setFeed(feed)
     },
     onMsg(m) {
       if (gen !== joinGen) return
@@ -199,57 +212,79 @@ async function joinRoom(code: string) {
   relay = mine
 }
 
-// The default stt.ts is a blank stub that throws. Catch the throw so the UI
-// surfaces the "configure stt.ts" error chip instead of hanging on "Connecting…".
-let stt: ReturnType<typeof startSttStream> | null = null
-try {
-  stt = startSttStream(
-    STT_URL,
-    STT_LANG,
-    ({ finalText }) => {
-      clearTimeout(sttWatchdog)
-      if (discardResult) {
-        discardResult = false
-        return
-      }
-      const text = finalText.trim()
-      // sendRelay was captured when recording stopped: switching rooms meanwhile must not redirect the text
-      const sent = text ? sendRelay?.say(text) : false
-      setState({ phase: 'idle', note: !text ? '(nothing heard)' : sent ? '' : 'offline, not sent' })
+let stt: SttClient | null = null
+function onText(raw: string) {
+  const text = raw.trim()
+  // sendRelay was captured when recording stopped: switching rooms meanwhile must not redirect the text
+  const sent = text ? sendRelay?.say(text) : false
+  // A late answer (after the watchdog gave up) is still sent, but must not disturb a newer recording.
+  if (phase !== 'stt') return
+  clearTimeout(sttWatchdog)
+  setState({ phase: 'idle', note: !text ? '(nothing heard)' : sent ? '' : 'offline, not sent' })
+}
+function errText(err: unknown) {
+  return err instanceof Error ? err.message : String(err)
+}
+function onError(err: unknown) {
+  clearTimeout(sttWatchdog)
+  if (phase === 'rec') bridge.audioControl(false)
+  sttError = `STT error: ${errText(err)}`
+  setState({ phase: 'idle' })
+  console.error('STT error:', err)
+}
+function startStt() {
+  stt?.close()
+  if (!STT_LOCAL) {
+    stt = startSttStream(STT_URL, STT_LANG, onText, onError)
+    return
+  }
+  model = 'loading'
+  const local = earlyLocal ?? startLocalStt(onText, onError)
+  earlyLocal = null
+  stt = local
+  local.ready.then(
+    () => {
+      if (stt !== local) return
+      model = 'ready'
+      setState({})
     },
     err => {
-      sttError = `STT error: ${(err as Error)?.message ?? err}`
-      micOn = false
-      setState({ phase: 'idle' })
-      console.error('STT error:', err)
+      if (stt !== local) return
+      model = 'failed'
+      sttError = `Speech model failed: ${errText(err)} (tap to retry)`
+      setState({})
     },
   )
-} catch (err) {
-  sttError = (err as Error)?.message ?? 'STT startup failed'
-  updateStatus()
-  console.error('STT startup failed:', err)
 }
+startStt()
 
 let sendRelay: ReturnType<typeof startRelay> | null = null
 
 // Push-to-talk: tap starts recording, next tap stops it and sends the audio
-// to the Whisper server; the transcript comes back through onSnapshot.
+// to the recognizer (on the phone, or the Whisper server); the text comes back through onText.
 function toggleMic() {
   if (!stt || !room) return
+  if (model !== 'ready') {
+    // model still downloading/compiling, or it failed: try again on tap
+    if (model === 'failed') startStt()
+    setState({ note: 'loading speech model…' })
+    return
+  }
   if (phase === 'stt') return // header says "transcribing…"; one utterance at a time
-  if (!micOn && conn !== 'ok') return // header says offline; do not record what cannot be sent
-  micOn = !micOn
-  bridge.audioControl(micOn)
-  if (micOn) {
+  const starting = phase !== 'rec'
+  if (starting && conn !== 'ok') return // header says offline; do not record what cannot be sent
+  bridge.audioControl(starting)
+  if (starting) {
     sttError = ''
     clearTimeout(sttWatchdog)
     stt.begin()
     setState({ phase: 'rec' })
   } else {
-    stt.end()
+    // the last audio frames are still in flight over BLE: give them a moment before closing the utterance
+    window.setTimeout(() => stt?.end(), 250)
     sendRelay = relay
     setState({ phase: 'stt' })
-    // Safety net: if the STT server never answers, unblock the next tap.
+    // Safety net: if the recognizer never answers, unblock the next tap.
     sttWatchdog = window.setTimeout(() => {
       if (phase === 'stt') setState({ phase: 'idle', note: 'no answer, try again' })
     }, 20000)

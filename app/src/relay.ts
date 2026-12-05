@@ -17,9 +17,11 @@ export interface RelayOpts {
   name: string
   onMsg(m: RelayMsg): void
   /** Server restarted (new epoch): the caller should drop its feed. Fires before onMsg. */
-  onEpoch(epoch: string, reset: boolean): void
+  onReset(): void
   onState(connected: boolean, error?: string): void
 }
+
+const sendSay = (s: WebSocket, cid: number, text: string) => s.send(JSON.stringify({ type: 'say', text, cid }))
 
 export function startRelay(o: RelayOpts) {
   let ws: WebSocket | null = null
@@ -79,12 +81,12 @@ export function startRelay(o: RelayOpts) {
         const reset = m.epoch !== epoch
         if (reset) lastSeenId = 0
         epoch = m.epoch
-        o.onEpoch(epoch, reset)
+        if (reset) o.onReset()
         o.onState(true)
         const now = Date.now()
         for (const [cid, p] of pending) {
           if (now - p.at > 60000) pending.delete(cid)
-          else sock.send(JSON.stringify({ type: 'say', text: p.text, cid }))
+          else sendSay(sock, cid, p.text)
         }
       } else if (m.type === 'msg') {
         if (m.id <= lastSeenId) return
@@ -92,11 +94,10 @@ export function startRelay(o: RelayOpts) {
         if (m.uid === o.uid && typeof m.cid === 'number') pending.delete(m.cid)
         o.onMsg(m)
       } else if (m.type === 'error') {
+        if (joined) return console.warn('relay:', m.message) // e.g. "slow down": the link itself is fine
         o.onState(false, m.message)
-        if (!joined) {
-          lost(sock) // retry with backoff (e.g. room was full)
-          sock.close()
-        }
+        lost(sock) // retry with backoff (e.g. room was full)
+        sock.close()
       }
     }
     sock.onclose = () => {
@@ -131,7 +132,7 @@ export function startRelay(o: RelayOpts) {
       if (!joined || ws?.readyState !== WebSocket.OPEN) return false
       const cid = nextCid++
       pending.set(cid, { text, at: Date.now() })
-      ws.send(JSON.stringify({ type: 'say', text, cid }))
+      sendSay(ws, cid, text)
       return true
     },
     close() {

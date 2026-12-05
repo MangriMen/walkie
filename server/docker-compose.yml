@@ -1,7 +1,7 @@
 services:
   whisper:
     build: .
-    ports: ["8765:8765"]
+    ports: ["127.0.0.1:8765:8765"]
     environment:
       WHISPER_MODEL: ${WHISPER_MODEL:-large-v3-turbo}
       WHISPER_DEVICE: ${WHISPER_DEVICE:-cuda}
