@@ -99,9 +99,19 @@ export async function pbkdf2(secret: string, rounds: number, forceNoble = false)
 
 const expand = (master: Uint8Array, info: string, length: number) => hkdf(sha256, master, undefined, enc.encode(info), length)
 
+/** How the last key derivation ran: WebCrypto ('fast') or the pure-JS fallback ('slow'), and how long it took. */
+export interface CryptoInfo {
+  path: 'fast' | 'slow'
+  ms: number
+}
+let lastInfo: CryptoInfo | null = null
+export const cryptoInfo = () => lastInfo
+
 /** Derives everything from the secret (0.5-2 s on a phone: do it once per join). */
 export async function deriveRoom(secret: string, rounds = ROUNDS): Promise<RoomKeys> {
+  const started = performance.now()
   const master = await pbkdf2(normalizeSecret(secret), rounds)
+  lastInfo = { path: globalThis.crypto?.subtle ? 'fast' : 'slow', ms: Math.round(performance.now() - started) }
   const roomId = base32(expand(master, 'room-id', 16), 26)
   const key = expand(master, 'msg-key', 32)
   const tagKey = expand(master, 'sender', 32)

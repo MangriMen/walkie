@@ -1,6 +1,7 @@
 // Push-to-talk on the glasses: a tap starts recording, the next tap stops it and hands the audio to the
 // recognizer (on the phone, or the Whisper server); the text comes back through onText and goes to the room.
 import type { SttClient } from './asr/stt'
+import { t } from './i18n'
 
 /** rec = the mic is on; stt = waiting for the transcript (one utterance at a time). */
 export type Phase = 'idle' | 'rec' | 'stt'
@@ -37,10 +38,15 @@ export interface Ptt {
 const TAIL_MS = 250
 // Safety net: if the recognizer never answers, unblock the next tap.
 const WATCHDOG_MS = 20000
+// A recording shorter than this is an accidental tap pair (about a second in practice), not speech: it is dropped
+// without recognizing it, because silence makes the models invent words ("Okay."). Tune here if real one-word
+// answers get lost.
+const MIN_REC_MS = 1200
 
 export function createPtt(d: PttDeps): Ptt {
   let phase: Phase = 'idle'
   let watchdog: number | undefined
+  let startedAt = 0
   // Captured when recording stops: switching rooms meanwhile must not redirect the text.
   let outbox: Outbox | null = null
 
@@ -59,25 +65,33 @@ export function createPtt(d: PttDeps): Ptt {
       if (starting && !online) return // header says offline; do not record what cannot be sent
       d.mic(starting)
       if (starting) {
+        startedAt = performance.now()
         clearTimeout(watchdog)
         d.recognizer()?.begin()
         set('rec')
+      } else if (performance.now() - startedAt < MIN_REC_MS) {
+        d.recognizer()?.cancel()
+        set('idle', t('tooShort'))
       } else {
         window.setTimeout(() => d.recognizer()?.end(), TAIL_MS)
         outbox = d.outbox()
         set('stt')
         watchdog = window.setTimeout(() => {
-          if (phase === 'stt') set('idle', 'no answer, try again')
+          if (phase === 'stt') set('idle', t('noAnswer'))
         }, WATCHDOG_MS)
       }
     },
     onText(raw) {
-      const text = raw.trim()
+      // Nothing but punctuation, or a single Latin / Cyrillic letter ("с", "."), is what a model makes of noise.
+      // A single digit ("пять" -> "5") or a single CJK character is a real answer and goes through.
+      const core = raw.replace(/[^\p{L}\p{N}]/gu, '')
+      const noise = !core || /^[\p{Script=Latin}\p{Script=Cyrillic}]$/u.test(core)
+      const text = noise ? '' : raw.trim()
       const sent = text ? outbox?.say(text) : false
       // A late answer (after the watchdog gave up) is still sent, but must not disturb a newer recording.
       if (phase !== 'stt') return
       clearTimeout(watchdog)
-      set('idle', !text ? '(nothing heard)' : sent ? '' : 'offline, not sent')
+      set('idle', !text ? t('nothingHeard') : sent ? '' : t('offlineNotSent'))
     },
     fail() {
       clearTimeout(watchdog)

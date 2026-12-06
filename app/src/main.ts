@@ -3,7 +3,8 @@ import type { SttClient } from './asr/stt'
 import { startLocalStt } from './asr/localStt'
 import { langLabel } from './asr/modelStore'
 import { checkRelayUrl, KEY_RE, relayUrl, startRelay, type RelayClient, type RelayMsg } from './relay'
-import { deriveRoom, secretOk } from './crypto'
+import { cryptoInfo, deriveRoom, secretOk } from './crypto'
+import { t, tr, onI18n, getScrollPref } from './i18n'
 import { createPtt } from './ptt'
 import { queued, createPage, createDisplay } from './glasses'
 import { speech, mountSpeechSettings } from './speechSettings'
@@ -17,19 +18,22 @@ mountUi()
 // to start) before `bridge`, `ptt` and the display exist: such an error is held until they do (see `booted`).
 let booted = false
 let earlyError: unknown = null
-let earlyLocal: ReturnType<typeof startLocalStt> | null = startLocalStt(speech.model, speech.whisperLang, t => onText(t), e => onError(e))
+let earlyLocal: ReturnType<typeof startLocalStt> | null = speech.model ? startLocalStt(speech.model, speech.whisperLang, text => onText(text), e => onError(e)) : null
 
 const bridge = await waitForEvenAppBridge()
 
 // UI state, declared up front: updateStatus() may run before the rest of the module has initialised.
-let conn = '' // '' = no room, 'connecting', 'ok', or an error text
+// Texts that are shown later ("stored messages") are kept as functions, so a language change translates them too.
+type Msg = string | (() => string)
+const msg = (m: Msg) => (typeof m === 'function' ? m() : m)
+let conn: Msg = '' // '' = no room, 'connecting', 'ok', or an error text
 let note = '' // short hint in the glasses header, cleared by the next state change
-let sttError = '' // sticky until the next recording
-let joinNotice = '' // why we are back on the join screen (bad server address, access denied); cleared by a join
+let sttError: Msg = '' // sticky until the next recording
+let joinNotice: Msg = '' // why we are back on the join screen (bad server address, access denied); cleared by a join
 let room = '' // the room secret as typed; '' = none
 let roomLabel = '' // its short check code: the same on every phone with the right secret
 let members = 0 // people in the room as far as we know (0 = unknown)
-let modelState: 'loading' | 'ready' | 'failed' | 'missing' = 'loading' // on-phone speech model
+let modelState: 'loading' | 'ready' | 'failed' | 'missing' | 'unchosen' = 'loading' // on-phone speech model
 let stt: SttClient | null = null
 let relay: RelayClient | null = null
 
@@ -43,10 +47,8 @@ const ptt = createPtt({
   },
 })
 
-const NO_ROOM = 'Enter room secret on phone'
-
 // Remembered, so a speech model becoming ready does not clear this error (see startStt).
-const pageError = await createPage(bridge, NO_ROOM)
+const pageError = await createPage(bridge, t('noRoom'))
 if (pageError) {
   sttError = pageError
   updateStatus()
@@ -56,30 +58,39 @@ const feed: RelayMsg[] = []
 
 // The header is derived from state, so reconnects cannot overwrite "listening…".
 function header(): string {
-  if (!room) return NO_ROOM
-  if (ptt.phase === 'rec') return `#${roomLabel} listening… (tap to send)`
-  if (ptt.phase === 'stt') return `#${roomLabel} transcribing…`
-  if (conn === 'ok') return `#${roomLabel} ${langLabel(speech.model)} · ${note || 'tap to talk'}`
-  return `#${roomLabel} ${conn === 'connecting' ? 'connecting…' : conn}`
+  if (!room) return t('noRoom')
+  if (ptt.phase === 'rec') return `#${roomLabel} ${t('gListening')}`
+  if (ptt.phase === 'stt') return `#${roomLabel} ${t('gTranscribing')}`
+  if (conn === 'ok') {
+    const model = speech.model
+    return `#${roomLabel} ${model ? `${langLabel(model)} · ` : ''}${note || (model ? t('tapToTalk') : t('pickOnPhone'))}`
+  }
+  return `#${roomLabel} ${conn === 'connecting' ? t('gConnecting') : msg(conn)}`
 }
-const display = createDisplay(bridge, header, feed)
+const display = createDisplay(bridge, header, feed, () => getScrollPref() === 'smooth')
 booted = true
 if (earlyError !== null) onError(earlyError)
 
 // ---- phone status line ---------------------------------------------------------------------------
 
 function updateStatus() {
-  if (!room) return setNotice(joinNotice || sttError)
-  if (ptt.phase === 'rec') setStatus('listening', 'Recording…')
-  else if (ptt.phase === 'stt') setStatus('connecting', 'Transcribing…')
-  else if (sttError) setStatus('error', sttError)
-  else if (conn === 'ok') setStatus('paused', `Connected · check ${roomLabel}${members === 1 ? ' · only you here' : ''}`)
-  else if (conn === 'connecting') setStatus('connecting', 'Connecting…')
-  else setStatus('error', conn || 'Reconnecting…')
+  if (!room) return setNotice(msg(joinNotice || sttError))
+  if (ptt.phase === 'rec') setStatus('listening', t('recording'))
+  else if (ptt.phase === 'stt') setStatus('connecting', t('transcribing'))
+  else if (sttError) setStatus('error', msg(sttError))
+  else if (conn === 'ok') setStatus('paused', `${t('connected', { code: roomLabel })}${members === 1 ? t('onlyYou') : ''}${cryptoLine()}`)
+  else if (conn === 'connecting') setStatus('connecting', t('connecting'))
+  else setStatus('error', msg(conn) || t('reconnecting'))
+}
+
+/** " · crypto: fast (0.6 s)": whether the key derivation ran on WebCrypto or on the slow JS fallback. */
+function cryptoLine(): string {
+  const info = cryptoInfo()
+  return info ? ` · ${t('crypto', { path: t(info.path === 'fast' ? 'cryptoFast' : 'cryptoSlow') })} (${(info.ms / 1000).toFixed(1)} s)` : ''
 }
 
 /** Redraws the phone status and the glasses header. The header note is cleared unless given. */
-function setState(patch: { conn?: string; note?: string }) {
+function setState(patch: { conn?: Msg; note?: string }) {
   conn = patch.conn ?? conn
   note = patch.note ?? ''
   updateStatus()
@@ -130,7 +141,7 @@ async function joinRoom(code: string, auto = false) {
     console.error('key derivation failed:', err)
     if (gen === joinGen) {
       void joinRoom('')
-      joinNotice = 'Could not set up encryption on this device'
+      joinNotice = () => t('noCrypto')
       updateStatus()
     }
     return
@@ -177,12 +188,12 @@ async function joinRoom(code: string, auto = false) {
       if (fatal && auto) {
         // the saved room cannot be rejoined (e.g. the server now wants a key): back to the join screen
         void joinRoom('')
-        joinNotice = `Could not rejoin ${code}: ${err}`
+        joinNotice = () => t('cannotRejoin', { code, err: tr(err) })
         updateStatus()
         return
       }
       // a fatal error stays on screen (no retries; Leave goes back); others keep the server's text while retrying
-      setState({ conn: ok ? 'ok' : fatal ? err : err ? `${err}, retrying…` : 'offline, retrying…' })
+      setState({ conn: ok ? 'ok' : fatal ? () => tr(err) : err ? () => t('retrying', { err: tr(err) }) : () => t('offlineRetrying') })
     },
   })
 }
@@ -198,14 +209,25 @@ function onError(err: unknown) {
     return
   }
   ptt.fail()
-  sttError = `STT error: ${errText(err)}`
+  sttError = () => t('sttError', { err: errText(err) })
   setState({})
   console.error('STT error:', err)
 }
 function startStt() {
   stt?.close()
+  stt = null
+  const model = speech.model
+  if (!model) {
+    // first run: nothing is chosen yet, the picker on the phone offers a model per language
+    earlyLocal?.close()
+    earlyLocal = null
+    modelState = 'unchosen'
+    sttError = () => t('pickModel', { chip: t('chooseChip') })
+    setState({})
+    return
+  }
   modelState = 'loading'
-  const local = earlyLocal ?? startLocalStt(speech.model, speech.whisperLang, onText, onError)
+  const local = earlyLocal ?? startLocalStt(model, speech.whisperLang, onText, onError)
   earlyLocal = null
   stt = local
   local.ready.then(
@@ -220,9 +242,7 @@ function startStt() {
       if (stt !== local) return
       const missing = errText(err).includes('not downloaded')
       modelState = missing ? 'missing' : 'failed'
-      sttError = missing
-        ? `Download the speech model (tap ${langLabel(speech.model)} at the top)`
-        : `Speech model failed: ${errText(err)} (tap to retry)`
+      sttError = missing ? () => t('downloadModel', { chip: langLabel(model) }) : () => t('modelFailed', { err: errText(err) })
       setState({})
     },
   )
@@ -244,15 +264,20 @@ function restartStt() {
   const cancelled = ptt.phase !== 'idle'
   if (cancelled) ptt.leave()
   startStt()
-  setState({ note: cancelled ? 'recording cancelled: model changed' : '' })
+  setState({ note: cancelled ? t('recCancelledModel') : '' })
 }
 
 function onTap() {
-  if (!stt || !room) return
+  display.follow() // a tap starts or stops talking: show the newest lines again
+  if (!room) return
+  if (!stt) {
+    setState({ note: t('pickOnPhone') })
+    return
+  }
   if (modelState !== 'ready') {
     // loading; failed (try again on tap); or not downloaded yet (the phone has the Download button)
     if (modelState === 'failed') startStt()
-    setState({ note: modelState === 'missing' ? 'download speech model on phone' : 'loading speech model…' })
+    setState({ note: modelState === 'missing' ? t('downloadOnPhone') : t('loadingModel') })
     return
   }
   ptt.toggle(conn === 'ok')
@@ -308,12 +333,21 @@ const unsubscribe = bridge.onEvenHubEvent(event => {
     return
   }
 
+  // Swipe on the temple (text container): scroll the message window. Checked on the glasses: a swipe from the
+  // back of the head to the forehead (SCROLL_TOP_EVENT) reads older lines, as in the native apps.
+  // In smooth mode the firmware scrolls the text itself; the events are still logged to see whether they arrive.
+  if (textType === OsEventTypeList.SCROLL_TOP_EVENT || textType === OsEventTypeList.SCROLL_BOTTOM_EVENT) {
+    if (getScrollPref() === 'smooth') console.log('swipe event in smooth mode:', textType)
+    else display.scroll(textType === OsEventTypeList.SCROLL_TOP_EVENT ? 1 : -1)
+    return
+  }
+
   // Lifecycle (handle-input skill): in the background the stop tap may never come, so a recording is
   // cancelled like leaving a room does (mic off, idle). A transcript already being made still goes out.
   if (sysType === OsEventTypeList.FOREGROUND_EXIT_EVENT) {
     if (ptt.phase === 'rec') {
       ptt.leave()
-      setState({ note: 'recording cancelled' })
+      setState({ note: t('recCancelled') })
     }
     return
   }
@@ -334,6 +368,12 @@ window.addEventListener('beforeunload', cleanup)
 
 showSpeechButton(true)
 mountSpeechSettings({ restart: restartStt, refresh })
+// the language or the clock changed: everything already drawn is drawn again
+onI18n(() => {
+  refresh()
+  scheduleFeedRender()
+  display.schedule()
+})
 
 // The Join button: the server address and the access key are checked first and kept in bridge storage on
 // their own, so they survive Leave and are filled in at the next start even without a saved room.
@@ -341,9 +381,9 @@ function onJoin(code: string) {
   const server = getServer()
   const key = getKey()
   joinNotice = !checkRelayUrl(relayUrl(server))
-    ? 'Invalid server address'
+    ? () => t('badServer')
     : key && !KEY_RE.test(key)
-      ? 'Access key: up to 64 letters, digits or . _ ~ -'
+      ? () => t('badKey')
       : ''
   if (joinNotice) return updateStatus()
   void queued(() => bridge.setLocalStorage('server', server))

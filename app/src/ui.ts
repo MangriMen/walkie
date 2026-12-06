@@ -1,6 +1,7 @@
 import { generateSecret, secretOk } from './crypto'
 import { LANG_NAMES, langLabel, parseRepo } from './asr/modelStore'
 import { errText } from './util'
+import { t, hasKey, clockText, onI18n, getLangPref, setLangPref, getClockPref, setClockPref, getScrollPref, setScrollPref, type LangPref, type ClockPref, type ScrollPref } from './i18n'
 
 export type Status = 'connecting' | 'listening' | 'paused' | 'error'
 
@@ -12,10 +13,11 @@ let leaveEl: HTMLButtonElement
 let footerEl: HTMLElement
 let sheetEl: HTMLDialogElement
 
-const HINT = 'Messages are encrypted: only people with this secret can read them. Share it only with your group.'
-
 const ICON_TRASH =
   '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4l1-2Zm-3 6h12l-1 11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L6 9Z"/></svg>'
+
+const ICON_MENU =
+  '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M3 5h18v2H3V5Zm0 6h18v2H3v-2Zm0 6h18v2H3v-2Z"/></svg>'
 
 const ICON_MIC =
   '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V22h2v-3.1A7 7 0 0 0 19 12h-2Z"/></svg>'
@@ -30,53 +32,85 @@ export function mountUi() {
           <div id="status" class="status" role="status" hidden></div>
         </div>
         <div class="actions">
-          <button id="speechBtn" type="button" class="chip" aria-haspopup="dialog" aria-label="Speech recognition settings">${ICON_MIC}<span id="speechChip">…</span></button>
-          <button id="leave" type="button" class="ghost" hidden>Leave</button>
+          <button id="speechBtn" type="button" class="chip" aria-haspopup="dialog" data-i18n-aria="speechAria">${ICON_MIC}<span id="speechChip">…</span></button>
+          <button id="settingsBtn" type="button" class="chip" aria-haspopup="dialog" data-i18n-aria="settingsAria">${ICON_MENU}</button>
+          <button id="leave" type="button" class="ghost" data-i18n="leave" hidden></button>
         </div>
       </header>
 
       <form id="joinForm" class="card join">
-        <label for="room">Room secret</label>
+        <label for="room" data-i18n="roomSecret"></label>
         <div class="join-row">
           <input id="room" placeholder="K7M2-QX9R-ABCD-1234" required minlength="12" maxlength="64" enterkeyhint="go" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off">
-          <button type="submit">Join</button>
+          <button type="submit" data-i18n="join"></button>
         </div>
-        <button id="newRoom" type="button" class="ghost">Create a new room</button>
-        <label for="server">Server <span class="opt">(optional)</span></label>
-        <input id="server" class="plain" placeholder="this host · 192.168.1.5:8766 · wss://example.com" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
-        <label for="key">Access key <span class="opt">(optional)</span></label>
-        <input id="key" class="plain" placeholder="only if the server asks for one" maxlength="64" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
-        <p id="hint" class="hint">${HINT}</p>
+        <button id="newRoom" type="button" class="ghost" data-i18n="newRoom"></button>
+        <label for="server"><span data-i18n="server"></span> <span class="opt" data-i18n="optional"></span></label>
+        <input id="server" class="plain" data-i18n-ph="serverPh" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
+        <label for="key"><span data-i18n="accessKey"></span> <span class="opt" data-i18n="optional"></span></label>
+        <input id="key" class="plain" data-i18n-ph="keyPh" maxlength="64" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
+        <p id="hint" class="hint"></p>
       </form>
 
       <section id="feed" class="feed" hidden></section>
-      <p id="footer" class="foot" hidden>Tap the glasses to record, tap again to send · double-tap to exit</p>
+      <p id="footer" class="foot" data-i18n="footer" hidden></p>
 
       <dialog id="sheet" class="sheet" aria-labelledby="sheetTitle" tabindex="-1">
         <div class="sheet-head">
-          <h2 id="sheetTitle">Speech recognition</h2>
-          <button id="sheetClose" type="button" class="ghost small">Done</button>
+          <h2 id="sheetTitle" data-i18n="speechTitle"></h2>
+          <button id="sheetClose" type="button" class="ghost small" data-i18n="done"></button>
         </div>
-        <p class="sub">Recognition runs on this phone, offline. A model is downloaded once.</p>
+        <p class="sub" data-i18n="speechSub"></p>
+        <div id="welcome" class="welcome" hidden></div>
         <div id="speechRows" class="models"></div>
         <div id="whisperLang" class="seg-wrap" hidden>
-          <span class="seg-label">Whisper language</span>
-          <div class="seg" role="radiogroup" aria-label="Whisper language">
-            <button type="button" role="radio" data-lang="">Auto</button>
+          <span class="seg-label" data-i18n="whisperLang"></span>
+          <div class="seg" role="radiogroup" data-i18n-aria="whisperLang">
+            <button type="button" role="radio" data-lang="" data-i18n="auto"></button>
             <button type="button" role="radio" data-lang="ru">Русский</button>
             <button type="button" role="radio" data-lang="en">English</button>
           </div>
         </div>
         <p id="speechNote" class="hint"></p>
         <form id="findForm" class="find">
-          <h3>Add a model</h3>
+          <h3 data-i18n="addModel"></h3>
           <div class="join-row">
-            <input id="findQ" type="search" placeholder="Search, or paste a Hugging Face link" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
-            <button type="submit" class="ghost">Search</button>
+            <input id="findQ" type="search" data-i18n-ph="findPh" enterkeyhint="search" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
+            <button type="submit" class="ghost" data-i18n="search"></button>
           </div>
           <div id="findRows"></div>
-          <p id="findNote" class="hint">Models come from Hugging Face (sherpa-onnx format) and need internet.</p>
+          <p id="findNote" class="hint" data-i18n="findNote"></p>
         </form>
+      </dialog>
+
+      <dialog id="settings" class="sheet" aria-labelledby="settingsTitle" tabindex="-1">
+        <div class="sheet-head">
+          <h2 id="settingsTitle" data-i18n="settings"></h2>
+          <button id="settingsClose" type="button" class="ghost small" data-i18n="done"></button>
+        </div>
+        <div class="seg-wrap">
+          <span class="seg-label" data-i18n="language"></span>
+          <div class="seg" id="langSeg" role="radiogroup" data-i18n-aria="language">
+            <button type="button" role="radio" data-v="auto" data-i18n="auto"></button>
+            <button type="button" role="radio" data-v="en">English</button>
+            <button type="button" role="radio" data-v="ru">Русский</button>
+          </div>
+        </div>
+        <div class="seg-wrap">
+          <span class="seg-label" data-i18n="clock"></span>
+          <div class="seg" id="clockSeg" role="radiogroup" data-i18n-aria="clock">
+            <button type="button" role="radio" data-v="auto" data-i18n="auto"></button>
+            <button type="button" role="radio" data-v="12" data-i18n="h12"></button>
+            <button type="button" role="radio" data-v="24" data-i18n="h24"></button>
+          </div>
+        </div>
+        <div class="seg-wrap">
+          <span class="seg-label" data-i18n="scroll"></span>
+          <div class="seg" id="scrollSeg" role="radiogroup" data-i18n-aria="scroll">
+            <button type="button" role="radio" data-v="lines" data-i18n="scrollLines"></button>
+            <button type="button" role="radio" data-v="smooth" data-i18n="scrollSmooth"></button>
+          </div>
+        </div>
       </dialog>
     </main>
   `
@@ -91,14 +125,39 @@ export function mountUi() {
   app.querySelectorAll<HTMLButtonElement>('#whisperLang button').forEach(b => (b.onclick = () => speechHandler.setLang(b.dataset.lang!)))
   app.querySelector<HTMLFormElement>('#findForm')!.onsubmit = e => (e.preventDefault(), void find())
   app.querySelector<HTMLButtonElement>('#sheetClose')!.onclick = () => sheetEl.close()
-  // A tap on the backdrop closes the sheet. The dialog's own padding is the dialog element too, so the target
-  // alone cannot tell them apart: only a click outside its box counts.
-  sheetEl.addEventListener('click', e => {
-    if (e.target !== sheetEl) return
-    const r = sheetEl.getBoundingClientRect()
-    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) sheetEl.close()
-  })
+  const settingsEl = app.querySelector<HTMLDialogElement>('#settings')!
+  app.querySelector<HTMLButtonElement>('#settingsBtn')!.onclick = () => (settingsEl.showModal(), settingsEl.focus())
+  app.querySelector<HTMLButtonElement>('#settingsClose')!.onclick = () => settingsEl.close()
+  for (const d of [sheetEl, settingsEl]) {
+    // A tap on the backdrop closes a dialog. Its own padding is the dialog element too, so the target alone
+    // cannot tell them apart: only a click outside its box counts.
+    d.addEventListener('click', e => {
+      if (e.target !== d) return
+      const r = d.getBoundingClientRect()
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) d.close()
+    })
+  }
+  app.querySelectorAll<HTMLButtonElement>('#langSeg button').forEach(b => (b.onclick = () => setLangPref(b.dataset.v as LangPref)))
+  app.querySelectorAll<HTMLButtonElement>('#clockSeg button').forEach(b => (b.onclick = () => setClockPref(b.dataset.v as ClockPref)))
+  app.querySelectorAll<HTMLButtonElement>('#scrollSeg button').forEach(b => (b.onclick = () => setScrollPref(b.dataset.v as ScrollPref)))
+  onI18n(applyStatic)
+  applyStatic()
   injectStyles()
+}
+
+/** Fills every element marked data-i18n / data-i18n-ph / data-i18n-aria, and the selected buttons of the settings. */
+function applyStatic() {
+  document.documentElement.lang = getLangPref() === 'auto' ? '' : getLangPref()
+  document.querySelectorAll<HTMLElement>('[data-i18n]').forEach(e => (e.textContent = t(e.dataset.i18n as never)))
+  document.querySelectorAll<HTMLElement>('[data-i18n-ph]').forEach(e => e.setAttribute('placeholder', t(e.dataset.i18nPh as never)))
+  document.querySelectorAll<HTMLElement>('[data-i18n-aria]').forEach(e => e.setAttribute('aria-label', t(e.dataset.i18nAria as never)))
+  const hint = document.querySelector<HTMLElement>('#hint')
+  if (hint && !hint.classList.contains('err')) hint.textContent = t('hint')
+  for (const [id, now] of [['#langSeg', getLangPref()], ['#clockSeg', getClockPref()], ['#scrollSeg', getScrollPref()]] as const)
+    document.querySelectorAll<HTMLElement>(`${id} button`).forEach(b => {
+      b.classList.toggle('on', b.dataset.v === now)
+      b.setAttribute('aria-checked', String(b.dataset.v === now))
+    })
 }
 
 function openSheet() {
@@ -140,7 +199,7 @@ export function setRoomView(code: string) {
 /** Error shown on the join screen (the status line only exists inside a room). '' restores the hint. */
 export function setNotice(text: string) {
   const h = document.querySelector<HTMLElement>('#hint')!
-  h.textContent = text || HINT
+  h.textContent = text || t('hint')
   h.classList.toggle('err', !!text)
 }
 
@@ -162,6 +221,8 @@ export interface SpeechRow {
 }
 export interface SpeechHandler {
   select(id: string): void
+  /** First run: use this model and fetch it. */
+  pick(id: string): void
   download(id: string): void
   remove(id: string): void
   cancel(id: string): void
@@ -171,6 +232,7 @@ export interface SpeechHandler {
 }
 let speechHandler: SpeechHandler = {
   select() {},
+  pick() {},
   download() {},
   remove() {},
   cancel() {},
@@ -193,12 +255,13 @@ let sheetOpened = false
  * One row per model, grouped by language. Tapping an installed row picks it; others offer Download.
  * whisperLang: null hides the language switch (it only applies to Whisper models).
  */
-export function setSpeech(rows: SpeechRow[], activeId: string, note: string, whisperLang: string | null) {
+export function setSpeech(rows: SpeechRow[], activeId: string | null, note: string, whisperLang: string | null) {
   const current = rows.find(r => r.id === activeId)
-  document.querySelector('#speechChip')!.textContent = current ? langLabel(current) : '…'
-  document.querySelector('#speechBtn')!.classList.toggle('attn', !!current && !current.installed)
-  // first run: the chosen model is not on the phone yet, so open the picker once
-  if (current && !current.installed && !sheetOpened && !sheetEl.open) {
+  document.querySelector('#speechChip')!.textContent = current ? langLabel(current) : t('chooseChip')
+  document.querySelector('#speechBtn')!.classList.toggle('attn', !current || !current.installed)
+  setWelcome(rows, !current)
+  // first run (nothing chosen) or the chosen model is not on the phone yet: open the picker once
+  if ((!current || !current.installed) && !sheetOpened && !sheetEl.open) {
     sheetOpened = true
     openSheet()
   }
@@ -207,7 +270,7 @@ export function setSpeech(rows: SpeechRow[], activeId: string, note: string, whi
   const langs = [...new Set(rows.map(r => r.lang))]
   for (const lang of langs) {
     const group = el('section', 'group')
-    group.append(el('h3', '', LANG_NAMES[lang] ?? lang.toUpperCase()))
+    group.append(el('h3', '', lang === 'multi' ? t('manyLangs') : (LANG_NAMES[lang] ?? lang.toUpperCase())))
     for (const r of rows.filter(x => x.lang === lang)) group.append(modelRow(r, r.id === activeId))
     list.append(group)
   }
@@ -223,7 +286,37 @@ export function setSpeech(rows: SpeechRow[], activeId: string, note: string, whi
 }
 
 const mb = (b: number) => Math.round(b / 1e6)
-const progressText = (frac: number, bytes: number) => `Downloading ${mb(frac * bytes)} of ${mb(bytes)} MB`
+const progressText = (frac: number, bytes: number) => t('downloading', { a: mb(frac * bytes), b: mb(bytes), mb: t('mb') })
+
+/** What a model row says under its title: our own wording for the built-in models, the repo's for added ones. */
+const modelNote = (r: SpeechRow) => (hasKey(`model.${r.id}`) ? `${t(`model.${r.id}` as never)} · Hugging Face` : r.note)
+
+/** First run: three big choices by language, each one a recommended model; one tap picks it and starts the download. */
+const WELCOME = [
+  { id: 'gigaam-v4', label: 'welcomeRu', tag: 'welcomeBest' },
+  { id: 'en-small', label: 'welcomeEn', tag: 'welcomeFast' },
+  { id: 'whisper-base', label: 'welcomeOther', tag: '' },
+] as const
+function setWelcome(rows: SpeechRow[], show: boolean) {
+  const box = document.querySelector<HTMLElement>('#welcome')!
+  box.hidden = !show
+  box.replaceChildren()
+  if (!show) return
+  box.append(el('h3', '', t('welcomeTitle')), el('p', 'sub', t('welcomeSub')))
+  for (const w of WELCOME) {
+    const r = rows.find(x => x.id === w.id)
+    if (!r) continue
+    const b = el('button', 'welcome-card') as HTMLButtonElement
+    b.type = 'button'
+    b.append(
+      el('span', 'model-title', t(w.label)),
+      el('span', 'model-note', [r.title, `${mb(r.bytes)} ${t('mb')}`, w.tag && t(w.tag)].filter(Boolean).join(' · ')),
+    )
+    b.onclick = () => speechHandler.pick(r.id)
+    box.append(b)
+  }
+  box.append(el('p', 'hint', t('welcomeAlso')))
+}
 
 /** Updates the bar and the text of a row that is already showing a download (no list rebuild per chunk). */
 export function setProgress(id: string, frac: number) {
@@ -248,14 +341,14 @@ function modelRow(r: SpeechRow, isActive: boolean): HTMLElement {
     body.onclick = () => speechHandler.select(r.id)
   }
   const text = el('span', 'model-text')
-  const note = r.progress === null ? `${r.note} · ${mb(r.bytes)} MB${r.bytes > 150e6 ? ' · uses lots of RAM' : ''}` : progressText(r.progress, r.bytes)
+  const note = r.progress === null ? `${modelNote(r)} · ${mb(r.bytes)} ${t('mb')}${r.bytes > 150e6 ? ` · ${t('lotsRam')}` : ''}` : progressText(r.progress, r.bytes)
   text.append(el('span', 'model-title', r.title), el('span', 'model-note', note))
   body.append(el('span', 'radio'), text)
   row.append(body)
   const side = el('div', 'model-side')
   row.append(side)
   if (r.progress !== null) {
-    const stop = el('button', 'ghost small', 'Cancel') as HTMLButtonElement
+    const stop = el('button', 'ghost small', t('cancel')) as HTMLButtonElement
     stop.type = 'button'
     stop.onclick = () => speechHandler.cancel(r.id)
     side.append(stop)
@@ -269,21 +362,21 @@ function modelRow(r: SpeechRow, isActive: boolean): HTMLElement {
     bar.append(fill)
     row.append(bar)
   } else if (!r.installed) {
-    const b = el('button', 'small', 'Download') as HTMLButtonElement
+    const b = el('button', 'small', t('download')) as HTMLButtonElement
     b.type = 'button'
     b.onclick = () => speechHandler.download(r.id)
     side.append(b)
   } else {
-    side.append(el('span', isActive ? 'model-state ok' : 'model-state', isActive ? 'In use' : 'Ready'))
+    side.append(el('span', isActive ? 'model-state ok' : 'model-state', isActive ? t('inUse') : t('ready')))
     // a trash icon; the first tap arms it ("Delete?"), the second deletes, so a slip does not throw away a download
     const del = el('button', 'icon') as HTMLButtonElement
     del.type = 'button'
     del.innerHTML = ICON_TRASH
-    del.setAttribute('aria-label', `Delete ${r.title}`)
+    del.setAttribute('aria-label', t('deleteLabel', { title: r.title }))
     del.onclick = () => {
       if (del.classList.contains('armed')) return speechHandler.remove(r.id)
       del.classList.add('armed')
-      del.replaceChildren('Delete?')
+      del.replaceChildren(t('deleteQ'))
       window.setTimeout(() => (del.classList.remove('armed'), (del.innerHTML = ICON_TRASH)), 3000)
     }
     side.append(del)
@@ -302,23 +395,23 @@ async function find() {
   if (!q || finding) return
   finding = true
   rows.replaceChildren()
-  say('Searching…')
+  say(t('searching'))
   try {
     // "owner/name" or a link: add that repo directly, no search
     const isLink = /[/]/.test(q)
     const repo = isLink ? parseRepo(q) : null
     if (isLink && !repo) {
-      say('Not a Hugging Face repo: use owner/name or a huggingface.co link.', true)
+      say(t('notRepo'), true)
     } else if (repo) {
       await speechHandler.add(repo)
-      say('Added: see the list above.')
+      say(t('addedSee'))
     } else {
       const found = await speechHandler.search(q)
-      say(found.length ? '' : 'Nothing found.')
+      say(found.length ? '' : t('nothingFound'))
       for (const f of found) {
         const row = el('div', 'found')
         row.append(el('span', 'found-name', f.repo))
-        const b = el('button', 'ghost small', f.added ? 'Added' : 'Add') as HTMLButtonElement
+        const b = el('button', 'ghost small', f.added ? t('added') : t('add')) as HTMLButtonElement
         b.type = 'button'
         b.disabled = f.added
         b.onclick = async () => {
@@ -326,10 +419,10 @@ async function find() {
           b.textContent = '…'
           try {
             await speechHandler.add(f.repo)
-            b.textContent = 'Added'
+            b.textContent = t('added')
           } catch (err) {
             b.disabled = false
-            b.textContent = 'Add'
+            b.textContent = t('add')
             say(`${f.repo}: ${errText(err)}`, true)
           }
         }
@@ -348,7 +441,7 @@ async function find() {
 export function setFeed(msgs: { uid: number; name: string; text: string; ts: number }[], myUid: number) {
   const stick = feedEl.scrollHeight - feedEl.scrollTop - feedEl.clientHeight < 40
   feedEl.replaceChildren()
-  if (!msgs.length) feedEl.append(el('div', 'empty', 'No messages yet.\nTap the glasses to talk.'))
+  if (!msgs.length) feedEl.append(el('div', 'empty', t('emptyFeed')))
   let prev: (typeof msgs)[number] | undefined
   for (const m of msgs) {
     const mine = m.uid === myUid
@@ -356,7 +449,7 @@ export function setFeed(msgs: { uid: number; name: string; text: string; ts: num
     const box = el('div', `msg${mine ? ' mine' : ''}${sameAuthor ? ' cont' : ''}`)
     if (!sameAuthor) {
       const who = el('div', 'who')
-      who.append(el('span', '', mine ? 'You' : m.name), el('time', '', clock(m.ts)))
+      who.append(el('span', '', mine ? t('you') : m.name), el('time', '', clockText(m.ts)))
       box.append(who)
     }
     box.append(el('div', 'txt', m.text))
@@ -365,8 +458,6 @@ export function setFeed(msgs: { uid: number; name: string; text: string; ts: num
   }
   if (stick) feedEl.scrollTop = feedEl.scrollHeight
 }
-
-const clock = (ts: number) => new Date(ts * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })
 
 function el(tag: string, cls: string, text = ''): HTMLElement {
   const e = document.createElement(tag)
@@ -479,6 +570,10 @@ function injectStyles() {
     .find input::placeholder { color: rgba(255,255,255,0.35); }
     .find input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
     .found { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--h); padding: 4px 4px 4px 16px; background: var(--surface); border-radius: var(--r); margin-bottom: 8px; }
+    .welcome { margin-bottom: 16px; display: flex; flex-direction: column; gap: 8px; }
+    .welcome h3 { margin: 0; font-size: 18px; font-weight: 500; }
+    .welcome .sub { margin: 0 0 4px; }
+    .welcome-card { display: flex; flex-direction: column; align-items: flex-start; gap: 2px; text-align: left; padding: 12px 16px; background: var(--surface); color: var(--text); border: 1px solid var(--line); }
     .found-name { min-width: 0; overflow-wrap: anywhere; font-size: 14px; }
     button:disabled { opacity: 0.5; }
     .bar-fill { height: 100%; background: var(--accent); border-radius: 3px; transition: width 0.2s; }

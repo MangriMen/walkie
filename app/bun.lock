@@ -6,6 +6,7 @@
       "name": "evenhub-asr",
       "dependencies": {
         "@evenrealities/even_hub_sdk": "^0.0.16",
+        "@evenrealities/pretext": "^0.1.4",
         "@noble/ciphers": "^2.4.0",
         "@noble/hashes": "^2.4.0",
       },
@@ -69,6 +70,8 @@
     "@evenrealities/evenhub-cli": ["@evenrealities/evenhub-cli@0.3.1", "", { "bin": { "eh": "main.js", "evenhub": "main.js" } }, "sha512-ZnUGNQcwLbvmdcZbXD97QO1X5Oc5BjmwdtEf6xW3alny0mF0jwGWbw+uI7NRdlQXoaUALhWIyaGRZVWeMBm6Iw=="],
 
     "@evenrealities/evenhub-simulator": ["@evenrealities/evenhub-simulator@0.9.5", "", { "optionalDependencies": { "@evenrealities/sim-darwin-arm64": "0.9.5", "@evenrealities/sim-darwin-x64": "0.9.5", "@evenrealities/sim-linux-arm64": "0.9.5", "@evenrealities/sim-linux-x64": "0.9.5", "@evenrealities/sim-win32-arm64": "0.9.5", "@evenrealities/sim-win32-x64": "0.9.5" }, "bin": { "evenhub-simulator": "bin/index.js" } }, "sha512-pGqNoog8BI9qatQQOwqgaz+jWHvktjIcrCIHkWNrwGpN8oCZIkz9oIFdtstpk6CG/QiO3NhFuaVpInBYb3KhfQ=="],
+
+    "@evenrealities/pretext": ["@evenrealities/pretext@0.1.4", "", {}, "sha512-gSZk/uxIhZW3geOM5bP1IS0s1sg7cA7KLLpBDgH9T1+ZNHMIFTMcgQN1qw4+/Xi/rcxsDsWZ7UZndIS/s4fRcA=="],
 
     "@evenrealities/sim-darwin-arm64": ["@evenrealities/sim-darwin-arm64@0.9.5", "", { "os": "darwin", "cpu": "arm64", "bin": { "evenhub-simulator": "bin/evenhub-simulator" } }, "sha512-BDEFOrECb/jyocMuw5LbVew/KgBElgtLAQgNngcvOf6/Rx6GLadeLDj3LMKLbbhIYHLmM5cx1HX8AgSjon3kvg=="],
 
