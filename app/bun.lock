@@ -6,6 +6,8 @@
       "name": "evenhub-asr",
       "dependencies": {
         "@evenrealities/even_hub_sdk": "^0.0.16",
+        "@noble/ciphers": "^2.4.0",
+        "@noble/hashes": "^2.4.0",
       },
       "devDependencies": {
         "@evenrealities/evenhub-cli": "^0.3.1",
@@ -79,6 +81,10 @@
     "@evenrealities/sim-win32-arm64": ["@evenrealities/sim-win32-arm64@0.9.5", "", { "os": "win32", "cpu": "arm64", "bin": { "evenhub-simulator": "bin/evenhub-simulator.exe" } }, "sha512-lXCRa9cFz9YXzWhLlct3Qk7WpolUl/zbWZFfZYMYCaCnDT1i5ME1Obs4eQv65e/IPjNL7nu67Ff4Dwp1WCrG8g=="],
 
     "@evenrealities/sim-win32-x64": ["@evenrealities/sim-win32-x64@0.9.5", "", { "os": "win32", "cpu": "x64", "bin": { "evenhub-simulator": "bin/evenhub-simulator.exe" } }, "sha512-AwN4O1tOxFr+VwXKZjCHb353HyJOSHTlagnsgoOehabNY1p3GmlpUfwD2R30uSCKUNO4gEzEKtbkSCbncqcZ4g=="],
+
+    "@noble/ciphers": ["@noble/ciphers@2.4.0", "", {}, "sha512-AnjFn0Jv92laAkvMrghlFZq4qQCIN/4DxFV/eooqtC2YTjB7kBeLMS2T9KJX4Dn+ZVXLOwK0lSgqDtx9gvxtiw=="],
+
+    "@noble/hashes": ["@noble/hashes@2.4.0", "", {}, "sha512-X5XaVWZIBCT7HHZGm5I7ZQXDwLG+bGXuSrMQAW+7Zvl87h1kmc1ZB1VSRJcpUfoUrGQp4Fkoxm5kZ+Ms+aW+eA=="],
 
     "@rollup/rollup-android-arm-eabi": ["@rollup/rollup-android-arm-eabi@4.70.0", "", { "os": "android", "cpu": "arm" }, "sha512-GvblXKeO/rBZ4swnV598HlKjmdAx2W7GRP2qhl6I2gRrezdhbeSRsqBeIKuJt73QeuJ/JiHvvlJyRxs8GKlQyg=="],
 

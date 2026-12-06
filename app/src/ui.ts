@@ -1,3 +1,4 @@
+import { generateSecret, secretOk } from './crypto'
 import { LANG_NAMES, langLabel, parseRepo } from './asr/modelStore'
 import { errText } from './util'
 
@@ -11,7 +12,7 @@ let leaveEl: HTMLButtonElement
 let footerEl: HTMLElement
 let sheetEl: HTMLDialogElement
 
-const HINT = '8 letters or digits. Everyone with the same code hears each other.'
+const HINT = 'Messages are encrypted: only people with this secret can read them. Share it only with your group.'
 
 const ICON_TRASH =
   '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4l1-2Zm-3 6h12l-1 11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L6 9Z"/></svg>'
@@ -35,18 +36,20 @@ export function mountUi() {
       </header>
 
       <form id="joinForm" class="card join">
-        <label for="room">Room code</label>
+        <label for="room">Room secret</label>
         <div class="join-row">
-          <input id="room" placeholder="K7M2QX9R" required pattern="[A-Za-z0-9]{8}" minlength="8" maxlength="8" enterkeyhint="go" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off">
+          <input id="room" placeholder="K7M2-QX9R-ABCD-1234" required minlength="12" maxlength="64" enterkeyhint="go" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off">
           <button type="submit">Join</button>
         </div>
         <button id="newRoom" type="button" class="ghost">Create a new room</button>
         <label for="server">Server <span class="opt">(optional)</span></label>
         <input id="server" class="plain" placeholder="this host · 192.168.1.5:8766 · wss://example.com" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
+        <label for="key">Access key <span class="opt">(optional)</span></label>
+        <input id="key" class="plain" placeholder="only if the server asks for one" maxlength="64" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
         <p id="hint" class="hint">${HINT}</p>
       </form>
 
-      <section id="feed" class="feed" aria-live="polite" hidden></section>
+      <section id="feed" class="feed" hidden></section>
       <p id="footer" class="foot" hidden>Tap the glasses to record, tap again to send · double-tap to exit</p>
 
       <dialog id="sheet" class="sheet" aria-labelledby="sheetTitle" tabindex="-1">
@@ -88,7 +91,13 @@ export function mountUi() {
   app.querySelectorAll<HTMLButtonElement>('#whisperLang button').forEach(b => (b.onclick = () => speechHandler.setLang(b.dataset.lang!)))
   app.querySelector<HTMLFormElement>('#findForm')!.onsubmit = e => (e.preventDefault(), void find())
   app.querySelector<HTMLButtonElement>('#sheetClose')!.onclick = () => sheetEl.close()
-  sheetEl.addEventListener('click', e => e.target === sheetEl && sheetEl.close()) // tap on the backdrop
+  // A tap on the backdrop closes the sheet. The dialog's own padding is the dialog element too, so the target
+  // alone cannot tell them apart: only a click outside its box counts.
+  sheetEl.addEventListener('click', e => {
+    if (e.target !== sheetEl) return
+    const r = sheetEl.getBoundingClientRect()
+    if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) sheetEl.close()
+  })
   injectStyles()
 }
 
@@ -100,19 +109,18 @@ function openSheet() {
 /** The relay address typed on the join screen ('' = the default one). */
 export const getServer = () => document.querySelector<HTMLInputElement>('#server')!.value.trim()
 export const setServer = (v: string) => (document.querySelector<HTMLInputElement>('#server')!.value = v)
+/** The relay access key typed on the join screen ('' = none). */
+export const getKey = () => document.querySelector<HTMLInputElement>('#key')!.value.trim()
+export const setKey = (v: string) => (document.querySelector<HTMLInputElement>('#key')!.value = v)
 
 export function setRoomHandler(join: (code: string) => void, leave: () => void) {
   joinEl.onsubmit = e => {
     e.preventDefault()
-    const code = joinEl.querySelector<HTMLInputElement>('#room')!.value.trim().toUpperCase()
-    if (/^[A-Z0-9]{8}$/.test(code)) join(code)
+    const code = joinEl.querySelector<HTMLInputElement>('#room')!.value.trim()
+    if (secretOk(code)) join(code)
   }
-  // 8 random characters (no look-alikes) = about 40 bits: a stranger cannot guess a room
-  joinEl.querySelector<HTMLButtonElement>('#newRoom')!.onclick = () => {
-    const abc = 'ABCDEFGHJKMNPQRSTUVWXYZ23456789'
-    const r = crypto.getRandomValues(new Uint8Array(8))
-    join(Array.from(r, b => abc[b % abc.length]).join(''))
-  }
+  // 16 random characters = 80 bits: the room id and the key are derived from it, so it must not be guessable
+  joinEl.querySelector<HTMLButtonElement>('#newRoom')!.onclick = () => join(generateSecret())
   leaveEl.onclick = leave
 }
 
@@ -214,8 +222,24 @@ export function setSpeech(rows: SpeechRow[], activeId: string, note: string, whi
   n.classList.toggle('err', !!note)
 }
 
+const mb = (b: number) => Math.round(b / 1e6)
+const progressText = (frac: number, bytes: number) => `Downloading ${mb(frac * bytes)} of ${mb(bytes)} MB`
+
+/** Updates the bar and the text of a row that is already showing a download (no list rebuild per chunk). */
+export function setProgress(id: string, frac: number) {
+  const row = [...document.querySelectorAll<HTMLElement>('#speechRows .model')].find(r => r.dataset.id === id)
+  const bar = row?.querySelector<HTMLElement>('.bar-progress')
+  if (!row || !bar) return
+  const pct = String(Math.round(frac * 100))
+  bar.setAttribute('aria-valuenow', pct)
+  bar.querySelector<HTMLElement>('.bar-fill')!.style.width = `${pct}%`
+  row.querySelector('.model-note')!.textContent = progressText(frac, Number(row.dataset.bytes))
+}
+
 function modelRow(r: SpeechRow, isActive: boolean): HTMLElement {
   const row = el('div', `model${isActive ? ' active' : ''}`)
+  row.dataset.id = r.id
+  row.dataset.bytes = String(r.bytes)
   const body = r.installed ? (el('button', 'model-pick') as HTMLButtonElement) : el('div', 'model-pick')
   if (body instanceof HTMLButtonElement) {
     body.type = 'button'
@@ -224,8 +248,7 @@ function modelRow(r: SpeechRow, isActive: boolean): HTMLElement {
     body.onclick = () => speechHandler.select(r.id)
   }
   const text = el('span', 'model-text')
-  const mb = (b: number) => Math.round(b / 1e6)
-  const note = r.progress === null ? `${r.note} · ${mb(r.bytes)} MB${r.bytes > 150e6 ? ' · uses lots of RAM' : ''}` : `Downloading ${mb(r.progress * r.bytes)} of ${mb(r.bytes)} MB`
+  const note = r.progress === null ? `${r.note} · ${mb(r.bytes)} MB${r.bytes > 150e6 ? ' · uses lots of RAM' : ''}` : progressText(r.progress, r.bytes)
   text.append(el('span', 'model-title', r.title), el('span', 'model-note', note))
   body.append(el('span', 'radio'), text)
   row.append(body)
@@ -238,6 +261,8 @@ function modelRow(r: SpeechRow, isActive: boolean): HTMLElement {
     side.append(stop)
     const bar = el('div', 'bar-progress')
     bar.setAttribute('role', 'progressbar')
+    bar.setAttribute('aria-valuemin', '0')
+    bar.setAttribute('aria-valuemax', '100')
     bar.setAttribute('aria-valuenow', String(Math.round(r.progress * 100)))
     const fill = el('div', 'bar-fill')
     fill.style.width = `${Math.round(r.progress * 100)}%`
@@ -255,14 +280,12 @@ function modelRow(r: SpeechRow, isActive: boolean): HTMLElement {
     del.type = 'button'
     del.innerHTML = ICON_TRASH
     del.setAttribute('aria-label', `Delete ${r.title}`)
-    let timer = 0
     del.onclick = () => {
       if (del.classList.contains('armed')) return speechHandler.remove(r.id)
       del.classList.add('armed')
       del.replaceChildren('Delete?')
-      timer = window.setTimeout(() => (del.classList.remove('armed'), (del.innerHTML = ICON_TRASH)), 3000)
+      window.setTimeout(() => (del.classList.remove('armed'), (del.innerHTML = ICON_TRASH)), 3000)
     }
-    del.addEventListener('blur', () => clearTimeout(timer))
     side.append(del)
   }
   return row
@@ -282,8 +305,11 @@ async function find() {
   say('Searching…')
   try {
     // "owner/name" or a link: add that repo directly, no search
-    const repo = /[/]/.test(q) ? parseRepo(q) : null
-    if (repo) {
+    const isLink = /[/]/.test(q)
+    const repo = isLink ? parseRepo(q) : null
+    if (isLink && !repo) {
+      say('Not a Hugging Face repo: use owner/name or a huggingface.co link.', true)
+    } else if (repo) {
       await speechHandler.add(repo)
       say('Added: see the list above.')
     } else {
@@ -367,7 +393,7 @@ function injectStyles() {
     .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--h); }
     .titles { min-width: 0; }
     h1 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
-    h1.code { font-size: 24px; letter-spacing: 0.12em; font-variant-numeric: tabular-nums; }
+    h1.code { font-size: 18px; letter-spacing: 0.06em; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .actions { display: flex; align-items: center; gap: 8px; }
 
     .status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--dim); letter-spacing: 0; }

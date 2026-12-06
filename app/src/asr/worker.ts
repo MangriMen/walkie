@@ -24,8 +24,10 @@ async function load(model: { id: string; kind: Kind }, hint: string) {
     Promise.all(
       roles.map(async f => {
         const data = await getFile(model.id, f)
-        if (!data) throw new Error('model not downloaded')
-        return new Uint8Array(data)
+        if (data === undefined) throw new Error('model not downloaded')
+        // stored as a Blob; older installs hold an ArrayBuffer (or a string)
+        if (data instanceof Blob) return new Uint8Array(await data.arrayBuffer())
+        return typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data)
       }),
     ),
   ])

@@ -3,7 +3,7 @@
 Голос → текст → другим пользователям G2.
 
 - `app/` — приложение G2 (Vite + TS, SDK 0.0.16, пакеты через bun), стартовал из эксперимента asr-test.
-- `server/` — Whisper (Docker, GPU); сюда же добавится relay с комнатами.
+- `relay-core/` — общие правила relay (протокол v2, комнаты, лимиты) без привязки к платформе; `server-node/` — relay на Node/Bun (локально, LAN, свой хост); `server-cf/` — тот же relay на Cloudflare Workers. Тест обоих: `test/e2e.mjs`. Сообщения шифруются на клиенте (`app/src/crypto.ts`), relay видит только шифртекст.
 
 Правила:
 - Перед кодом по SDK сверяться со скиллами `everything-evenhub:*`.

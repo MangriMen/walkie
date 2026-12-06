@@ -1,56 +1,29 @@
-# asr
+# g2-walkie: приложение
 
-Live speech-to-text demo on G2. Mic audio → your chosen STT provider → transcript rendered on the glasses and mirrored in the companion WebView. Includes double-tap-to-exit wiring.
+Приложение для Even G2 (Vite + TypeScript, SDK 0.0.16, пакеты через bun). Как запускать, собирать `.ehpk` и поднимать relay: [README в корне](../README.md).
 
-**The STT client itself is a blank stub.** This template has zero vendor code baked in. You pick your own provider (Deepgram, AssemblyAI, Whisper, Soniox, self-hosted, etc.) and wire it up in `src/asr/stt.ts`.
-
-## Run
-
-```bash
-cp .env.example .env.local   # paste your STT provider's API key into VITE_STT_API_KEY
+```sh
 bun install
-bun run dev
+bun run dev      # Vite на :5173; /relay проксируется в локальный relay на :8766 (server-node)
+bun run build    # tsc --noEmit + vite build в dist/
 ```
 
-Then `bun run simulate` (desktop simulator) or `npx evenhub qr --url http://<your-ip>:5173` to test on real glasses.
+Нужны файлы wasm (`src/asr/sherpa/asr.js|wasm`, не в git): см. [wasm/README.md](../wasm/README.md).
 
-## First-run expectation
+Тесты (из `app/`): `bun test/crypto.test.ts`, `bun test/relay.test.ts` (поднимает server-node сам).
 
-Until you implement `src/asr/stt.ts`, the companion WebView shows a red error chip: *"STT provider not implemented — open src/asr/stt.ts and wire up your chosen STT service."* That's by design — the scaffold compiles and runs, but the STT handoff throws on startup so you know exactly where to go.
+## Файлы
 
-## What's in here
-
-| File | Purpose |
+| Файл | Что делает |
 |---|---|
-| `src/main.ts` | App entry. Creates the transcript container, starts the mic, routes PCM chunks to `stt.ts`, renders snapshots with a 120ms debounce, handles double-tap exit. |
-| `src/asr/stt.ts` | **Blank stub.** Provider-agnostic `SttClient` interface + `startSttStream()` function. Implement your STT provider here. |
-| `src/ui.ts` | Companion-app UI — status chip, live transcript mirror, dark theme. |
-| `index.html` | WebView host with zoom-locked viewport. |
-| `app.json` | Manifest with `g2-microphone` permission. **No `network` permission by default** — add yours when you pick a provider. |
-| `.env.example` | `VITE_STT_API_KEY=` placeholder for your provider's key. |
-
-## Wiring your STT provider
-
-1. Open `src/asr/stt.ts`. Replace the `throw` inside `startSttStream` with your provider's logic:
-   - Connect to the provider (WebSocket for streaming, HTTP for batch).
-   - Send the authentication / session-start message.
-   - On each inbound transcript message, build a `SttSnapshot { finalText, interimText, finished }` and call `onSnapshot()`.
-   - Implement `sendPcm(chunk)` to forward each mic chunk. The input is PCM s16le @ 16 kHz, mono — most providers accept this directly; resample if yours doesn't.
-   - Implement `close()` to signal end-of-stream.
-
-2. Paste your API key into `.env.local` as `VITE_STT_API_KEY=...`.
-
-3. Add a `network` permission to `app.json` with your provider's hosts:
-
-   ```json
-   { "name": "network", "desc": "Stream audio to STT.", "whitelist": ["https://api.yourprovider.com", "wss://stream.yourprovider.com"] }
-   ```
-
-   `evenhub pack` rejects an empty whitelist, which is why this entry isn't in `app.json` by default.
-
-## G2 specifics
-
-- Mic format: PCM s16le, 16 kHz, mono. Delivered via `event.audioEvent.audioPcm` as `Uint8Array`.
-- Glasses render is debounced to 120 ms — the BLE queue can't keep up with per-token writes.
-- Transcript is trimmed to the last 240 characters to fit the 576x288 text container at default font.
-- **Double-tap the temple** → `shutDownPageContainer(1)` → system exit confirmation dialog.
+| `src/main.ts` | Точка входа: связывает очки, распознавание, relay и экран телефона; события очков (тап, двойной тап = выход, фон/передний план). |
+| `src/ptt.ts` | Рация: тап начинает запись, второй тап отдаёт звук распознаванию, текст уходит в комнату. |
+| `src/glasses.ts` | Экран очков: одна текстовая область, очередь вызовов bridge, отрисовка с задержкой 120 мс. |
+| `src/relay.ts` | Клиент relay: вход в комнату, переподключение, догрузка пропущенного, ключ доступа, шифрование/расшифровка сообщений. |
+| `src/crypto.ts` | Секрет комнаты → id комнаты и ключи (PBKDF2 + HKDF), AES-GCM для сообщений. |
+| `src/ui.ts` | Экран телефона: вход в комнату (код, Server, Access key), лента, настройки распознавания. |
+| `src/speechSettings.ts` | Выбор, скачивание и удаление моделей распознавания. |
+| `src/asr/` | Распознавание на телефоне: `modelStore.ts` (каталог, Hugging Face, IndexedDB), `worker.ts` (sherpa-onnx в Web Worker), `localStt.ts`; `stt.ts` — запасной клиент Whisper-сервера. |
+| `app.json` | Манифест: права `network` (whitelist relay и Hugging Face) и `g2-microphone`. |
+| `.env.example` | Пример `.env.local`: `VITE_RELAY_URL` (relay по умолчанию), `VITE_STT_URL` / `VITE_STT_LANG` для Whisper-сервера (включается `VITE_STT_LOCAL=0`). |
+| `store/` | Иконка и описание для Even Hub. |

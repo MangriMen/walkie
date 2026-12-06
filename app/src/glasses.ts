@@ -74,13 +74,18 @@ export function createDisplay(bridge: EvenAppBridge, header: () => string, feed:
   return {
     schedule() {
       if (renderTimer !== null) return
-      renderTimer = window.setTimeout(async () => {
+      renderTimer = window.setTimeout(() => {
         renderTimer = null
         const content = render(header(), feed)
         if (content === lastRender) return
-        lastRender = content
-        await queued(() =>
+        // remembered only once the glasses took it, so a failed write is retried by the next schedule()
+        queued(() =>
           bridge.textContainerUpgrade(new TextContainerUpgrade({ containerID: 1, containerName: 'transcript', content })),
+        ).then(
+          ok => {
+            if (ok) lastRender = content
+          },
+          () => {}, // already logged by queued()
         )
       }, 120) // debounce display writes — BLE render queue is slow
     },

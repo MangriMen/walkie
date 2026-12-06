@@ -54,7 +54,11 @@ function loadCustom(): ModelInfo[] {
 export const allModels = (): ModelInfo[] => [...BUILTIN, ...loadCustom()]
 export const findModel = (id: string | null) => allModels().find(m => m.id === id)
 
+const sameRepo = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
+
+/** Adds a model found by search. A repo that is already listed (built-in or added before) is left as it is. */
 export function addCustom(m: ModelInfo) {
+  if (allModels().some(x => sameRepo(x.repo, m.repo))) return
   const rest = loadCustom().filter(x => x.id !== m.id)
   try {
     localStorage.setItem('customModels', JSON.stringify([...rest, m]))
@@ -88,8 +92,10 @@ async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReq
   }
 }
 
-export const getFile = (id: string, file: string) => tx<ArrayBuffer | undefined>('readonly', s => s.get(`${id}/${file}`))
-const putFile = (id: string, file: string, data: ArrayBuffer | string) => tx('readwrite', s => s.put(data, `${id}/${file}`))
+/** A model file: a Blob (older installs: ArrayBuffer; the marker: a string), undefined if missing. */
+export const getFile = (id: string, file: string) => tx<Blob | ArrayBuffer | string | undefined>('readonly', s => s.get(`${id}/${file}`))
+const putFile = (id: string, file: string, data: Blob | string) => tx('readwrite', s => s.put(data, `${id}/${file}`))
+const deleteFile = (id: string, file: string) => tx('readwrite', s => s.delete(`${id}/${file}`))
 
 export async function isInstalled(id: string): Promise<boolean> {
   return (await getFile(id, DONE)) !== undefined
@@ -97,7 +103,7 @@ export async function isInstalled(id: string): Promise<boolean> {
 
 /** Frees the space. The marker goes first, so an interrupted delete leaves a model that reads as not installed. */
 export async function removeModel(m: ModelInfo): Promise<void> {
-  for (const f of [DONE, ...rolesOf(m.kind)]) await tx('readwrite', s => s.delete(`${m.id}/${f}`))
+  for (const f of [DONE, ...rolesOf(m.kind)]) await deleteFile(m.id, f)
   if (!BUILTIN.some(x => x.id === m.id)) {
     // a model that was only added by search disappears from the list together with its files
     try {
@@ -122,9 +128,14 @@ export async function searchRepos(q: string): Promise<string[]> {
   return list.map(m => m.id).filter(id => !/streaming/i.test(id)) // streaming models need a different recognizer
 }
 
-/** "owner/name" or a huggingface.co link -> "owner/name". */
+/**
+ * "owner/name", or a link to it: huggingface.co/owner/name or hf.co/owner/name, with or without https://,
+ * optionally followed by /tree/main, /blob/..., /resolve/..., ?query or #anchor. Anything else -> null.
+ * (An owner has no dots, so "github.com/a/b" is not taken for the owner "github.com".)
+ */
 export function parseRepo(input: string): string | null {
-  const m = input.trim().match(/^(?:https?:\/\/huggingface\.co\/)?([\w.-]+\/[\w.-]+)/)
+  const s = input.trim().replace(/^https?:\/\//i, '').replace(/^(?:www\.)?(?:huggingface\.co|hf\.co)\//i, '')
+  const m = s.match(/^([A-Za-z0-9][\w-]*\/[A-Za-z0-9][\w.-]*)(?:\/(?:tree|blob|resolve)\/\S*)?\/?(?:[?#]\S*)?$/)
   return m ? m[1] : null
 }
 
@@ -164,31 +175,56 @@ export async function resolveRepo(repo: string): Promise<Found> {
     urls[r] = `https://${HF}/${repo}/resolve/main/${f.rfilename.split('/').map(encodeURIComponent).join('/')}`
     bytes += f.size ?? 0
   }
-  const short = repo.split('/')[1]
+  // a built-in model found by search (or pasted) is the built-in entry, not a second copy of it
+  const builtin = BUILTIN.find(b => sameRepo(b.repo, repo))
+  if (builtin) return { info: builtin, urls }
+  const [owner, short] = repo.split('/')
   const multi = kind === 'whisper' && !/\.en\b|-en\b/.test(name)
   const lang = multi || kind === 'sense-voice' ? 'multi' : /(^|[-_.])ru(ssian)?([-_.]|$)/.test(name) ? 'ru' : /(^|[-_.])en(glish)?([-_.]|$)/.test(name) ? 'en' : 'multi'
-  const info: ModelInfo = { id: short.toLowerCase().replace(/[^a-z0-9.-]+/g, '-'), lang, title: short.replace(/^sherpa-onnx-/, ''), note: `${repo.split('/')[0]} · Hugging Face`, bytes, kind, repo }
+  const info: ModelInfo = { id: customId(repo), lang, title: short.replace(/^sherpa-onnx-/, ''), note: `${owner} · Hugging Face`, bytes, kind, repo }
   return { info, urls }
 }
 
-/** Fetch every file of the model and store it. progress: 0..1. */
+/** Storage id of an added model: unique per repo ("owner--name"), never one of the built-in ids. */
+function customId(repo: string): string {
+  const id = repo
+    .toLowerCase()
+    .split('/')
+    .map(p => p.replace(/[^a-z0-9.-]+/g, '-'))
+    .join('--')
+  return BUILTIN.some(b => b.id === id) ? `hf--${id}` : id
+}
+
+/**
+ * Fetch every file of the model and store it as a Blob (the worker reads it back with blob.arrayBuffer()).
+ * progress: 0..1. The marker is dropped first and written last; on abort or error the files already written
+ * for this model are deleted (best effort: if that fails too, they stay until the next download or delete).
+ */
 export async function downloadModel(m: ModelInfo, progress: (frac: number) => void, signal?: AbortSignal): Promise<void> {
-  const urls = (await resolveRepo(m.repo)).urls
-  for (const old of ['.complete', 'encoder.int8.onnx', 'decoder.onnx', 'joiner.int8.onnx', 'tokens.txt']) await tx('readwrite', s => s.delete(`${m.id}/${old}`)) // leftovers of the first storage layout
-  let done = 0
-  for (const role of rolesOf(m.kind)) {
-    const res = await fetch(urls[role], { signal })
-    if (!res.ok || !res.body) throw new Error(`${role}: not found (HTTP ${res.status})`)
-    const parts: Uint8Array[] = []
-    const reader = res.body.getReader()
-    for (;;) {
-      const { done: end, value } = await reader.read()
-      if (end) break
-      parts.push(value)
-      done += value.length
-      progress(Math.min(1, done / m.bytes))
+  await deleteFile(m.id, DONE)
+  try {
+    const urls = (await resolveRepo(m.repo)).urls
+    for (const old of ['.complete', 'encoder.int8.onnx', 'decoder.onnx', 'joiner.int8.onnx', 'tokens.txt']) await deleteFile(m.id, old) // leftovers of the first storage layout
+    let done = 0
+    for (const role of rolesOf(m.kind)) {
+      const res = await fetch(urls[role], { signal })
+      if (!res.ok || !res.body) throw new Error(`${role}: not found (HTTP ${res.status})`)
+      let parts: Uint8Array[] = []
+      const reader = res.body.getReader()
+      for (;;) {
+        const { done: end, value } = await reader.read()
+        if (end) break
+        parts.push(value)
+        done += value.length
+        progress(Math.min(1, done / m.bytes))
+      }
+      const blob = new Blob(parts as BlobPart[])
+      parts = [] // the chunks are in the Blob now
+      await putFile(m.id, role, blob)
     }
-    await putFile(m.id, role, await new Blob(parts as BlobPart[]).arrayBuffer())
+    await putFile(m.id, DONE, '1')
+  } catch (err) {
+    for (const role of rolesOf(m.kind)) await deleteFile(m.id, role).catch(() => {})
+    throw err
   }
-  await putFile(m.id, DONE, '1')
 }

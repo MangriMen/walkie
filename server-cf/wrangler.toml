@@ -1,0 +1,23 @@
+name = "walkie-relay"
+main = "src/index.ts"
+compatibility_date = "2026-11-01"
+
+[durable_objects]
+bindings = [
+  { name = "ROOM", class_name = "Room" },
+  { name = "GATE", class_name = "Gate" },
+]
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["Room", "Gate"]
+
+# Limits (see README). All optional: the defaults in src/index.ts are the same.
+[vars]
+MAX_ROOM_USERS = "20"           # people in one room
+MAX_FRAME_BYTES = "4096"        # one WebSocket message from a client (characters)
+MAX_CIPHER = "3200"              # characters of one encrypted message (base64); longer is refused
+MAX_ROOM_MSGS_DAY = "1500"      # chat messages per room per UTC day
+IP_CONNECTS_10MIN = "60"        # connections from one IP per 10 minutes
+IP_ROOMS_10MIN = "10"           # different rooms joined from one IP per 10 minutes
+DAILY_CONNECT_CAP = "20000"     # connections for the whole relay per UTC day

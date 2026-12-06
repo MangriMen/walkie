@@ -2,7 +2,7 @@
 // and the Whisper language. The choice is a per-device preference (page localStorage: the origin is stable
 // in the QR/LAN modes).
 import { BUILTIN, allModels, findModel, addCustom, isInstalled, downloadModel, removeModel, searchRepos, resolveRepo, type ModelInfo } from './asr/modelStore'
-import { setSpeech, setSpeechHandler } from './ui'
+import { setProgress, setSpeech, setSpeechHandler } from './ui'
 import { errText } from './util'
 
 function load(key: string): string | null {
@@ -33,12 +33,13 @@ export const speech = {
 }
 
 export interface SpeechHooks {
-  /** The active model, its language or its files changed: start the recognizer again. */
+  /**
+   * The active model, its language or its files changed: start the recognizer again (a recording in progress
+   * is cancelled first). A model error is cleared once the new recognizer is ready.
+   */
   restart(): void
   /** Something the status line shows may have changed. */
   refresh(): void
-  /** A model finished downloading: drop the "download the speech model" error. */
-  downloaded(): void
 }
 
 const installed = new Set<string>()
@@ -59,7 +60,9 @@ function show() {
 export function mountSpeechSettings(hooks: SpeechHooks) {
   setSpeechHandler({
     select(id) {
-      active = findModel(id) ?? active
+      const m = findModel(id)
+      if (!m || m.id === active.id) return // the one in use: nothing to restart
+      active = m
       save('model', active.id)
       note = ''
       show()
@@ -67,18 +70,19 @@ export function mountSpeechSettings(hooks: SpeechHooks) {
       hooks.refresh()
     },
     setLang(lang) {
+      if (lang === whisperLang) return
       whisperLang = lang
       save('whisperLang', lang)
       show()
       if (active.kind === 'whisper') hooks.restart()
     },
     async search(q) {
-      const known = new Set(allModels().map(m => m.repo))
-      return (await searchRepos(q)).map(repo => ({ repo, added: known.has(repo) }))
+      const known = new Set(allModels().map(m => m.repo.toLowerCase()))
+      return (await searchRepos(q)).map(repo => ({ repo, added: known.has(repo.toLowerCase()) }))
     },
     async add(repo) {
       const found = await resolveRepo(repo)
-      addCustom(found.info)
+      addCustom(found.info) // no-op for a built-in or already added repo
       show()
     },
     async remove(id) {
@@ -88,7 +92,14 @@ export function mountSpeechSettings(hooks: SpeechHooks) {
         await removeModel(m)
         installed.delete(id)
         note = ''
-        if (id === active.id) hooks.restart() // reports "model not downloaded" until it is fetched again
+        if (id === active.id) {
+          // an added model is gone from the list with its files: fall back to the first built-in one
+          if (!BUILTIN.some(b => b.id === id)) {
+            active = BUILTIN[0]
+            save('model', active.id)
+          }
+          hooks.restart() // reports "model not downloaded" until it is fetched again
+        }
       } catch (err) {
         note = `Delete failed: ${errText(err)}`
       }
@@ -107,10 +118,10 @@ export function mountSpeechSettings(hooks: SpeechHooks) {
       aborts.set(id, ac)
       show()
       try {
-        await downloadModel(m, f => (progress.set(id, f), show()), ac.signal)
+        // per chunk only the row's bar and text change; the list is rebuilt when the download ends
+        await downloadModel(m, f => (progress.set(id, f), setProgress(id, f)), ac.signal)
         installed.add(id)
-        hooks.downloaded()
-        if (m.id === active.id) hooks.restart()
+        if (m.id === active.id) hooks.restart() // clears "download the speech model" once it is loaded
       } catch (err) {
         if (!ac.signal.aborted) note = `Download failed: ${errText(err)}`
       }

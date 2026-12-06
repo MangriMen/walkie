@@ -1,0 +1,144 @@
+// End-to-end test of a relay (Node or Cloudflare) over a real WebSocket. The relay never sees text, so payloads
+// here are just opaque base64 strings.
+// Usage: node test/e2e.mjs [--url ws://127.0.0.1:8766] [--key KEY] [--only gate]
+//   --key   the relay runs with RELAY_KEY=KEY (also tests refusals without/with a wrong key)
+//   --only gate   run only the per-IP admission test; start the relay with IP_ROOMS_10MIN=3 for it
+// Run the main suite against a relay with generous limits (IP_ROOMS_10MIN=1000 IP_CONNECTS_10MIN=1000).
+const arg = n => { const i = process.argv.indexOf('--' + n); return i > 0 ? process.argv[i + 1] : undefined }
+const base = arg('url') ?? 'ws://127.0.0.1:8766'
+const key = arg('key')
+const only = arg('only')
+let fails = 0
+const ok = (cond, what) => { if (!cond) { fails++; console.log('FAIL', what) } else console.log('ok  ', what) }
+const sleep = ms => new Promise(r => setTimeout(r, ms))
+const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
+const room = () => Array.from(crypto.getRandomValues(new Uint8Array(26)), b => ABC[b % 36]).join('')
+const payload = n => Buffer.alloc(n).fill(7).toString('base64') // base64 of n bytes
+const P = payload(40) // 56 chars, above the minimum
+
+const offer = extra => ['walkie-v2', ...(key ? ['k.' + key] : []), ...(extra ?? [])]
+
+function open(code, { protocols = offer(), noJoin, uid = 1, extra = {} } = {}) {
+  return new Promise((resolve, reject) => {
+    const ws = new WebSocket(`${base}/?room=${code}`, protocols)
+    const q = []
+    let wake
+    ws.onmessage = e => { q.push(JSON.parse(e.data)); wake?.() }
+    ws.onerror = () => reject(new Error('socket error'))
+    ws.onclose = e => { q.push({ type: '_closed', code: e.code }); wake?.() }
+    const c = {
+      ws, q,
+      send: o => ws.send(typeof o === 'string' ? o : JSON.stringify(o)),
+      async next(ms = 3000) { const t0 = Date.now(); while (!q.length) { if (Date.now() - t0 > ms) return null; await new Promise(r => { wake = r; setTimeout(r, 100) }) } return q.shift() },
+      async all(ms = 400) { await sleep(ms); return q.splice(0) },
+    }
+    ws.onopen = () => { if (!noJoin) c.send({ type: 'join', room: code, uid, ...extra }); resolve(c) }
+  })
+}
+// refused = the relay answers with {type:'error'} and closes with a 44xx code (so the app can show the reason)
+const refused = (code, protocols = offer()) => new Promise(res => {
+  const ws = new WebSocket(`${base}/?room=${code}`, protocols.length ? protocols : undefined)
+  let msg = null
+  ws.onerror = () => res('socket error')
+  ws.onmessage = e => { msg = JSON.parse(e.data) }
+  ws.onclose = e => res(e.code >= 4400 && e.code < 4500 && msg?.type === 'error' ? msg.message : false)
+  ws.onopen = () => setTimeout(() => ws.readyState === 1 && (ws.close(), res(false)), 1500)
+})
+
+if (only === 'gate') {
+  const results = []
+  for (let i = 0; i < 6; i++) results.push(await refused(room()))
+  ok(results.some(r => r && r.startsWith('too many')), 'one IP cannot open unlimited rooms (readable reason)')
+  console.log(fails ? `${fails} FAILED` : 'OK')
+  process.exit(fails ? 1 : 0)
+}
+
+ok((await refused(room(), [])) === 'update the app', 'a client without the walkie-v2 subprotocol is told to update')
+ok((await refused(room(), ['walkie-v1', 'k.whatever'])) === 'update the app', 'a v1 client (even with a key) gets a readable refusal, not a broken handshake')
+ok((await refused('bad')) === 'bad room code', 'malformed room code is refused with a reason')
+ok((await refused('ABCDEFGH')) === 'bad room code', 'an old 8-character code is refused')
+if (key) {
+  ok((await refused(room(), ['walkie-v2'])) === 'access denied', 'no key is refused with a readable reason')
+  ok((await refused(room(), ['walkie-v2', 'k.wrong'])) === 'access denied', 'wrong key is refused with a readable reason')
+}
+
+const R = room()
+const a = await open(R, { uid: 1 })
+const j = await a.next()
+ok(j?.type === 'joined' && j.room === R && j.epoch && j.members === 1, 'join -> joined with epoch and member count')
+a.send({ type: 'say', c: P, cid: 1 })
+const m1 = await a.next()
+ok(m1?.type === 'msg' && m1.id === 1 && m1.c === P && m1.cid === 1 && m1.uid === 1 && !('text' in m1), 'say is echoed to the sender as an opaque payload with id and cid')
+a.send({ type: 'say', c: P, cid: 1 })
+a.send({ type: 'say', c: payload(41), cid: 2 })
+const m2 = await a.next()
+ok(m2?.id === 2 && m2.c === payload(41), 'a resend with the same cid is dropped')
+
+const b = await open(R, { uid: 2 })
+const bj = await b.next()
+ok(bj.members === 2, 'second member sees members = 2')
+const bl = await b.all()
+ok(bl.length === 2 && bl[0].id === 1 && bl[1].id === 2, 'a new member gets the backlog')
+a.send({ type: 'say', c: payload(42) })
+const live = await b.next()
+ok(live?.c === payload(42) && live.id === 3, 'live messages reach others')
+b.ws.close()
+await sleep(200)
+const c = await open(R, { uid: 2, extra: { lastSeenId: 2, epoch: j.epoch } })
+await c.next()
+const cb = await c.all()
+ok(cb.length === 1 && cb[0].id === 3, 'catch-up after lastSeenId with the same epoch')
+c.ws.close()
+
+const e = await open(room())
+await e.next()
+const wrongRoom = await open(R, { noJoin: true })
+wrongRoom.send({ type: 'join', room: 'Z'.repeat(26) })
+ok((await wrongRoom.next())?.message === 'bad room code', 'join for another room is refused')
+wrongRoom.ws.close()
+
+for (let i = 0; i < 12; i++) e.send({ type: 'say', c: payload(40 + i) })
+const burst = await e.all(800)
+ok(burst.some(m => m.message === 'slow down') && burst.filter(m => m.type === 'msg').length <= 7, 'burst limit: slow down')
+
+const big = await open(room())
+await big.next()
+big.send({ type: 'say', c: 'y'.repeat(5000) })
+ok((await big.all(500)).some(m => m.type === '_closed' && m.code === 1009), 'oversized frame closes the socket (1009)')
+
+const t = await open(room())
+await t.next()
+t.send({ type: 'say', c: 'A'.repeat(3300) })
+const tl = await t.next()
+ok(tl?.type === 'error' && tl.message === 'message too long', 'a payload over the limit is refused, not cut')
+t.send({ type: 'say', c: 'not base64!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!' })
+ok((await t.next())?.message === 'bad message', 'a payload that is not base64 is refused')
+t.send({ type: 'say', text: 'plain text' })
+ok((await t.next())?.message === 'bad message', 'plain text is refused')
+
+// leave deletes the room: a new join gets a new epoch and no history
+const L = room()
+const l1 = await open(L); const lj = await l1.next()
+l1.send({ type: 'say', c: P }); await l1.next()
+l1.send({ type: 'leave' }); await sleep(300); l1.ws.close(); await sleep(300)
+const l2 = await open(L); const lj2 = await l2.next()
+ok(lj2.epoch !== lj.epoch && (await l2.all(300)).length === 0, 'last explicit leave deletes the room (new epoch, no history)')
+
+// a socket that connected before the room was deleted must not bring the old history back
+const D = room()
+const early = await open(D, { noJoin: true })
+const d1 = await open(D); await d1.next()
+d1.send({ type: 'say', c: P }); await d1.next()
+d1.send({ type: 'leave' }); await sleep(300); d1.ws.close(); await sleep(300)
+const d2 = await open(D); await d2.next()
+early.send({ type: 'join', room: D, uid: 9 })
+const back = await early.all(500)
+ok(back.some(m => m.type === '_closed') || (back.some(m => m.type === 'joined') && !back.some(m => m.type === 'msg')), 'a socket that predates a deleted room does not resurrect its history')
+d2.ws.close()
+
+const p = await open(room()); await p.next()
+p.send('{"type":"ping"}')
+ok((await p.next())?.type === 'pong', 'ping -> pong')
+
+console.log(fails ? `${fails} FAILED` : 'OK')
+process.exit(fails ? 1 : 0)
