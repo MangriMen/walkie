@@ -1,50 +1,64 @@
 # walkie-relay (Node / Bun)
 
-Relay для локальной сети, своего компьютера или VPS. Правила комнат общие с Cloudflare-версией (`../relay-core`). Работает на Node ≥ 22.18 (запускает `.ts` напрямую) и на Bun, без сборки.
+A relay for a local network, your own computer or a VPS. The room rules are shared with the Cloudflare version (`../relay-core`). Runs on Node ≥ 22.18 (which runs `.ts` directly) and on Bun, with no build step.
 
 ```sh
 cd server-node
-bun install                      # или npm install: нужен только пакет ws
-node src/main.ts                 # или: bun src/main.ts; без ключа только на этом компьютере
+bun install                      # or npm install: only the ws package is needed
+node src/main.ts                 # or: bun src/main.ts; without a key, this computer only
 ```
 
-Порт 8766. Без ключа relay слушает только `127.0.0.1` (для разработки через Vite-прокси и тестов) и пишет об этом при старте. Для Wi-Fi/LAN нужен ключ: `RELAY_KEY=<16+ случайных символов> node src/main.ts`, а в приложении поле Server = `192.168.1.5:8766` (адрес компьютера в Wi-Fi), поле Access key = ключ. Открытый relay без ключа: `OPEN_RELAY=1`. Порт надо разрешить во входящих правилах файрвола. Relay не видит текст сообщений: они шифруются на телефонах.
+Port 8766. Without a key the relay listens on `127.0.0.1` only (for development through the Vite proxy and for tests) and says so at startup. Wi-Fi/LAN needs a key: `RELAY_KEY=<16+ random characters> node src/main.ts`, and in the app set Server = `192.168.1.5:8766` (the computer's Wi-Fi address) and Access key = the key. An open relay without a key: `OPEN_RELAY=1`. The port must be allowed in the firewall's inbound rules. The relay does not see message text: messages are encrypted on the phones.
 
-Переменные окружения (все необязательные):
+Environment variables (all optional):
 
-| Переменная | Значение |
+| Variable | Meaning |
 |---|---|
-| `PORT`, `HOST` | `8766`; `HOST` по умолчанию `0.0.0.0` с ключом или `OPEN_RELAY=1`, иначе `127.0.0.1` (другой `HOST` без ключа: relay не стартует) |
-| `RELAY_KEY` | ключ доступа, 16–64 символа `A–Z a–z 0–9 . _ ~ -` (короче или с другими символами: relay не стартует). С верным ключом лимиты по IP в 4 раза мягче; после 10 неверных ключей за 10 минут IP получает отказ на любые попытки |
-| `OPEN_RELAY=1` | работать без ключа для всей сети (осознанно) |
-| `TRUST_PROXY` | IP прокси через запятую, чьему `X-Forwarded-For` верить (берётся последний адрес); `1` = прокси на этой же машине (`127.0.0.1`, `::1`). Заголовок от других адресов игнорируется |
-| `ALLOWED_ORIGINS` | список origin страниц через запятую, которым можно подключаться; пусто = любые. Клиент без `Origin` при заданном списке отклоняется |
-| `STATIC_DIR` | отдавать собранную страницу (`app/dist`) по HTTP; нужен только для проверки через QR |
-| `DAILY_CONNECT_CAP` | общий лимит подключений в сутки; на Node по умолчанию выключен (нужен только для квоты Cloudflare) |
-| `IP_MSGS_DAY` | сообщений с одного IP (IPv6: /64) в сутки по всем комнатам, с верным ключом в 4 раза больше; сверх лимита `say` отклоняется (`daily limit for your address`), сокет остаётся. На Node по умолчанию выключен |
-| `MAX_ROOM_USERS`, `MAX_FRAME_BYTES`, `MAX_CIPHER`, `MAX_ROOM_MSGS_DAY`, `IP_CONNECTS_10MIN`, `IP_ROOMS_10MIN`, `IP_SOCKETS` (открытых сокетов с одного IP, 50; ×4 с ключом), `HISTORY`, `SAY_BURST`, `SAY_RATE` | лимиты, значения по умолчанию в `../relay-core/src/limits.ts` |
-| `IDLE_MS`, `UNJOINED_MS` | `45000`, `15000`: сокет без кадров (приложение пингует раз в 10 с) или не вошедший в комнату закрывается; меняются для тестов |
+| `PORT`, `HOST` | `8766`; `HOST` defaults to `0.0.0.0` with a key or `OPEN_RELAY=1`, otherwise `127.0.0.1` (a different `HOST` without a key: the relay does not start) |
+| `RELAY_KEY` | access key, 16–64 characters from `A–Z a–z 0–9 . _ ~ -` (shorter, or with other characters: the relay does not start). With the right key the per-IP limits are 4 times higher; after 10 wrong keys in 10 minutes the IP is refused on any attempt |
+| `OPEN_RELAY=1` | run without a key for the whole network (on purpose) |
+| `TRUST_PROXY` | comma-separated proxy IPs whose `X-Forwarded-For` is trusted (the last address is used); `1` = a proxy on this same machine (`127.0.0.1`, `::1`). The header from other addresses is ignored |
+| `ALLOWED_ORIGINS` | comma-separated list of page origins that may connect; empty = any. With a list set, a client without `Origin` is rejected |
+| `STATIC_DIR` | serve the built page (`app/dist`) over HTTP; needed only for checking through a QR code |
+| `DAILY_CONNECT_CAP` | total connection limit per day; off by default on Node (needed only for the Cloudflare quota) |
+| `IP_MSGS_DAY` | messages from one IP (IPv6: /64) per day across all rooms, 4 times more with the right key; over the limit `say` is rejected (`daily limit for your address`), the socket stays open. Off by default on Node |
+| `MAX_ROOM_USERS`, `MAX_FRAME_BYTES`, `MAX_CIPHER`, `MAX_ROOM_MSGS_DAY`, `IP_CONNECTS_10MIN`, `IP_ROOMS_10MIN`, `IP_SOCKETS` (open sockets from one IP, 50; ×4 with a key), `HISTORY`, `SAY_BURST`, `SAY_RATE` | limits, defaults in `../relay-core/src/limits.ts` |
+| `IDLE_MS`, `UNJOINED_MS` | `45000`, `15000`: a socket with no frames (the app pings every 10 s) or one that has not joined a room is closed; changed for tests |
 
-Комнаты лежат в памяти: перезапуск relay стирает историю (суточный счётчик сообщений комнаты переживает удаление комнаты, но не перезапуск). На SIGTERM/SIGINT relay закрывает сокеты с кодом 1012 (клиенты переподключаются) и выходит. Раз в 10 минут в лог пишутся счётчики (открытые сокеты, комнаты, подключения, отказы, закрытые по простою) без ключей, комнат и адресов.
+Rooms are kept in memory: restarting the relay erases the history (a room's daily message count survives the room being deleted, but not a restart). On SIGTERM/SIGINT the relay closes sockets with code 1012 (clients reconnect) and exits. Every 10 minutes the counters are written to the log (open sockets, rooms, connections, refusals, closed for being idle), without keys, rooms or addresses.
 
-Защита: каждый кадр, кроме пинга, тратит токен соединения (join и leave тоже), после 20 отказов «slow down» соединение закрывается (4429). Мёртвые сокеты (молчат 45 с), не вошедшие в комнату за 15 с и не читающие (буфер > 1 МБ) закрываются; в комнате не больше `2 × MAX_ROOM_USERS` сокетов. IPv6 считается по /64.
+Protection: every frame except a ping spends a connection token (join and leave too); after 20 "slow down" refusals the connection is closed (4429). Dead sockets (silent for 45 s), sockets that have not joined a room within 15 s and sockets that do not read (buffer > 1 MB) are closed; a room has at most `2 × MAX_ROOM_USERS` sockets. IPv6 is counted by /64.
 
-### За прокси (интернет)
+### Behind a proxy (internet)
 
-Для интернета перед relay нужен TLS (Caddy/nginx → `wss://`) или используйте Cloudflare-версию. Relay тогда слушает только локально, а IP клиента берёт у прокси:
+For the internet the relay needs TLS in front (Caddy/nginx → `wss://`), or use the Cloudflare version. The relay then listens locally only and takes the client IP from the proxy:
 
 ```sh
 HOST=127.0.0.1 TRUST_PROXY=1 RELAY_KEY=... node src/main.ts
 ```
 
-Ключ приходит в заголовке `Sec-WebSocket-Protocol` (`k.<ключ>`), id комнаты в `?room=`. Relay сам ключ в ответе не возвращает, но прокси не должен писать этот заголовок и query string в логи (nginx: свой `log_format` без `$request_uri`/`$http_sec_websocket_protocol`, Caddy: `log` с фильтром `request>uri` и `request>headers>Sec-Websocket-Protocol`).
+The key arrives in the `Sec-WebSocket-Protocol` header (`k.<key>`), the room id in `?room=`. The relay does not return the key in its response, but the proxy must not write this header or the query string to its logs (nginx: its own `log_format` without `$request_uri`/`$http_sec_websocket_protocol`; Caddy: `log` with a filter on `request>uri` and `request>headers>Sec-Websocket-Protocol`).
 
-## Тесты
+## Files
+
+`src/`:
+
+| File | What |
+|---|---|
+| `main.ts` | composition root |
+| `config.ts` | environment, key rules, `TRUST_PROXY` |
+| `clientIp.ts` | the client's address for per-IP limits (socket peer, or `X-Forwarded-For` from a trusted proxy) |
+| `connection.ts` | one socket from upgrade to close |
+| `rooms.ts` | room registry, empty-room timers, daily counts |
+| `reaper.ts` | dead sockets, counters log |
+| `static.ts` | HTTP and `STATIC_DIR` |
+
+## Tests
 
 ```sh
 bun run test                                                    # in the repo root: vitest, all packages
-IP_ROOMS_10MIN=1000 IP_CONNECTS_10MIN=1000 node src/main.ts   # и в другом окне:
+IP_ROOMS_10MIN=1000 IP_CONNECTS_10MIN=1000 node src/main.ts   # and in another window:
 node ../test/e2e.mjs --url ws://127.0.0.1:8766
 ```
 
-Ещё режимы e2e: `--key K` (relay с `RELAY_KEY=K`), `--only gate` (relay с `IP_ROOMS_10MIN=3`), `--only idle` (relay с `IDLE_MS=2000 UNJOINED_MS=1000`), `--only budget` (только что запущенный relay с `IP_MSGS_DAY=3`; с `--key` тоже).
+More e2e modes: `--key K` (relay with `RELAY_KEY=K`), `--only gate` (relay with `IP_ROOMS_10MIN=3`), `--only idle` (relay with `IDLE_MS=2000 UNJOINED_MS=1000`), `--only budget` (a freshly started relay with `IP_MSGS_DAY=3`; with `--key` too).

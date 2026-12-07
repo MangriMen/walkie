@@ -1,77 +1,91 @@
 # walkie-relay (Cloudflare Workers)
 
-Relay на Cloudflare Workers + Durable Objects: бесплатно, без своего сервера, `wss://` из коробки. Правила комнат общие с Node-версией (`../relay-core`), здесь только адаптер: маршрутизация, hibernation-сокеты, SQLite-история, alarm. Комната выбирается в URL (`wss://…/?room=<id>`, клиент добавляет её сам), подпротоколы `walkie-v2` и `k.<ключ>`. Relay не видит текст: сообщения шифруются на клиентах.
+A relay on Cloudflare Workers + Durable Objects: free, no server of your own, `wss://` out of the box. The room rules are shared with the Node version (`../relay-core`); this is only an adapter: routing, hibernating sockets, SQLite history, alarm. The room is chosen in the URL (`wss://…/?room=<id>`, the client adds it itself), subprotocols `walkie-v2` and `k.<key>`. The relay does not see text: messages are encrypted on the clients.
 
-## Развернуть
+## Deploy
 
 ```sh
 cd server-cf
 bun install
-bunx wrangler login                 # один раз, браузер
-bunx wrangler secret put RELAY_KEY  # общий ключ доступа, 16+ случайных символов; без него relay открыт всем
-bunx wrangler deploy                # напечатает адрес вида https://walkie-relay.<аккаунт>.workers.dev
+bunx wrangler login                 # once, in the browser
+bunx wrangler secret put RELAY_KEY  # shared access key, 16+ random characters; without it the relay is open to everyone
+bunx wrangler deploy                # prints an address like https://walkie-relay.<account>.workers.dev
 ```
 
-В приложении: поле Server = `walkie-relay.<аккаунт>.workers.dev` (получится `wss://`), поле Access key = ключ. В `app/app.json` в whitelist добавить `wss://walkie-relay.<аккаунт>.workers.dev`, а при сборке `.ehpk` задать `VITE_RELAY_URL=wss://…`.
+In the app: Server = `walkie-relay.<account>.workers.dev` (this gives `wss://`), Access key = the key. In `app/app.json` add `wss://walkie-relay.<account>.workers.dev` to the whitelist, and when building the `.ehpk` set `VITE_RELAY_URL=wss://…`.
 
-Ключ обязателен по смыслу, хотя конфиг его не требует (чтобы не ломать существующие развёртывания): без `RELAY_KEY` любой, кто знает адрес, тратит вашу квоту. Node-версия без ключа в сеть не слушает. Ключ проверяется в Worker; неверные ключи считаются в Gate по IP: после 10 за 10 минут IP получает отказ на любые попытки («too many attempts»). Сама блокировка сохраняется в хранилище Gate и переживает его выгрузку, а счётчик неверных попыток до неё живёт в памяти, так что защита от перебора держится прежде всего на длине ключа.
+The key is required in practice, although the config does not demand it (so as not to break existing deployments): without `RELAY_KEY` anyone who knows the address spends your quota. The Node version without a key does not listen on the network. The key is checked in the Worker; wrong keys are counted per IP in the Gate: after 10 in 10 minutes the IP is refused on any attempt ("too many attempts"). The block itself is kept in the Gate's storage and survives the Gate being unloaded, but the count of wrong attempts before it lives in memory, so the protection against guessing rests mainly on the length of the key.
 
-`ALLOWED_ORIGINS` (`[vars]`, origin через запятую): подключаться можно только со страниц этих origin; пусто = любые.
+`ALLOWED_ORIGINS` (`[vars]`, comma-separated origins): connections are allowed only from pages of these origins; empty = any.
 
-Логи: `[observability] enabled = true` в `wrangler.toml` (Workers Logs), но `invocation_logs = false`: запись каждого запроса выключена, потому что в ней был бы URL с `?room=`. Ключ приходит в заголовке `Sec-WebSocket-Protocol`, id комнаты в `?room=`; код relay их не логирует и ключ в ответе не возвращает. Если перед Worker стоит свой прокси или Logpush, исключите этот заголовок и query string из логов.
+Logs: `[observability] enabled = true` in `wrangler.toml` (Workers Logs), but `invocation_logs = false`: logging of every request is off, because it would contain the URL with `?room=`. The key arrives in the `Sec-WebSocket-Protocol` header, the room id in `?room=`; the relay code does not log them and does not return the key in its response. If you have your own proxy or Logpush in front of the Worker, exclude this header and the query string from the logs.
 
-Тесты без Cloudflare: `bun run check` в корне (типы, oxlint, oxfmt, юнит-тесты, в том числе `relay-core/test/gate.test.ts`: бюджет сообщений, снимок Gate, шарды).
+Tests without Cloudflare: `bun run check` in the root (types, oxlint, oxfmt, unit tests, including `relay-core/test/gate.test.ts`: message budget, Gate snapshot, shards).
 
-Локально: `bunx wrangler dev --var IP_ROOMS_10MIN:1000 --var IP_CONNECTS_10MIN:1000` (порт 8787, без лимитов по IP, иначе тест упрётся в них), тест из корня репозитория: `node test/e2e.mjs --url ws://127.0.0.1:8787`. С ключом: добавить `--var RELAY_KEY:secret-key-123456789` и `--key secret-key-123456789`. Лимит по IP: `--var IP_ROOMS_10MIN:3` и `--only gate`. Мёртвые сокеты: `--var IDLE_MS:2000 --var UNJOINED_MS:1000` и `--only idle`. Бюджет сообщений на IP: `--var IP_MSGS_DAY:3` и `--only budget` (на чистом состоянии: `--persist-to <пустая папка>`, иначе бюджет уже потрачен прошлым запуском). Чтобы wrangler не ходил в сеть: `WRANGLER_SEND_METRICS=false WRANGLER_HIDE_BANNER=true`.
+Locally: `bunx wrangler dev --var IP_ROOMS_10MIN:1000 --var IP_CONNECTS_10MIN:1000` (port 8787, no per-IP limits, otherwise the test runs into them), the test from the repo root: `node test/e2e.mjs --url ws://127.0.0.1:8787`. With a key: add `--var RELAY_KEY:secret-key-123456789` and `--key secret-key-123456789`. Per-IP limit: `--var IP_ROOMS_10MIN:3` and `--only gate`. Dead sockets: `--var IDLE_MS:2000 --var UNJOINED_MS:1000` and `--only idle`. Per-IP message budget: `--var IP_MSGS_DAY:3` and `--only budget` (on a clean state: `--persist-to <empty folder>`, otherwise the budget is already spent by the previous run). To keep wrangler off the network: `WRANGLER_SEND_METRICS=false WRANGLER_HIDE_BANNER=true`.
 
-## Лимиты
+## Files
 
-Бесплатный план: 100 тыс. запросов Workers и 100 тыс. записей строк Durable Objects в сутки. При превышении Cloudflare отказывает до 00:00 UTC, счёт не выставляется. Лимиты ниже не дают одному человеку исчерпать квоту; значения меняются в `[vars]` в `wrangler.toml`.
+`src/`:
 
-| Что | Лимит по умолчанию | Где |
+| File | What |
+|---|---|
+| `index.ts` | Worker entry: checks, Gate, routing to the room; exports `Room` and `Gate` |
+| `room.ts` | Room Durable Object |
+| `gate.ts` | Gate Durable Object, shards |
+| `budget.ts` | room side of the message budget |
+| `sockets.ts` | socket attachment, send, 101 answers |
+| `sqlStore.ts` | history in SQLite |
+| `config.ts` | bindings, limits |
+
+## Limits
+
+Free plan: 100 thousand Workers requests and 100 thousand Durable Objects row writes per day. Over the limit Cloudflare refuses until 00:00 UTC; no bill is issued. The limits below keep one person from using up the quota; the values are changed in `[vars]` in `wrangler.toml`.
+
+| What | Default limit | Where |
 |---|---|---|
-| Доступ | общий ключ `RELAY_KEY` (секрет, не в `.ehpk`); неверный ключ отклоняется до любой работы | Worker |
-| Неверный ключ | 10 за 10 минут с IP, дальше отказ на любые попытки | Gate |
-| Подключения с одного IP | 60 за 10 минут, не больше 10 разных комнат; с верным ключом в 4 раза больше; IPv6 считается по /64 | Gate |
-| Подключения всего | 20 000 в сутки (одно подключение ≈ 3 запроса из 100 000); делится поровну между 8 шардами Gate (по 2 500). Это страховка квоты, а не защита от флуда: см. «Флуд: правило WAF» | Gate |
-| Сообщений с одного IP | 3 000 в сутки по всем комнатам (`IP_MSGS_DAY`), с верным ключом в 4 раза больше; IPv6 по /64. Сверх лимита `say` отклоняется (`daily limit for your address`), сокет не закрывается, читать можно | Room + Gate |
-| Людей в комнате | 20; сокетов в комнате (вошедших и нет) не больше 40 | Room |
-| Мёртвые сокеты | молчит 45 с (приложение пингует раз в 10 с) или не вошёл в комнату за 15 с: закрывается, когда объект комнаты просыпается (подключение, сообщение, alarm) | Room |
-| Размер одного кадра | 4096 символов (иначе соединение закрывается, код 1009) | Room |
-| Длина сообщения | 3200 символов шифртекста (≈500 символов текста), длиннее отклоняется, не режется (`message too long`) | Room |
-| Частота сообщений | 5 кадров залпом, затем 2 в секунду на соединение (`slow down`); join и leave тоже тратят токен; после 20 отказов соединение закрывается (4429) | Room |
-| Сообщений в комнате | 1500 в сутки (`room limit reached for today`) | Room |
-| История | последние 100 сообщений; пустая комната удаляется через 5 минут после обрыва (сразу, если последний вышел сам). Если соединение умерло без сигнала закрытия и никто не вернулся, зашифрованная история остаётся до следующего подключения к комнате: периодический alarm это бы исправил, но `setAlarm()` стоит одну записанную строку, а бесплатный план даёт 100 000 в сутки (см. «Лимиты»); её суточный счётчик удаляется в ближайшую полночь UTC (alarm), после чего объект не хранит ничего | Room |
+| Access | shared key `RELAY_KEY` (a secret, not in the `.ehpk`); a wrong key is rejected before any work | Worker |
+| Wrong key | 10 in 10 minutes per IP, then refusal on any attempt | Gate |
+| Connections from one IP | 60 in 10 minutes, at most 10 different rooms; 4 times more with the right key; IPv6 is counted by /64 | Gate |
+| Connections in total | 20 000 per day (one connection ≈ 3 requests of 100 000); split equally between 8 Gate shards (2 500 each). This is a quota safeguard, not flood protection: see "Flood: a WAF rule" | Gate |
+| Messages from one IP | 3 000 per day across all rooms (`IP_MSGS_DAY`), 4 times more with the right key; IPv6 by /64. Over the limit `say` is rejected (`daily limit for your address`), the socket is not closed, reading still works | Room + Gate |
+| People in a room | 20; sockets in a room (joined or not) at most 40 | Room |
+| Dead sockets | silent for 45 s (the app pings every 10 s) or has not joined a room within 15 s: closed when the room object wakes up (connection, message, alarm) | Room |
+| Size of one frame | 4096 characters (otherwise the connection is closed, code 1009) | Room |
+| Message length | 3200 characters of ciphertext (≈500 characters of text); longer is rejected, not cut (`message too long`) | Room |
+| Message rate | a burst of 5 frames, then 2 per second per connection (`slow down`); join and leave spend a token too; after 20 refusals the connection is closed (4429) | Room |
+| Messages in a room | 1500 per day (`room limit reached for today`) | Room |
+| History | the last 100 messages; an empty room is deleted 5 minutes after the connection drops (at once if the last person left on their own). If a connection died without a close signal and nobody came back, the encrypted history stays until the next connection to the room: a periodic alarm would fix this, but `setAlarm()` costs one written row, and the free plan gives 100 000 per day (see "Limits"); its daily counter is deleted at the next midnight UTC (alarm), after which the object stores nothing | Room |
 
-Пинги клиента (`{"type":"ping"}`) отвечаются автоматически и не будят объект, поэтому не тратят квоту.
-Записи считаются экономно: история — кольцевой буфер (`slot = id % 100`), сообщение — одна перезапись строки, без вторичного индекса и без удалений пачками (раньше было ≈ 5 записей на сообщение: строка, индекс, `sqlite_sequence`, подрезка). Дубликат по `cid` ищется перебором ≤ 100 строк (чтения дешевле записей). Суточные счётчики пишутся шагами. Комнаты первой версии (таблица `msgs`) переносятся в буфер при первом обращении с теми же id и epoch.
-Если квота кончилась, сервис молчит до полуночи UTC; следить: Cloudflare → Workers → Metrics. Для постоянной публичной нагрузки есть платный план Workers (около $5 в месяц), код менять не нужно.
+Client pings (`{"type":"ping"}`) are answered automatically and do not wake the object, so they spend no quota.
+Writes are counted sparingly: the history is a ring buffer (`slot = id % 100`), a message is one row overwrite, with no secondary index and no bulk deletes (it used to be ≈ 5 writes per message: the row, the index, `sqlite_sequence`, trimming). A duplicate by `cid` is found by scanning ≤ 100 rows (reads are cheaper than writes). Daily counters are written in steps. Rooms of the first version (table `msgs`) are moved into the buffer on first access with the same ids and epoch.
+If the quota runs out, the service is silent until midnight UTC; to watch it: Cloudflare → Workers → Metrics. For constant public load there is the paid Workers plan (about $5 a month), no code change needed.
 
-### Как устроены Gate и бюджет сообщений
+### How Gate and the message budget work
 
-- **Шарды.** Gate — 8 объектов (`GATE_SHARDS` в `src/gate.ts`), IP попадает в один и тот же по хешу своего ключа (`ipKey`, IPv6 по /64), поэтому счётчики одного IP точные. Суточный лимит подключений каждый шард держит сам: `DAILY_CONNECT_CAP / 8`. Сумма равна лимиту, но он приблизительный: при неровном распределении один шард упирается раньше (разброс хеша порядка нескольких процентов), и тогда отказ получает только его доля пользователей. Плюс: один IP или NAT выедает не весь лимит, а одну восьмую. Смена числа шардов посреди дня переносит IP на другие шарды с нулевыми счётчиками до полуночи UTC.
-- **Бюджет без запроса на каждое сообщение.** Worker при подключении получает от Gate остаток бюджета IP и передаёт комнате (`X-IP`, `X-Key`, `X-Left`, как `X-Room`; клиент к комнате напрямую не попадает). Комната тратит остаток в состоянии сокета и сообщает Gate накопленное каждые 20 сообщений (`BUDGET_SYNC`), при исчерпании известного остатка и при закрытии сокета, получая свежий остаток. Цена: один запрос к Gate на 20 сообщений. Точность: IP с k сокетами одновременно может превысить бюджет примерно на 20·k; сокет, умерший вместе с объектом комнаты (деплой), теряет до 19 неотправленных в Gate сообщений.
-- **Что Gate хранит.** В хранилище (один ключ `state`, одна запись строки): день, число подключений за день, блокировки за перебор ключа и счётчики сообщений IP, перешедших 100 за день. Пишется только когда счётчик перешёл шаг (каждые 10 подключений шарда, каждые 100 сообщений IP) или появилась блокировка. Значения точные на момент записи, так что выгруженный Gate (это бывает после нескольких минут простоя) забывает меньше 10 подключений и меньше 100 сообщений на IP. Округлять вверх нельзя: шард перезагружается много раз в день, и каждый раз прибавлял бы шаг. Окна по 10 минут (подключения, комнаты, неверные ключи до блокировки) живут только в памяти. Каждая таблица в памяти не больше 5 000 записей на шард: при переполнении сначала уходят истёкшие окна и лёгкие отправители (< 100 сообщений), потом самые старые.
+- **Shards.** The Gate is 8 objects (`GATE_SHARDS` in `src/gate.ts`); an IP always lands in the same one by the hash of its key (`ipKey`, IPv6 by /64), so the counters of one IP are exact. Each shard keeps the daily connection limit itself: `DAILY_CONNECT_CAP / 8`. The sum equals the limit, but it is approximate: with an uneven spread one shard hits its limit earlier (the hash spread is on the order of a few percent), and then only its share of users is refused. A plus: one IP or NAT eats not the whole limit but one eighth. Changing the number of shards in the middle of a day moves IPs to other shards with zero counters until midnight UTC.
+- **A budget without a request per message.** On connect the Worker gets the IP's remaining budget from the Gate and passes it to the room (`X-IP`, `X-Key`, `X-Left`, like `X-Room`; the client never reaches the room directly). The room spends the remainder in the socket state and reports the accumulated count to the Gate every 20 messages (`BUDGET_SYNC`), when the known remainder runs out and when the socket closes, getting a fresh remainder. Cost: one request to the Gate per 20 messages. Accuracy: an IP with k sockets at once can exceed the budget by about 20·k; a socket that dies together with the room object (a deploy) loses up to 19 messages not yet sent to the Gate.
+- **What the Gate stores.** In storage (one key `state`, one row write): the day, the number of connections that day, blocks for key guessing and the message counters of IPs that went past 100 for the day. It is written only when a counter passes a step (every 10 connections of the shard, every 100 messages of an IP) or a block appears. Values are exact at the time of the write, so an unloaded Gate (this happens after a few minutes of idle) forgets fewer than 10 connections and fewer than 100 messages per IP. Rounding up is not allowed: a shard reloads many times a day, and each time it would add a step. The 10-minute windows (connections, rooms, wrong keys before a block) live in memory only. Each in-memory table holds at most 5 000 entries per shard: on overflow expired windows and light senders (< 100 messages) go first, then the oldest.
 
-### Что лимиты не закрывают
+### What the limits do not cover
 
-Много разных IP одновременно (распределённый флуд): каждая попытка уже стоит запрос Worker и запрос Gate, а `DAILY_CONNECT_CAP` лишь выключает relay до полуночи вместо счёта. Отсечь флуд до Worker может только правило WAF (ниже). Для хобби-использования достаточно ключа; для открытой публикации ключ придётся выдавать только своим или добавить Turnstile/авторизацию.
+Many different IPs at once (distributed flood): each attempt already costs a Worker request and a Gate request, and `DAILY_CONNECT_CAP` only switches the relay off until midnight instead of producing a bill. Only a WAF rule (below) can cut off flood before the Worker. For hobby use a key is enough; for open publication the key must be given only to your own people, or Turnstile/authorization added.
 
-## Флуд: правило WAF
+## Flood: a WAF rule
 
-Правила WAF работают только на своём домене (зона в Cloudflare), запросы к `*.workers.dev` через них не проходят.
+WAF rules work only on your own domain (a zone in Cloudflare); requests to `*.workers.dev` do not pass through them.
 
-1. Привязать Worker к домену: Workers & Pages → walkie-relay → Settings → Domains & Routes → Add → Custom domain (например `relay.example.com`).
-2. Выключить `workers.dev`, иначе флуд пойдёт в обход правила: `workers_dev = false` в `wrangler.toml`. Новый адрес указать в приложении, в `VITE_RELAY_URL` и в whitelist `app/app.json`.
-3. Правило: домен → Security → Security rules → Create rule → Rate limiting rules (в старом интерфейсе: Security → WAF → Rate limiting rules → Create rule). Бесплатный план: одно правило, считать только по IP, период и блокировка по 10 секунд, в выражении только путь.
+1. Attach the Worker to a domain: Workers & Pages → walkie-relay → Settings → Domains & Routes → Add → Custom domain (for example `relay.example.com`).
+2. Turn off `workers.dev`, otherwise flood will bypass the rule: `workers_dev = false` in `wrangler.toml`. Put the new address in the app, in `VITE_RELAY_URL` and in the whitelist of `app/app.json`.
+3. The rule: the domain → Security → Security rules → Create rule → Rate limiting rules (in the old interface: Security → WAF → Rate limiting rules → Create rule). Free plan: one rule, counting by IP only, period and block of 10 seconds each, only the path in the expression.
 
-| Поле | Значение |
+| Field | Value |
 |---|---|
 | Expression (Edit expression) | `(http.request.uri.path eq "/")` |
 | With the same characteristics | IP |
 | When rate exceeds | 10 requests per 10 seconds |
 | Then take action | Block, duration 10 seconds |
 
-Приложение подключается к `/` (если в поле Server нет своего пути), и одно подключение — один HTTP-запрос; сообщения внутри сокета правило не считает. 10 подключений за 10 секунд с одного IP обычному пользователю не нужны даже с переподключениями. Заблокированный клиент видит обрыв (1006) и повторяет с паузой.
+The app connects to `/` (if the Server field has no path of its own), and one connection is one HTTP request; messages inside the socket are not counted by the rule. 10 connections in 10 seconds from one IP are not needed by an ordinary user, even with reconnects. A blocked client sees a drop (1006) and retries with a pause.
 
-Без своего домена можно ограничить частоту в самом Worker (binding `[[ratelimits]]`, счёт по дата-центру, приблизительный): это бережёт запросы к Durable Objects, но запрос Worker уже потрачен. В этом relay не сделано.
+Without your own domain the rate can be limited in the Worker itself (the `[[ratelimits]]` binding, counted per data center, approximate): this saves requests to Durable Objects, but the Worker request is already spent. This relay does not do it.
