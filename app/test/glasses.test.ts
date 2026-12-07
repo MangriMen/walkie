@@ -38,7 +38,7 @@ test('wrapping by pixel width', () => {
 // the display: two containers, 1 = body (messages, newest first), 2 = header
 const writes: { id: number; content: string }[] = []
 const bridge: any = { textContainerUpgrade: async (c: any) => (writes.push({ id: c.containerID, content: c.content }), true) }
-const msg = (text: string, name = 'Ann') => ({ uid: 1, name, text, ts: 0 })
+const msg = (text: string, name = 'Ann') => ({ id: 0, uid: 1, name, text, ts: 0 })
 const body = () => writes.filter(w => w.id === 1).at(-1)!.content
 const head = () => writes.filter(w => w.id === 2).at(-1)!.content
 const bodyWrites = () => writes.filter(w => w.id === 1).length

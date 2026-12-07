@@ -20,6 +20,7 @@
   "devDependencies": {
     "@evenrealities/evenhub-cli": "^0.3.1",
     "@evenrealities/evenhub-simulator": "^0.9.5",
+    "@types/node": "^26.6.11",
     "vite": "^5.4.0"
   }
 }
