@@ -1,10 +1,20 @@
 // Entry of a WebSocket upgrade, before any state is touched: subprotocols, room code, origin, the access key, the
 // subprotocol to answer with; and the IP key every per-IP limit counts by.
-import { CLOSE_BAD_ROOM, CLOSE_DENIED, CLOSE_OLD_CLIENT, PROTOCOL, ROOM_RE } from './protocol.ts'
+import {
+  CLOSE_BAD_ROOM,
+  CLOSE_DENIED,
+  CLOSE_OLD_CLIENT,
+  ERR_BAD_ROOM,
+  ERR_OLD_CLIENT,
+  KEY_RE,
+  PROTOCOL,
+  ROOM_RE,
+} from './protocol.ts'
+
+export { KEY_RE }
 
 export const KEY_MAX = 64
 export const KEY_MIN = 16 // a shorter RELAY_KEY is refused by the Node relay at startup
-export const KEY_RE = /^[A-Za-z0-9._~-]{1,64}$/ // what the app accepts as a key (a valid subprotocol token)
 
 export interface Refusal {
   message: string
@@ -24,8 +34,8 @@ export const roomParam = (url: URL) => (url.searchParams.get('room') ?? '').toUp
 /** Checks that cost nothing and touch no state: subprotocol, room code, origin. null = let in.
  *  The access key is checked by `keyCheck` and counted by the AdmissionGate (guessing is throttled per IP). */
 export function checkEntry(offered: string[], room: string, origin?: string | null, allowedOrigins?: string[]): Refusal | null {
-  if (!offered.includes(PROTOCOL)) return { message: 'update the app', code: CLOSE_OLD_CLIENT }
-  if (!ROOM_RE.test(room)) return { message: 'bad room code', code: CLOSE_BAD_ROOM }
+  if (!offered.includes(PROTOCOL)) return { message: ERR_OLD_CLIENT, code: CLOSE_OLD_CLIENT }
+  if (!ROOM_RE.test(room)) return { message: ERR_BAD_ROOM, code: CLOSE_BAD_ROOM }
   if (allowedOrigins?.length && !allowedOrigins.includes(origin ?? ''))
     return { message: 'origin not allowed', code: CLOSE_DENIED }
   return null

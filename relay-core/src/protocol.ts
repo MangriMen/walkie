@@ -24,6 +24,14 @@ export const ROOM_RE = /^[A-Z0-9]{26}$/
 export const PING = '{"type":"ping"}'
 export const PONG = '{"type":"pong"}'
 
+/** What the app accepts as an access key (a valid subprotocol token); the Node relay also demands 16+ (entry.ts). */
+export const KEY_RE = /^[A-Za-z0-9._~-]{1,64}$/
+
+// Refusals the client must not retry (the others, 'room is full', 'server busy', are retried with backoff).
+export const ERR_BAD_ROOM = 'bad room code'
+export const ERR_DENIED = 'access denied'
+export const ERR_OLD_CLIENT = 'update the app'
+
 export const CLOSE_BAD_ROOM = 4400
 export const CLOSE_DENIED = 4401
 export const CLOSE_OLD_CLIENT = 4426

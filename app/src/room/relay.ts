@@ -1,6 +1,7 @@
 // Walkie relay client: join a room, receive messages, reconnect with backoff,
 // catch up on missed messages via lastSeenId. Protocol: relay-core/src/protocol.ts. Messages are end-to-end
 // encrypted (crypto.ts): the relay only carries ciphertext, the decrypted text goes to onMsg.
+import { CLOSE_DENIED, ERR_BAD_ROOM, ERR_DENIED, ERR_OLD_CLIENT, KEY_RE, PROTOCOL } from 'walkie-relay-core/protocol'
 import type { RelayMsg } from '../shared/types'
 import type { RoomKeys } from './crypto'
 
@@ -38,12 +39,10 @@ export function checkRelayUrl(url: string): URL | null {
   }
 }
 
-/** An access key must be a valid subprotocol token; this is the subset both relays accept. */
-export const KEY_RE = /^[A-Za-z0-9._~-]{1,64}$/
+export { KEY_RE }
 
 // Server errors that a retry cannot fix. Others ('room is full', 'server busy') are retried with backoff.
-const FATAL = new Set(['bad room code', 'access denied', 'update the app'])
-const CLOSE_DENIED = 4401 // a relay with an access key closes with this code when the key is wrong
+const FATAL = new Set([ERR_BAD_ROOM, ERR_DENIED, ERR_OLD_CLIENT])
 
 // Default: /relay on the page's own host (the Vite dev proxy, or the relay itself when it serves the app in LAN mode).
 const DEFAULT_URL = import.meta.env.VITE_RELAY_URL || `ws://${location.host}/relay`
@@ -106,7 +105,7 @@ export function startRelay(o: RelayOpts): RelayClient {
   // The join message below carries it too.
   parsed.searchParams.set('room', o.keys.roomId)
   const url = parsed.href
-  const protocols = o.key ? ['walkie-v2', `k.${o.key}`] : ['walkie-v2']
+  const protocols = o.key ? [PROTOCOL, `k.${o.key}`] : [PROTOCOL]
   let ws: WebSocket | null = null
   let lastError = '' // the server's last refusal, shown while retrying; cleared by a successful join
   let lastSeenId = 0 // in memory only: a fresh join gets the room's whole history
@@ -244,7 +243,7 @@ export function startRelay(o: RelayOpts): RelayClient {
     }
     sock.onclose = e => {
       clearTimeout(connectTimer)
-      if (e.code === CLOSE_DENIED && ws === sock && !closed) return fail(null, 'access denied')
+      if (e.code === CLOSE_DENIED && ws === sock && !closed) return fail(null, ERR_DENIED)
       lost(sock)
     }
   }

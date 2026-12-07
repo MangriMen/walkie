@@ -3,7 +3,18 @@
 // frames for the other joined members, and optionally a close. Timers (empty-room wipe, idle sockets), sockets and
 // addressing stay in the adapters.
 import { type Limits, STRIKES_MAX, utcDay } from './limits.ts'
-import { type Att, type StoredMsg, CLOSE_BUSY, IP_DAY_LIMIT, PING, PONG, errorFrame, membersFrame, wire } from './protocol.ts'
+import {
+  type Att,
+  type StoredMsg,
+  CLOSE_BUSY,
+  ERR_BAD_ROOM,
+  IP_DAY_LIMIT,
+  PING,
+  PONG,
+  errorFrame,
+  membersFrame,
+  wire,
+} from './protocol.ts'
 import type { RoomStore } from './store.ts'
 
 export interface Ctx {
@@ -84,7 +95,7 @@ export function handleFrame(raw: string, att: Att, ctx: Ctx): Result {
 }
 
 function join(att: Att, data: Record<string, unknown>, ctx: Ctx): Result {
-  if (String(data.room ?? '').toUpperCase() !== ctx.room) return err(att, 'bad room code')
+  if (String(data.room ?? '').toUpperCase() !== ctx.room) return err(att, ERR_BAD_ROOM)
   if (ctx.others >= ctx.limits.maxRoomUsers) return err(att, 'room is full')
   const uid = safeInt(data.uid) ? data.uid : 0
   const epoch = ctx.store.epoch()

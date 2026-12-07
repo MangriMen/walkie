@@ -3,7 +3,7 @@
 // snapshot. Shard selection and the room side of the message budget (needsSync, budgetAtt) are here too.
 import { type KeyCheck, type Refusal, ipKey } from './entry.ts'
 import { type Limits, utcDay } from './limits.ts'
-import { type Att, CLOSE_BUSY, CLOSE_DENIED } from './protocol.ts'
+import { type Att, CLOSE_BUSY, CLOSE_DENIED, ERR_DENIED } from './protocol.ts'
 
 interface IpRecord {
   start: number
@@ -78,7 +78,7 @@ export class AdmissionGate {
         trim(this.blocked, until => until <= now)
         this.dirty = true
       }
-      return { message: 'access denied', code: CLOSE_DENIED }
+      return { message: ERR_DENIED, code: CLOSE_DENIED }
     }
 
     this.rollDay(now)
