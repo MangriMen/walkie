@@ -29,6 +29,7 @@ export const CLOSE_BAD_ROOM = 4400
 export const CLOSE_DENIED = 4401
 export const CLOSE_OLD_CLIENT = 4426
 export const CLOSE_BUSY = 4429
+export const IP_DAY_LIMIT = 'daily limit for your address' // a say refused by the per-IP budget (the socket stays)
 
 export interface Limits {
   maxRoomUsers: number // people in one room
@@ -41,6 +42,7 @@ export interface Limits {
   ipConnects10min: number // connections from one IP per 10 minutes
   ipRooms10min: number // different rooms joined from one IP per 10 minutes
   dailyConnectCap: number // connections for the whole relay per UTC day
+  ipMsgsDay: number // chat messages from one IP (IPv6: /64) per UTC day, all rooms together; x TRUSTED_FACTOR with a valid key
   idleMs: number // a socket silent this long is dropped (the app pings every 10 s)
   unjoinedMs: number // a socket that is not in the room this long is dropped
 }
@@ -56,6 +58,7 @@ export const DEFAULT_LIMITS: Limits = {
   ipConnects10min: 60,
   ipRooms10min: 10,
   dailyConnectCap: 20000,
+  ipMsgsDay: 3000,
   idleMs: 45000,
   unjoinedMs: 15000,
 }
@@ -73,6 +76,7 @@ export function limitsFrom(get: (name: string) => unknown): Limits {
     ipConnects10min: 'IP_CONNECTS_10MIN',
     ipRooms10min: 'IP_ROOMS_10MIN',
     dailyConnectCap: 'DAILY_CONNECT_CAP',
+    ipMsgsDay: 'IP_MSGS_DAY',
     idleMs: 'IDLE_MS',
     unjoinedMs: 'UNJOINED_MS',
   }
@@ -91,6 +95,12 @@ export interface Att {
   tokens: number
   at: number // ms of the last refill
   strikes?: number // 'slow down' refusals so far (missing in attachments of older versions)
+  // Per-IP daily message budget (missing = no budget). The adapter sets `left` from the Gate's count for the IP when
+  // the socket opens; the core spends it and counts `pend` (messages the Gate has not heard of yet); the adapter
+  // reports `pend` to the Gate now and then (see needsSync) and takes the fresh `left` back.
+  left?: number
+  pend?: number
+  day?: string // UTC day `left` belongs to
 }
 
 export interface StoredMsg {

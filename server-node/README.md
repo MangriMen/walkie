@@ -21,6 +21,7 @@ node src/main.ts                 # или: bun src/main.ts; без ключа т
 | `ALLOWED_ORIGINS` | список origin страниц через запятую, которым можно подключаться; пусто = любые. Клиент без `Origin` при заданном списке отклоняется |
 | `STATIC_DIR` | отдавать собранную страницу (`app/dist`) по HTTP; нужен только для проверки через QR |
 | `DAILY_CONNECT_CAP` | общий лимит подключений в сутки; на Node по умолчанию выключен (нужен только для квоты Cloudflare) |
+| `IP_MSGS_DAY` | сообщений с одного IP (IPv6: /64) в сутки по всем комнатам, с верным ключом в 4 раза больше; сверх лимита `say` отклоняется (`daily limit for your address`), сокет остаётся. На Node по умолчанию выключен |
 | `MAX_ROOM_USERS`, `MAX_FRAME_BYTES`, `MAX_CIPHER`, `MAX_ROOM_MSGS_DAY`, `IP_CONNECTS_10MIN`, `IP_ROOMS_10MIN`, `HISTORY`, `SAY_BURST`, `SAY_RATE` | лимиты, значения по умолчанию в `../relay-core/src/protocol.ts` |
 | `IDLE_MS`, `UNJOINED_MS` | `45000`, `15000`: сокет без кадров (приложение пингует раз в 10 с) или не вошедший в комнату закрывается; меняются для тестов |
 
@@ -46,4 +47,4 @@ IP_ROOMS_10MIN=1000 IP_CONNECTS_10MIN=1000 node src/main.ts   # и в друго
 node ../test/e2e.mjs --url ws://127.0.0.1:8766
 ```
 
-Ещё режимы e2e: `--key K` (relay с `RELAY_KEY=K`), `--only gate` (relay с `IP_ROOMS_10MIN=3`), `--only idle` (relay с `IDLE_MS=2000 UNJOINED_MS=1000`).
+Ещё режимы e2e: `--key K` (relay с `RELAY_KEY=K`), `--only gate` (relay с `IP_ROOMS_10MIN=3`), `--only idle` (relay с `IDLE_MS=2000 UNJOINED_MS=1000`), `--only budget` (только что запущенный relay с `IP_MSGS_DAY=3`; с `--key` тоже).

@@ -7,6 +7,7 @@ import {
   type Limits,
   type StoredMsg,
   CLOSE_BUSY,
+  IP_DAY_LIMIT,
   PING,
   PONG,
   STRIKES_MAX,
@@ -112,7 +113,14 @@ function say(att: Att, data: Record<string, unknown>, ctx: Ctx): Result {
   if (cid !== null && store.hasCid(att.uid, cid)) return { att, self: [], all: [] } // a resend of what the room already has
   const day = utcDay(now)
   if (store.dayCount(day) >= limits.maxRoomMsgsDay) return err(att, 'room limit reached for today')
+  let next = att
+  if (att.left !== undefined) {
+    const fresh = att.day === day
+    if (fresh && att.left <= 0) return err(att, IP_DAY_LIMIT)
+    // a new UTC day: this one goes through, and left = 0 makes the adapter fetch today's budget (needsSync)
+    next = { ...att, day, left: fresh ? att.left - 1 : 0, pend: (att.pend ?? 0) + 1 }
+  }
   store.countDay(day)
   const m: StoredMsg = store.append(att.uid, c, Math.floor(now / 1000), cid)
-  return { att, self: [], all: [wire(m)] }
+  return { att: next, self: [], all: [wire(m)] }
 }

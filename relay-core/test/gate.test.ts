@@ -1,6 +1,19 @@
 // AdmissionGate and the entry helpers: per-IP rate, rooms per IP, IPv6 by /64, wrong-key throttle, daily cap,
-// relaxed limits with a valid key, subprotocol echo, origins. Run: bun relay-core/test/gate.test.ts
-import { AdmissionGate, BLOCKED, KEY_FAILS_MAX, TRUSTED_FACTOR, WINDOW_MS } from '../src/gate.ts'
+// relaxed limits with a valid key, subprotocol echo, origins; per-IP message budget, bounded maps, snapshot and
+// restore, shards. Run: bun relay-core/test/gate.test.ts
+import {
+  AdmissionGate,
+  BLOCKED,
+  BUDGET_SYNC,
+  KEY_FAILS_MAX,
+  MAX_TRACKED,
+  MSG_STEP,
+  TOTAL_STEP,
+  TRUSTED_FACTOR,
+  WINDOW_MS,
+  gateShard,
+  needsSync,
+} from '../src/gate.ts'
 import {
   type Limits,
   CLOSE_BUSY,
@@ -95,6 +108,95 @@ const R = (i: number) => String(i).padStart(26, 'R')
     Array.from({ length: 50 }, (_, i) => g2.admit(`2.2.${i}.1`, R(1), T0, off)).every(r => r === null),
     'Infinity = no daily cap (Node default)',
   )
+}
+
+// per-IP daily message budget
+{
+  const B: Limits = { ...L, ipMsgsDay: 50 }
+  const g = new AdmissionGate()
+  ok(g.msgsLeft('3.3.3.3', T0, B) === 50 && g.msgsLeft('3.3.3.3', T0, B, 'ok') === 50 * TRUSTED_FACTOR, 'budget, x4 with a key')
+  ok(g.spend('3.3.3.3', 20, T0, B) === 30 && g.spend('3.3.3.3', 30, T0, B) === 0, 'spend returns what is left')
+  ok(g.spend('3.3.3.3', 5, T0, B) === -5 && g.msgsLeft('3.3.3.3', T0, B, 'ok') === 50 * TRUSTED_FACTOR - 55, 'over the budget')
+  ok(g.msgsLeft('3.3.3.4', T0, B) === 50, 'another IP has its own budget')
+  g.spend('2001:db8:5:5::1', 10, T0, B)
+  ok(g.msgsLeft('2001:db8:5:5:ffff::2', T0, B) === 40, 'IPv6: one budget per /64')
+  ok(g.msgsLeft('3.3.3.3', T0 + 86400000, B) === 50, 'the next UTC day starts again')
+  ok(g.admit('3.3.3.3', R(1), T0 + 86400000, B) === null, 'an IP over its message budget can still connect (and read)')
+}
+
+// needsSync: when a room reports a socket's messages to the Gate
+{
+  ok(!needsSync({ joined: true, uid: 1, tokens: 1, at: 0 }), 'no budget -> never')
+  ok(!needsSync({ joined: true, uid: 1, tokens: 1, at: 0, left: 10, pend: BUDGET_SYNC - 1 }), 'below the batch -> not yet')
+  ok(needsSync({ joined: true, uid: 1, tokens: 1, at: 0, left: 10, pend: BUDGET_SYNC }), 'a full batch -> now')
+  ok(needsSync({ joined: true, uid: 1, tokens: 1, at: 0, left: 0, pend: 1 }), 'the known budget is spent -> now')
+  ok(!needsSync({ joined: true, uid: 1, tokens: 1, at: 0, left: 0, pend: 0 }), 'nothing pending -> never')
+}
+
+// maps stay bounded
+{
+  const g = new AdmissionGate()
+  const B: Limits = { ...L, ipMsgsDay: 1e9 }
+  for (let i = 0; i < MAX_TRACKED * 2; i++) {
+    const ip = `10.${(i >> 16) & 255}.${(i >> 8) & 255}.${i & 255}`
+    g.admit(ip, R(1), T0, B)
+    g.spend(ip, i === 7 ? MSG_STEP * 3 : 1, T0, B)
+    for (let f = 0; f < KEY_FAILS_MAX; f++) g.admit(ip, R(1), T0, B, 'bad')
+  }
+  const sizes = ['ips', 'msgs', 'blocked'].map(m => (g as unknown as Record<string, Map<string, unknown>>)[m].size)
+  ok(
+    sizes.every(n => n <= MAX_TRACKED + 1),
+    `windows, message counts and blocks stay at most ${MAX_TRACKED} (${sizes})`,
+  )
+  ok(g.msgsLeft('10.0.0.7', T0, B) === 1e9 - MSG_STEP * 3, 'a heavy sender is kept when light ones are dropped')
+}
+
+// snapshot / restore (what the Cloudflare Gate persists)
+{
+  const B: Limits = { ...L, ipMsgsDay: 1000 }
+  const g = new AdmissionGate()
+  ok(!g.dirty, 'nothing to save at first')
+  for (let i = 0; i < TOTAL_STEP - 1; i++) g.admit(`4.4.${i}.1`, R(1), T0, B)
+  ok(!g.dirty, 'no save before a step of connections')
+  g.admit('4.4.99.1', R(1), T0, B)
+  ok(g.dirty, `a save every ${TOTAL_STEP} connections`)
+  g.dirty = false
+  g.spend('6.6.6.6', MSG_STEP - 1, T0, B)
+  g.spend('6.6.6.7', 5, T0, B)
+  ok(!g.dirty, 'no save below a step of messages')
+  g.spend('6.6.6.6', 2, T0, B)
+  ok(g.dirty, `a save when an IP crosses ${MSG_STEP} messages`)
+  g.dirty = false
+  for (let f = 0; f < KEY_FAILS_MAX; f++) g.admit('8.8.8.8', R(1), T0, B, 'bad')
+  ok(g.dirty, 'a save when an IP gets blocked')
+  const snap = JSON.parse(JSON.stringify(g.snapshot(T0 + 1000)))
+  ok(snap.msgs.length === 1 && snap.msgs[0][1] === MSG_STEP + 1, 'only heavy senders are stored, exact')
+
+  const r = new AdmissionGate()
+  r.restore(snap, T0 + 2000)
+  ok(r.total === TOTAL_STEP && r.day === g.day, 'the daily total survives a reload')
+  ok(r.msgsLeft('6.6.6.6', T0 + 2000, B) === 1000 - MSG_STEP - 1, 'a heavy sender keeps its count')
+  ok(r.msgsLeft('6.6.6.7', T0 + 2000, B) === 1000, 'a light sender may be forgotten (less than one step)')
+  ok(r.admit('8.8.8.8', R(1), T0 + 2000, B, 'ok')?.message === BLOCKED, 'a block survives a reload')
+  ok(r.admit('8.8.8.8', R(1), T0 + WINDOW_MS + 1, B, 'ok') === null, 'and still ends with its window')
+  const next = new AdmissionGate()
+  next.restore(snap, T0 + 86400000)
+  ok(next.total === 0 && next.msgsLeft('6.6.6.6', T0 + 86400000, B) === 1000, 'yesterday is not restored')
+  const legacy = new AdmissionGate()
+  legacy.restore({ day: '', total: 0 } as never, T0)
+  ok(legacy.admit('1.1.1.1', R(1), T0, B) === null, 'a partial state does not break the gate')
+}
+
+// shards: an IP always on one shard, IPs spread over all of them
+{
+  const counts = Array.from({ length: 8 }, () => 0)
+  for (let i = 0; i < 4000; i++) counts[gateShard(`${i & 255}.${(i * 7) & 255}.${i >> 8}.1`, 8)]++
+  ok(
+    counts.every(n => n > 350 && n < 650),
+    `IPs spread over 8 shards (${counts})`,
+  )
+  ok(gateShard('2001:db8:1:2::1', 8) === gateShard('2001:db8:1:2:ffff::9', 8), 'one /64 -> one shard')
+  ok(ipKey(ipKey('2001:db8:1:2::1')) === ipKey('2001:db8:1:2::1') && ipKey(ipKey('1.2.3.4')) === '1.2.3.4', 'ipKey is idempotent')
 }
 
 // entry checks

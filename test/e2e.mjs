@@ -4,6 +4,7 @@
 //   --key   the relay runs with RELAY_KEY=KEY (also tests refusals without/with a wrong key)
 //   --only gate   run only the per-IP admission test; start the relay with IP_ROOMS_10MIN=3 for it
 //   --only idle   run only the dead-socket test; start the relay with IDLE_MS=2000 UNJOINED_MS=1000 for it
+//   --only budget run only the per-IP daily message budget test; start a fresh relay with IP_MSGS_DAY=3 for it
 // Run the main suite against a relay with generous limits (IP_ROOMS_10MIN=1000 IP_CONNECTS_10MIN=1000).
 const arg = n => {
   const i = process.argv.indexOf('--' + n)
@@ -110,6 +111,43 @@ if (only === 'idle') {
   ok(closed(lurker), 'a socket that never joins is closed')
   ok(!closed(alive), 'a socket that pings stays')
   ok(fj?.type === 'joined' && fj.members === 2, `ghosts do not count as members (${fj?.members})`)
+  console.log(fails ? `${fails} FAILED` : 'OK')
+  process.exit(fails ? 1 : 0)
+}
+
+if (only === 'budget') {
+  const want = key ? 12 : 3 // IP_MSGS_DAY=3, x4 with a valid key
+  const LIMIT = 'daily limit for your address'
+  // two messages, then the socket closes: a Cloudflare room reports what the Gate has not heard of yet on close
+  const A = await open(room())
+  await A.next()
+  for (let i = 1; i <= 2; i++) {
+    A.send({ type: 'say', c: payload(40 + i), cid: i })
+    await A.next()
+  }
+  A.ws.close()
+  await sleep(500)
+  const B = await open(room()) // another room, same IP
+  await B.next()
+  let sent = 0
+  let why
+  for (let i = 1; i <= want && !why; i++) {
+    B.send({ type: 'say', c: payload(40 + i), cid: i })
+    const m = await B.next()
+    if (m?.type === 'msg') sent++
+    else why = m?.message
+    await sleep(550) // under the per-connection rate (2/s)
+  }
+  ok(sent === want - 2 && why === LIMIT, `budget shared across rooms and sockets: ${sent} + 2 of ${want}, then "${why}"`)
+  B.send('{"type":"ping"}')
+  ok((await B.next())?.type === 'pong', 'the refused socket stays open')
+  const C = await open(room())
+  await C.next()
+  C.send({ type: 'say', c: P })
+  ok((await C.next())?.message === LIMIT, 'a new connection of that IP is refused at once')
+  B.ws.close()
+  C.ws.close()
+  await sleep(200)
   console.log(fails ? `${fails} FAILED` : 'OK')
   process.exit(fails ? 1 : 0)
 }

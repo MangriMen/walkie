@@ -8,7 +8,7 @@
 // Set RELAY_KEY (16+ random characters): without it anyone who finds the address can use the relay. The Node relay
 // refuses to run open on the network without a key; here the existing configuration is kept, so it is up to you.
 import { DurableObject } from 'cloudflare:workers'
-import { AdmissionGate, BLOCKED, WINDOW_MS } from '../../relay-core/src/gate.ts'
+import { AdmissionGate, BLOCKED, type GateState, WINDOW_MS, gateShard, needsSync } from '../../relay-core/src/gate.ts'
 import {
   type Att,
   type KeyCheck,
@@ -41,6 +41,10 @@ interface Env {
 
 const EMPTY_TTL_MS = 5 * 60 * 1000 // a dropped connection may come back for the history
 const limitsOf = (env: Env): Limits => limitsFrom(n => env[n])
+// Gate objects; an IP always lands on the same one (gateShard), so its counters are exact. Changing this mid-day
+// moves IPs to other shards with fresh counters until midnight UTC.
+const GATE_SHARDS = 8
+const gateFor = (env: Env, ip: string) => env.GATE.get(env.GATE.idFromName(`gate-${gateShard(ip, GATE_SHARDS)}`))
 const nextUtcMidnight = (now: number) => {
   const d = new Date(now)
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1)
@@ -87,10 +91,8 @@ export default {
     const ip = req.headers.get('CF-Connecting-IP') ?? 'unknown'
     const now = Date.now()
     if ((blockedIps.get(ipKey(ip)) ?? 0) > now) return refuse(offered, BLOCKED, CLOSE_BUSY)
-    // One Gate for the whole relay: it handles far more than the free plan allows. Sharding it by IP would split
-    // the daily cap between shards, so it is not done.
-    const gate = env.GATE.get(env.GATE.idFromName('gate'))
-    const refusal = await gate.admit(ip, room, keyCheck(offered, env.RELAY_KEY))
+    const key = keyCheck(offered, env.RELAY_KEY)
+    const { refusal, left } = await gateFor(env, ip).admit(ip, room, key)
     if (refusal) {
       if (refusal.message === BLOCKED) {
         if (blockedIps.size > 1000) blockedIps.clear()
@@ -100,28 +102,62 @@ export default {
     }
 
     const headers = new Headers(req.headers)
-    headers.set('X-Room', room) // set here, so a client cannot choose another room's object
+    // set here (a client cannot reach a Room directly), so it cannot choose another room's object or another budget
+    headers.set('X-Room', room)
+    headers.set('X-IP', ipKey(ip))
+    headers.set('X-Key', key)
+    headers.set('X-Left', String(left))
     return env.ROOM.get(env.ROOM.idFromName(room)).fetch(new Request(req, { headers }))
   },
 }
 
-// ---- Gate: one object for the whole relay, counts connections (not messages) -------------------------
+// ---- Gate: GATE_SHARDS objects, an IP always on the same one; counts connections, and messages in batches ----
 
 export class Gate extends DurableObject<Env> {
   private gate = new AdmissionGate()
   private loaded = false
+  // Each shard enforces its share of the daily connection cap: the sum is the cap. One busy IP (or NAT) can fill
+  // only its own shard, i.e. lock out about 1/GATE_SHARDS of the users, and the cap is reached a bit early when
+  // the shards are uneven. It is a backstop anyway: the real flood protection is a WAF rule (README).
+  private limits: Limits
 
-  /** null = let in, otherwise the refusal (wrong keys are counted here: guessing is throttled per IP). */
-  async admit(ip: string, room: string, key: KeyCheck): Promise<Refusal | null> {
-    const now = Date.now()
+  constructor(ctx: DurableObjectState, env: Env) {
+    super(ctx, env)
+    const l = limitsOf(env)
+    this.limits = { ...l, dailyConnectCap: Math.ceil(l.dailyConnectCap / GATE_SHARDS) }
+  }
+
+  /** null refusal = let in; `left` = the IP's message budget for today (wrong keys are counted here too). */
+  async admit(ip: string, room: string, key: KeyCheck): Promise<{ refusal: Refusal | null; left: number }> {
+    const now = await this.load()
+    const refusal = this.gate.admit(ip, room, now, this.limits, key)
+    const left = refusal ? 0 : this.gate.msgsLeft(ip, now, this.limits, key)
+    await this.save(now)
+    return { refusal, left }
+  }
+
+  /** A room reports `n` messages of the IP (in batches of BUDGET_SYNC); returns what is left today. */
+  async spend(ip: string, n: number, key: KeyCheck): Promise<number> {
+    const now = await this.load()
+    const left = this.gate.spend(ip, n, now, this.limits, key)
+    await this.save(now)
+    return left
+  }
+
+  /** Day, total, blocks and heavy senders survive eviction; the 10-minute windows are memory only. */
+  private async load(): Promise<number> {
     if (!this.loaded) {
-      const saved = await this.ctx.storage.get<{ day: string; n: number }>('day')
-      if (saved?.day === utcDay(now)) [this.gate.day, this.gate.total] = [saved.day, saved.n]
+      const saved = await this.ctx.storage.get<GateState>('state')
+      if (saved) this.gate.restore(saved, Date.now())
       this.loaded = true
     }
-    const refusal = this.gate.admit(ip, room, now, limitsOf(this.env), key)
-    if (!refusal && this.gate.total % 10 === 1) await this.ctx.storage.put('day', { day: this.gate.day, n: this.gate.total + 9 }) // few writes; a lost count only loosens the cap a little
-    return refusal
+    return Date.now()
+  }
+  /** One row write, only when a step was crossed or a block added (see AdmissionGate.snapshot). */
+  private async save(now: number) {
+    if (!this.gate.dirty) return
+    this.gate.dirty = false
+    await this.ctx.storage.put('state', this.gate.snapshot(now))
   }
 }
 
@@ -130,6 +166,8 @@ export class Gate extends DurableObject<Env> {
 /** Per-socket state in the WebSocket attachment (survives hibernation). */
 interface Sock extends Att {
   room: string
+  ip?: string // ip key, for the message budget (missing in attachments of older versions: no budget)
+  key?: KeyCheck
   seen: number // ms of the last frame that reached the object (pings are answered without it: see sweep)
   since: number // ms since the socket is not in the room (opened, or left)
   dead?: boolean // closed by the relay; ignored until the runtime lets go of it
@@ -164,7 +202,17 @@ export class Room extends DurableObject<Env> {
     await this.sweep(now)
     if (this.live().length >= 2 * this.limits.maxRoomUsers) return refuse(offered, 'room is full', CLOSE_BUSY) // joined or not
     const [client, server] = Object.values(new WebSocketPair())
-    const att: Sock = { ...newAtt(this.limits, now), room: req.headers.get('X-Room') ?? '', seen: now, since: now }
+    const ip = req.headers.get('X-IP') ?? ''
+    const left = Number(req.headers.get('X-Left') ?? NaN)
+    const att: Sock = {
+      ...newAtt(this.limits, now),
+      room: req.headers.get('X-Room') ?? '',
+      seen: now,
+      since: now,
+      ...(ip && Number.isFinite(left)
+        ? { ip, key: req.headers.get('X-Key') === 'ok' ? 'ok' : 'open', left, pend: 0, day: utcDay(now) }
+        : {}),
+    }
     server.serializeAttachment(att)
     this.ctx.acceptWebSocket(server)
     const protocol = pickProtocol(offered)
@@ -193,8 +241,39 @@ export class Room extends DurableObject<Env> {
     if (res.all.length) for (const w of this.joined()) for (const m of res.all) send(w, m)
     if (res.others?.length) for (const w of this.joined(ws)) for (const m of res.others) send(w, m)
     if (res.close) ws.close(res.close.code, res.close.reason)
+    if (needsSync(next)) await this.sync(ws, next)
     if (res.joined && (await this.ctx.storage.getAlarm())) await this.ctx.storage.deleteAlarm() // somebody is here: no wipe
     if (res.left) await this.settle(now)
+  }
+
+  /** Reports the socket's pending messages to its IP's Gate and takes the fresh budget back. Other frames may run
+   *  while this waits, so the attachment is read again afterwards and only the budget fields are changed. */
+  private async sync(ws: WebSocket, a: Sock) {
+    const n = a.pend ?? 0
+    ws.serializeAttachment({ ...a, pend: 0 })
+    const left = await this.report(a, n)
+    try {
+      const cur = ws.deserializeAttachment() as Sock | null
+      if (!cur || cur.dead) return
+      const pend = cur.pend ?? 0
+      ws.serializeAttachment(
+        left === null
+          ? { ...cur, pend: pend + n, left: Math.max(cur.left ?? 1, 1) } // Gate unreachable: retry with the next message
+          : { ...cur, left: left - pend, day: utcDay(Date.now()) },
+      )
+    } catch {
+      // closed meanwhile: its own pend was reported on close
+    }
+  }
+
+  /** `n` messages of the socket's IP to the Gate; the IP's budget left, or null if the Gate could not be asked. */
+  private async report(a: Sock, n = a.pend ?? 0): Promise<number | null> {
+    if (!n || !a.ip) return null
+    try {
+      return await gateFor(this.env, a.ip).spend(a.ip, n, a.key ?? 'open')
+    } catch {
+      return null
+    }
   }
 
   /** Dead links (no close ever arrives) and sockets that do not join are closed whenever the object is awake
@@ -210,7 +289,8 @@ export class Room extends DurableObject<Env> {
       }
       const pinged = this.ctx.getWebSocketAutoResponseTimestamp(w)?.getTime() ?? 0
       if (!isStale(a.joined, Math.max(a.seen, pinged), a.since ?? a.seen, now, this.limits)) continue
-      w.serializeAttachment({ ...a, joined: false, dead: true })
+      w.serializeAttachment({ ...a, joined: false, dead: true, pend: 0 })
+      await this.report(a)
       try {
         w.close(1001, 'idle')
       } catch {
@@ -251,13 +331,14 @@ export class Room extends DurableObject<Env> {
 
   private async dropped(ws: WebSocket) {
     const att = ws.deserializeAttachment() as Sock | null
-    if (!att?.joined || att.dead) return // left properly, never joined, or already handled
+    if (!att || att.dead) return // already handled
     try {
-      ws.serializeAttachment({ ...att, joined: false, dead: true }) // close and error may both arrive
+      ws.serializeAttachment({ ...att, joined: false, dead: true, pend: 0 }) // close and error may both arrive
     } catch {
       // closed socket
     }
-    await this.afterDrop(Date.now(), ws)
+    await this.report(att) // messages the Gate has not heard of yet
+    if (att.joined) await this.afterDrop(Date.now(), ws) // not if it left properly or never joined
   }
 
   async alarm(): Promise<void> {

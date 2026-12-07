@@ -4,7 +4,7 @@
 //   a key and without it the relay listens on 127.0.0.1 only)  TRUST_PROXY (proxy IPs whose X-Forwarded-For is
 //   believed; 1 = loopback)  ALLOWED_ORIGINS (comma list, empty = any)  STATIC_DIR (serve a built page over HTTP)
 //   and the limits MAX_ROOM_USERS, MAX_FRAME_BYTES, MAX_CIPHER, MAX_ROOM_MSGS_DAY, IP_CONNECTS_10MIN, IP_ROOMS_10MIN,
-//   DAILY_CONNECT_CAP (off unless set), ...
+//   DAILY_CONNECT_CAP and IP_MSGS_DAY (both off unless set), ...
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { readFile } from 'node:fs/promises'
 import { extname } from 'node:path'
@@ -38,6 +38,7 @@ const LOOPBACK = ['127.0.0.1', '::1', 'localhost']
 const ORIGINS = commaList(env.ALLOWED_ORIGINS)
 const limits = limitsFrom(n => env[n])
 if (!env.DAILY_CONNECT_CAP) limits.dailyConnectCap = Infinity // a shared cap only makes sense for a quota (Cloudflare)
+if (!env.IP_MSGS_DAY) limits.ipMsgsDay = Infinity // the same for the per-IP message budget
 const EMPTY_TTL_MS = 5 * 60 * 1000 // a dropped connection may come back for the history
 const MAX_BUFFERED = 1 << 20 // a reader this far behind is dropped
 const SWEEP_MS = Math.min(30000, Math.max(250, limits.unjoinedMs / 2))
@@ -137,7 +138,9 @@ function onConnection(ws: WebSocket, req: IncomingMessage) {
   const offered = offeredProtocols(req.headers['sec-websocket-protocol'])
   const bad = checkEntry(offered, id, req.headers.origin, ORIGINS)
   if (bad) return refuse(ws, bad.message, bad.code)
-  const busy = gate.admit(clientIp(req), id, now, limits, keyCheck(offered, KEY))
+  const ip = clientIp(req)
+  const key = keyCheck(offered, KEY)
+  const busy = gate.admit(ip, id, now, limits, key)
   if (busy) return refuse(ws, busy.message, busy.code)
   if ((rooms.get(id)?.conns.size ?? 0) >= MAX_SOCKETS) return refuse(ws, 'room is full', CLOSE_BUSY)
   stats.connects++
@@ -149,11 +152,16 @@ function onConnection(ws: WebSocket, req: IncomingMessage) {
     rooms.set(id, (r = { store: new MemoryStore(limits.history, count), conns: new Set(), lastDrop: 0 }))
   }
   const room = r
-  const conn: Conn = { ws, att: newAtt(limits, now), last: now, since: now }
+  // per-IP message budget: the gate is in this process, so every message is reported at once
+  const budget = Number.isFinite(limits.ipMsgsDay) ? { left: gate.msgsLeft(ip, now, limits, key), pend: 0, day: utcDay(now) } : {}
+  const conn: Conn = { ws, att: { ...newAtt(limits, now), ...budget }, last: now, since: now }
   room.conns.add(conn)
 
   const apply = (res: Result) => {
-    conn.att = res.att
+    const t = Date.now()
+    conn.att = res.att.pend
+      ? { ...res.att, pend: 0, left: gate.spend(ip, res.att.pend, t, limits, key), day: utcDay(t) }
+      : res.att
     for (const m of res.self) send(ws, m)
     if (res.all.length) for (const c of joinedConns(room)) for (const m of res.all) send(c.ws, m)
     if (res.others?.length) for (const c of joinedConns(room, conn)) for (const m of res.others) send(c.ws, m)

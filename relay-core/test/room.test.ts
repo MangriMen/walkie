@@ -1,7 +1,9 @@
 // handleFrame with the in-memory store: join/say/leave, token bucket across joins, strikes, room full, daily limit,
-// duplicate cid across a reconnect, truncated backlog. Run: bun relay-core/test/room.test.ts
+// duplicate cid across a reconnect, truncated backlog, per-IP budget in the connection state.
+// Run: bun relay-core/test/room.test.ts
 import { type DayCount, MemoryStore } from '../src/memoryStore.ts'
-import { type Att, type Limits, CLOSE_BUSY, DEFAULT_LIMITS, STRIKES_MAX } from '../src/protocol.ts'
+import { AdmissionGate, BUDGET_SYNC, needsSync } from '../src/gate.ts'
+import { type Att, type Limits, CLOSE_BUSY, DEFAULT_LIMITS, IP_DAY_LIMIT, STRIKES_MAX, utcDay } from '../src/protocol.ts'
 import { type Result, handleFrame, newAtt } from '../src/room.ts'
 
 let fails = 0
@@ -19,9 +21,12 @@ const frame = (o: object) => JSON.stringify(o)
 const type = (r: Result, t: string) => r.self.find(m => (m as { type: string }).type === t) as Record<string, unknown> | undefined
 const msgOf = (r: Result, t: string) => (type(r, t) as { message?: string } | undefined)?.message
 
-function conn(store: MemoryStore, limits: Limits = DEFAULT_LIMITS, now = T0) {
-  let att: Att = newAtt(limits, now)
+function conn(store: MemoryStore, limits: Limits = DEFAULT_LIMITS, now = T0, extra: Partial<Att> = {}) {
+  let att: Att = { ...newAtt(limits, now), ...extra }
   const c = {
+    set att(a: Att) {
+      att = a
+    },
     others: 0,
     now,
     get att() {
@@ -162,6 +167,48 @@ function conn(store: MemoryStore, limits: Limits = DEFAULT_LIMITS, now = T0) {
   ok(!('truncated' in type(join(7), 'joined')!), 'lastSeenId right before the backlog -> no truncated')
   ok(!('truncated' in type(join(10), 'joined')!) && join(10).self.length === 1, 'up to date -> no backlog, no truncated')
   ok(type(join(5, 'other'), 'joined')?.truncated === true, 'another epoch counts as lastSeenId 0 -> truncated')
+}
+
+// per-IP budget: the core spends `left` and counts `pend`; the adapter syncs with the Gate
+{
+  const limits: Limits = { ...DEFAULT_LIMITS, sayBurst: 1000, ipMsgsDay: 3 }
+  const day = utcDay(T0)
+  const a = conn(new MemoryStore(100), limits, T0, { left: 2, pend: 0, day })
+  a.send({ type: 'join', room: ROOM, uid: 1 })
+  ok(a.send({ type: 'say', c: C }).all.length === 1 && a.att.left === 1 && a.att.pend === 1, 'a say spends left, counts pend')
+  a.send({ type: 'say', c: C })
+  const r = a.send({ type: 'say', c: C })
+  ok(msgOf(r, 'error') === IP_DAY_LIMIT && !r.close && r.all.length === 0, 'budget spent: refused with a reason, socket stays')
+  ok(a.att.pend === 2, 'a refused say is not counted')
+  a.send({ type: 'say', c: C, cid: 1 })
+  ok(a.att.pend === 2, 'still refused')
+  const tomorrow = conn(new MemoryStore(100), limits, T0 + 86400000, { left: 0, pend: 0, day })
+  tomorrow.send({ type: 'join', room: ROOM, uid: 1 })
+  const t = tomorrow.send({ type: 'say', c: C })
+  ok(
+    t.all.length === 1 && tomorrow.att.left === 0 && needsSync(tomorrow.att),
+    'a new UTC day: the say passes, left 0 asks the adapter for the new budget',
+  )
+  const none = conn(new MemoryStore(100), limits)
+  none.send({ type: 'join', room: ROOM, uid: 1 })
+  none.send({ type: 'say', c: C })
+  ok(none.att.left === undefined && none.att.pend === undefined, 'no budget in the state -> not counted')
+
+  // two sockets of one IP in different rooms, syncing like the Cloudflare room does: the overshoot stays small
+  const g = new AdmissionGate()
+  const L2: Limits = { ...limits, ipMsgsDay: 50 }
+  const socks = [0, 1].map(() => {
+    const s = conn(new MemoryStore(100), L2, T0, { left: g.msgsLeft('1.1.1.1', T0, L2), pend: 0, day })
+    s.send({ type: 'join', room: ROOM, uid: 1 })
+    return s
+  })
+  let sent = 0
+  for (let i = 0; i < 200; i++) {
+    const s = socks[i % 2]
+    if (s.send({ type: 'say', c: C }).all.length) sent++
+    if (needsSync(s.att)) s.att = { ...s.att, left: g.spend('1.1.1.1', s.att.pend ?? 0, T0, L2), pend: 0 }
+  }
+  ok(sent >= 50 && sent <= 50 + 2 * BUDGET_SYNC, `two sockets of one IP: ${sent} sent of a budget of 50 (+ at most a batch each)`)
 }
 
 console.log(fails ? `${fails} FAILED` : 'OK')
