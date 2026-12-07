@@ -27,16 +27,46 @@ export const PONG = '{"type":"pong"}'
 /** What the app accepts as an access key (a valid subprotocol token); the Node relay also demands 16+ (entry.ts). */
 export const KEY_RE = /^[A-Za-z0-9._~-]{1,64}$/
 
-// Refusals the client must not retry (the others, 'room is full', 'server busy', are retried with backoff).
+// Refusals the client must not retry (the others, 'room is full' and the limits, are retried with backoff).
 export const ERR_BAD_ROOM = 'bad room code'
 export const ERR_DENIED = 'access denied'
 export const ERR_OLD_CLIENT = 'update the app'
+
+// The other refusals a person can see (the app translates every message of CLIENT_MESSAGES: i18n 'srv.<message>').
+export const ERR_SLOW = 'slow down'
+export const ERR_ROOM_FULL = 'room is full'
+export const ERR_BAD_MESSAGE = 'bad message'
+export const ERR_TOO_LONG = 'message too long'
+export const ERR_ROOM_LIMIT = 'room limit reached for today'
+export const ERR_ORIGIN = 'origin not allowed'
+export const ERR_RELAY_FULL = 'relay is full for today, try again tomorrow'
+export const ERR_TOO_MANY_CONNECTS = 'too many connections, wait a few minutes'
+export const ERR_TOO_MANY_ROOMS = 'too many rooms, wait a few minutes'
+export const ERR_TOO_MANY_OPEN = 'too many open connections'
 
 export const CLOSE_BAD_ROOM = 4400
 export const CLOSE_DENIED = 4401
 export const CLOSE_OLD_CLIENT = 4426
 export const CLOSE_BUSY = 4429
 export const IP_DAY_LIMIT = 'daily limit for your address' // a say refused by the per-IP budget (the socket stays)
+
+/** Every message the relay sends in an error frame or a refusal. */
+export const CLIENT_MESSAGES: readonly string[] = [
+  ERR_BAD_ROOM,
+  ERR_DENIED,
+  ERR_OLD_CLIENT,
+  ERR_SLOW,
+  ERR_ROOM_FULL,
+  ERR_BAD_MESSAGE,
+  ERR_TOO_LONG,
+  ERR_ROOM_LIMIT,
+  ERR_ORIGIN,
+  ERR_RELAY_FULL,
+  ERR_TOO_MANY_CONNECTS,
+  ERR_TOO_MANY_ROOMS,
+  ERR_TOO_MANY_OPEN,
+  IP_DAY_LIMIT,
+]
 
 /** Per-connection state. Plain data: the Cloudflare adapter keeps it in a WebSocket attachment across hibernation. */
 export interface Att {

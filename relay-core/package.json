@@ -9,6 +9,7 @@
     "@types/node": "^22.0.0"
   },
   "exports": {
-    "./protocol": "./src/protocol.ts"
+    "./protocol": "./src/protocol.ts",
+    "./limits": "./src/limits.ts"
   }
 }

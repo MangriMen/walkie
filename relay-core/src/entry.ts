@@ -5,6 +5,7 @@ import {
   CLOSE_DENIED,
   CLOSE_OLD_CLIENT,
   ERR_BAD_ROOM,
+  ERR_ORIGIN,
   ERR_OLD_CLIENT,
   KEY_RE,
   PROTOCOL,
@@ -36,8 +37,7 @@ export const roomParam = (url: URL) => (url.searchParams.get('room') ?? '').toUp
 export function checkEntry(offered: string[], room: string, origin?: string | null, allowedOrigins?: string[]): Refusal | null {
   if (!offered.includes(PROTOCOL)) return { message: ERR_OLD_CLIENT, code: CLOSE_OLD_CLIENT }
   if (!ROOM_RE.test(room)) return { message: ERR_BAD_ROOM, code: CLOSE_BAD_ROOM }
-  if (allowedOrigins?.length && !allowedOrigins.includes(origin ?? ''))
-    return { message: 'origin not allowed', code: CLOSE_DENIED }
+  if (allowedOrigins?.length && !allowedOrigins.includes(origin ?? '')) return { message: ERR_ORIGIN, code: CLOSE_DENIED }
   return null
 }
 

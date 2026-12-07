@@ -70,25 +70,37 @@ const randomCid = () => {
   const [hi, lo] = crypto.getRandomValues(new Uint32Array(2))
   return (hi & 0x1fffff) * 2 ** 32 + lo
 }
-const MAX_TEXT = 500 // characters (code points) of one message
-const MAX_NAME = 32
+export const MAX_TEXT = 500 // characters (code points) of one message
+export const MAX_NAME = 32
+// What one message may cost once JSON-escaped and UTF-8 encoded (a control character is 6 bytes, an emoji 4). With the
+// sender's name and the fixed fields, the relay's limit on the encrypted payload (maxCipher, 3200 base64 characters)
+// holds for any text: wire-limits.test.ts.
+export const MAX_TEXT_BYTES = 2000
+const encoder = new TextEncoder()
+const wireBytes = (ch: string) => encoder.encode(JSON.stringify(ch)).length - 2 // minus the quotes
 
-/** A long text goes as several messages of at most MAX_TEXT characters, cut at a space when there is one in the last fifth. */
+/** A long text goes as several messages of at most MAX_TEXT characters and MAX_TEXT_BYTES, cut at a space when there is one in the last fifth. */
 export function splitText(text: string): string[] {
   const chars = Array.from(text)
   const out: string[] = []
   let at = 0
-  while (chars.length - at > MAX_TEXT) {
-    let end = at + MAX_TEXT
-    for (let i = end; i > at + MAX_TEXT * 0.8; i--)
-      if (/\s/.test(chars[i - 1])) {
-        end = i
-        break
-      }
+  while (at < chars.length) {
+    let end = at
+    for (let bytes = 0; end < chars.length && end - at < MAX_TEXT; end++) {
+      bytes += wireBytes(chars[end])
+      if (bytes > MAX_TEXT_BYTES) break
+    }
+    if (end < chars.length) {
+      const floor = at + (end - at) * 0.8
+      for (let i = end; i > floor; i--)
+        if (/\s/.test(chars[i - 1])) {
+          end = i
+          break
+        }
+    }
     out.push(chars.slice(at, end).join('').trim())
     at = end
   }
-  out.push(chars.slice(at).join('').trim())
   return out.filter(Boolean)
 }
 

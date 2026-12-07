@@ -6,7 +6,7 @@ import type { WebSocket } from 'ws'
 import { checkEntry, ipKey, keyCheck, offeredProtocols, roomParam } from '../../relay-core/src/entry.ts'
 import { type AdmissionGate, TRUSTED_FACTOR, budgetAtt } from '../../relay-core/src/gate.ts'
 import { maxSockets, utcDay } from '../../relay-core/src/limits.ts'
-import { CLOSE_BUSY, errorFrame, membersFrame } from '../../relay-core/src/protocol.ts'
+import { CLOSE_BUSY, ERR_ROOM_FULL, ERR_TOO_MANY_OPEN, errorFrame, membersFrame } from '../../relay-core/src/protocol.ts'
 import { type Result, fanOut, handleFrame, newAtt } from '../../relay-core/src/room.ts'
 import { clientIp } from './clientIp.ts'
 import type { Config } from './config.ts'
@@ -39,10 +39,10 @@ export function connectionHandler(cfg: Config, gate: AdmissionGate, rooms: Rooms
     const key = keyCheck(offered, cfg.key)
     const busy = gate.admit(ip, id, now, limits, key)
     if (busy) return refuse(ws, busy.message, busy.code)
-    if ((rooms.get(id)?.conns.size ?? 0) >= roomSockets) return refuse(ws, 'room is full', CLOSE_BUSY)
+    if ((rooms.get(id)?.conns.size ?? 0) >= roomSockets) return refuse(ws, ERR_ROOM_FULL, CLOSE_BUSY)
     const ipk = ipKey(ip)
     if ((open.get(ipk) ?? 0) >= cfg.ipSockets * (key === 'ok' ? TRUSTED_FACTOR : 1))
-      return refuse(ws, 'too many open connections', CLOSE_BUSY)
+      return refuse(ws, ERR_TOO_MANY_OPEN, CLOSE_BUSY)
     open.set(ipk, (open.get(ipk) ?? 0) + 1)
     stats.connects++
 

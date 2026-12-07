@@ -7,7 +7,12 @@ import {
   type Att,
   type StoredMsg,
   CLOSE_BUSY,
+  ERR_BAD_MESSAGE,
   ERR_BAD_ROOM,
+  ERR_ROOM_FULL,
+  ERR_ROOM_LIMIT,
+  ERR_SLOW,
+  ERR_TOO_LONG,
   IP_DAY_LIMIT,
   PING,
   PONG,
@@ -68,7 +73,7 @@ export function handleFrame(raw: string, att: Att, ctx: Ctx): Result {
   const tokens = Math.min(ctx.limits.sayBurst, att.tokens + ((ctx.now - att.at) / 1000) * ctx.limits.sayRate)
   if (tokens < 1) {
     const strikes = (att.strikes ?? 0) + 1
-    const slow = err({ ...att, tokens, at: ctx.now, strikes }, 'slow down')
+    const slow = err({ ...att, tokens, at: ctx.now, strikes }, ERR_SLOW)
     return strikes >= STRIKES_MAX ? { ...slow, close: { code: CLOSE_BUSY, reason: 'too many requests' } } : slow
   }
   const paid: Att = { ...att, tokens: tokens - 1, at: ctx.now }
@@ -96,7 +101,7 @@ export function handleFrame(raw: string, att: Att, ctx: Ctx): Result {
 
 function join(att: Att, data: Record<string, unknown>, ctx: Ctx): Result {
   if (String(data.room ?? '').toUpperCase() !== ctx.room) return err(att, ERR_BAD_ROOM)
-  if (ctx.others >= ctx.limits.maxRoomUsers) return err(att, 'room is full')
+  if (ctx.others >= ctx.limits.maxRoomUsers) return err(att, ERR_ROOM_FULL)
   const uid = safeInt(data.uid) ? data.uid : 0
   const epoch = ctx.store.epoch()
   const last = data.epoch === epoch && safeInt(data.lastSeenId) ? data.lastSeenId : 0
@@ -115,12 +120,12 @@ function join(att: Att, data: Record<string, unknown>, ctx: Ctx): Result {
 function say(att: Att, data: Record<string, unknown>, ctx: Ctx): Result {
   const { limits, store, now } = ctx
   const c = data.c
-  if (typeof c !== 'string' || c.length < MIN_CIPHER || !B64.test(c)) return err(att, 'bad message')
-  if (c.length > limits.maxCipher) return err(att, 'message too long')
+  if (typeof c !== 'string' || c.length < MIN_CIPHER || !B64.test(c)) return err(att, ERR_BAD_MESSAGE)
+  if (c.length > limits.maxCipher) return err(att, ERR_TOO_LONG)
   const cid = safeInt(data.cid) ? data.cid : null
   if (cid !== null && store.hasCid(att.uid, cid)) return { att, self: [], all: [] } // a resend of what the room already has
   const day = utcDay(now)
-  if (store.dayCount(day) >= limits.maxRoomMsgsDay) return err(att, 'room limit reached for today')
+  if (store.dayCount(day) >= limits.maxRoomMsgsDay) return err(att, ERR_ROOM_LIMIT)
   let next = att
   if (att.left !== undefined) {
     const fresh = att.day === day

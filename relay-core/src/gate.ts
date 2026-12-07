@@ -3,7 +3,15 @@
 // snapshot. Shard selection and the room side of the message budget (needsSync, budgetAtt) are here too.
 import { type KeyCheck, type Refusal, ipKey } from './entry.ts'
 import { type Limits, utcDay } from './limits.ts'
-import { type Att, CLOSE_BUSY, CLOSE_DENIED, ERR_DENIED } from './protocol.ts'
+import {
+  type Att,
+  CLOSE_BUSY,
+  CLOSE_DENIED,
+  ERR_DENIED,
+  ERR_RELAY_FULL,
+  ERR_TOO_MANY_CONNECTS,
+  ERR_TOO_MANY_ROOMS,
+} from './protocol.ts'
 
 interface IpRecord {
   start: number
@@ -82,12 +90,12 @@ export class AdmissionGate {
     }
 
     this.rollDay(now)
-    if (this.total >= limits.dailyConnectCap) return { message: 'relay is full for today, try again tomorrow', code: CLOSE_BUSY }
+    if (this.total >= limits.dailyConnectCap) return { message: ERR_RELAY_FULL, code: CLOSE_BUSY }
 
     const f = key === 'ok' ? TRUSTED_FACTOR : 1
-    if (rec.n >= limits.ipConnects10min * f) return { message: 'too many connections, wait a few minutes', code: CLOSE_BUSY }
+    if (rec.n >= limits.ipConnects10min * f) return { message: ERR_TOO_MANY_CONNECTS, code: CLOSE_BUSY }
     if (!rec.rooms.has(room) && rec.rooms.size >= limits.ipRooms10min * f)
-      return { message: 'too many rooms, wait a few minutes', code: CLOSE_BUSY }
+      return { message: ERR_TOO_MANY_ROOMS, code: CLOSE_BUSY }
     rec.n++
     rec.rooms.add(room)
     if (crossed(this.total, ++this.total, TOTAL_STEP)) this.dirty = true

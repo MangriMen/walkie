@@ -127,7 +127,11 @@ const EN = {
   'srv.room limit reached for today': "today's message limit of the room reached",
   'srv.slow down': 'slow down',
   'srv.message too long': 'message too long',
-  'srv.server busy': 'server busy',
+  'srv.origin not allowed': 'this page is not allowed to use the server',
+  'srv.relay is full for today, try again tomorrow': 'the server is full for today, try again tomorrow',
+  'srv.too many connections, wait a few minutes': 'too many connections, wait a few minutes',
+  'srv.too many rooms, wait a few minutes': 'too many rooms, wait a few minutes',
+  'srv.too many open connections': 'too many open connections from your address',
   'srv.bad room code': 'bad room code',
   'srv.access denied': 'access denied',
   'srv.update the app': 'update the app',
@@ -251,7 +255,11 @@ const RU: Record<Key, string> = {
   'srv.room limit reached for today': 'исчерпан дневной лимит сообщений комнаты',
   'srv.slow down': 'слишком часто, помедленнее',
   'srv.message too long': 'сообщение слишком длинное',
-  'srv.server busy': 'сервер перегружен',
+  'srv.origin not allowed': 'этой странице нельзя пользоваться сервером',
+  'srv.relay is full for today, try again tomorrow': 'сервер на сегодня заполнен, попробуйте завтра',
+  'srv.too many connections, wait a few minutes': 'слишком много подключений, подождите несколько минут',
+  'srv.too many rooms, wait a few minutes': 'слишком много комнат, подождите несколько минут',
+  'srv.too many open connections': 'слишком много открытых подключений с вашего адреса',
   'srv.bad room code': 'неверный код комнаты',
   'srv.access denied': 'доступ запрещён',
   'srv.update the app': 'обновите приложение',
@@ -293,6 +301,12 @@ export function t(key: Key, vars?: Record<string, string | number>): string {
 }
 
 export const hasKey = (key: string) => key in EN
+
+/** The server messages that have a translation (`srv.<message>` keys). */
+export const serverMessages = (): string[] =>
+  Object.keys(EN)
+    .filter(k => k.startsWith('srv.'))
+    .map(k => k.slice(4))
 
 /** A message from the server or the link ("room is full"): translated when known, else as it came. */
 export function tr(message: string): string {

@@ -5,7 +5,7 @@ import { DurableObject } from 'cloudflare:workers'
 import { offeredProtocols } from '../../relay-core/src/entry.ts'
 import { budgetAtt, needsSync } from '../../relay-core/src/gate.ts'
 import { EMPTY_TTL_MS, type Limits, isStale, maxSockets, nextUtcMidnight } from '../../relay-core/src/limits.ts'
-import { CLOSE_BUSY, PING, PONG, membersFrame } from '../../relay-core/src/protocol.ts'
+import { CLOSE_BUSY, ERR_ROOM_FULL, PING, PONG, membersFrame } from '../../relay-core/src/protocol.ts'
 import { type Result, fanOut, handleFrame, newAtt } from '../../relay-core/src/room.ts'
 import { report, sync } from './budget.ts'
 import { type Env, limitsOf } from './config.ts'
@@ -39,7 +39,7 @@ export class Room extends DurableObject<Env> {
     const offered = offeredProtocols(req.headers.get('Sec-WebSocket-Protocol'))
     const now = Date.now()
     await this.sweep(now)
-    if (this.live().length >= maxSockets(this.limits)) return refuse(offered, 'room is full', CLOSE_BUSY) // joined or not
+    if (this.live().length >= maxSockets(this.limits)) return refuse(offered, ERR_ROOM_FULL, CLOSE_BUSY) // joined or not
     const [client, server] = Object.values(new WebSocketPair())
     const ip = req.headers.get('X-IP') ?? ''
     const left = Number(req.headers.get('X-Left') ?? NaN)
