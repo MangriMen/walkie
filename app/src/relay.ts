@@ -78,6 +78,21 @@ const randomCid = () => {
 const MAX_TEXT = 500 // characters (code points) of one message
 const MAX_NAME = 32
 
+/** A long text goes as several messages of at most MAX_TEXT characters, cut at a space when there is one in the last fifth. */
+export function splitText(text: string): string[] {
+  const chars = Array.from(text)
+  const out: string[] = []
+  let at = 0
+  while (chars.length - at > MAX_TEXT) {
+    let end = at + MAX_TEXT
+    for (let i = end; i > at + MAX_TEXT * 0.8; i--) if (/\s/.test(chars[i - 1])) { end = i; break }
+    out.push(chars.slice(at, end).join('').trim())
+    at = end
+  }
+  out.push(chars.slice(at).join('').trim())
+  return out.filter(Boolean)
+}
+
 // Reported on the next tick: the caller may still be assigning the client that startRelay returns.
 const later = (fn: () => void) => void window.setTimeout(fn)
 
@@ -239,10 +254,11 @@ export function startRelay(o: RelayOpts): RelayClient {
   return {
     say(text: string): boolean {
       if (!joined || ws?.readyState !== WebSocket.OPEN) return false
-      const cid = randomCid()
-      text = Array.from(text).slice(0, MAX_TEXT).join('')
-      pending.set(cid, { text, at: Date.now() })
-      sendSay(ws, cid, text)
+      for (const part of splitText(text)) {
+        const cid = randomCid()
+        pending.set(cid, { text: part, at: Date.now() })
+        sendSay(ws, cid, part)
+      }
       return true
     },
     wake() {

@@ -5,7 +5,9 @@ import { t, hasKey, clockText, onI18n, getLangPref, setLangPref, getClockPref, s
 
 export type Status = 'connecting' | 'listening' | 'paused' | 'error'
 
-let titleEl: HTMLElement
+let roomEl: HTMLElement
+let codeEl: HTMLElement
+let sayEl: HTMLFormElement
 let statusEl: HTMLElement
 let feedEl: HTMLElement
 let joinEl: HTMLFormElement
@@ -27,16 +29,20 @@ export function mountUi() {
   app.innerHTML = `
     <main class="app">
       <header class="bar">
-        <div class="titles">
-          <h1 id="title">Walkie</h1>
-          <div id="status" class="status" role="status" hidden></div>
-        </div>
+        <h1 id="title">Walkie</h1>
         <div class="actions">
           <button id="speechBtn" type="button" class="chip" aria-haspopup="dialog" data-i18n-aria="speechAria">${ICON_MIC}<span id="speechChip">…</span></button>
-          <button id="settingsBtn" type="button" class="chip" aria-haspopup="dialog" data-i18n-aria="settingsAria">${ICON_MENU}</button>
-          <button id="leave" type="button" class="ghost" data-i18n="leave" hidden></button>
+          <button id="settingsBtn" type="button" class="chip icon-chip" aria-haspopup="dialog" data-i18n-aria="settingsAria">${ICON_MENU}</button>
         </div>
       </header>
+
+      <section id="roomCard" class="card room" hidden>
+        <div class="room-top">
+          <div id="roomCode" class="room-code"></div>
+          <button id="leave" type="button" class="ghost small" data-i18n="leave"></button>
+        </div>
+        <div id="status" class="status" role="status"></div>
+      </section>
 
       <form id="joinForm" class="card join">
         <label for="room" data-i18n="roomSecret"></label>
@@ -53,6 +59,10 @@ export function mountUi() {
       </form>
 
       <section id="feed" class="feed" hidden></section>
+      <form id="sayForm" class="say" hidden>
+        <input id="say" data-i18n-ph="sayPh" data-i18n-aria="sayAria" enterkeyhint="send" autocomplete="off">
+        <button type="submit" data-i18n="sayBtn"></button>
+      </form>
       <p id="footer" class="foot" data-i18n="footer" hidden></p>
 
       <dialog id="sheet" class="sheet" aria-labelledby="sheetTitle" tabindex="-1">
@@ -107,7 +117,9 @@ export function mountUi() {
       </dialog>
     </main>
   `
-  titleEl = app.querySelector('#title')!
+  roomEl = app.querySelector('#roomCard')!
+  codeEl = app.querySelector('#roomCode')!
+  sayEl = app.querySelector('#sayForm')!
   statusEl = app.querySelector('#status')!
   feedEl = app.querySelector('#feed')!
   joinEl = app.querySelector('#joinForm')!
@@ -143,6 +155,7 @@ function applyStatic() {
   document.querySelectorAll<HTMLElement>('[data-i18n]').forEach(e => (e.textContent = t(e.dataset.i18n as never)))
   document.querySelectorAll<HTMLElement>('[data-i18n-ph]').forEach(e => e.setAttribute('placeholder', t(e.dataset.i18nPh as never)))
   document.querySelectorAll<HTMLElement>('[data-i18n-aria]').forEach(e => e.setAttribute('aria-label', t(e.dataset.i18nAria as never)))
+  showFindNote() // a search result (its data-i18n mark is gone) is worded again in the new language
   const hint = document.querySelector<HTMLElement>('#hint')
   if (hint && !hint.classList.contains('err')) hint.textContent = t('hint')
   for (const [id, now] of [['#langSeg', getLangPref()], ['#clockSeg', getClockPref()]] as const)
@@ -178,14 +191,24 @@ export function setRoomHandler(join: (code: string) => void, leave: () => void) 
 /** Outside a room (code = '') only the join form is shown; inside, the room header and feed. */
 export function setRoomView(code: string) {
   const inRoom = !!code
-  titleEl.textContent = code || 'Walkie'
-  titleEl.classList.toggle('code', inRoom)
+  codeEl.textContent = code
+  roomEl.hidden = !inRoom
   joinEl.hidden = inRoom
-  leaveEl.hidden = !inRoom
   feedEl.hidden = !inRoom
-  statusEl.hidden = !inRoom
+  sayEl.hidden = !inRoom
   footerEl.hidden = !inRoom
   if (inRoom) joinEl.querySelector<HTMLInputElement>('#room')!.blur()
+}
+
+/** The typed message: say() returns false when it could not be sent (the text stays in the field). */
+export function setSayHandler(say: (text: string) => boolean) {
+  const input = sayEl.querySelector<HTMLInputElement>('#say')!
+  sayEl.onsubmit = e => {
+    e.preventDefault()
+    const text = input.value.trim()
+    if (text && say(text)) input.value = ''
+    input.focus() // keeps the keyboard up for the next message
+  }
 }
 
 /** Error shown on the join screen (the status line only exists inside a room). '' restores the hint. */
@@ -379,27 +402,41 @@ function modelRow(r: SpeechRow, isActive: boolean): HTMLElement {
 // ---- finding more models ---------------------------------------------------------------------
 
 let finding = false
+let findSay: (() => string) | null = null
+let findErr = false
+function showFindNote() {
+  if (!findSay) return
+  const note = document.querySelector<HTMLElement>('#findNote')!
+  note.textContent = findSay()
+  note.classList.toggle('err', findErr)
+}
 async function find() {
   const q = document.querySelector<HTMLInputElement>('#findQ')!.value.trim()
   const rows = document.querySelector('#findRows')!
   const note = document.querySelector<HTMLElement>('#findNote')!
-  const say = (t: string, err = false) => ((note.textContent = t), note.classList.toggle('err', err))
+  // kept as a function: the text is written again when the language changes (see applyStatic)
+  const say = (text: () => string, err = false) => {
+    findSay = text
+    findErr = err
+    note.removeAttribute('data-i18n')
+    showFindNote()
+  }
   if (!q || finding) return
   finding = true
   rows.replaceChildren()
-  say(t('searching'))
+  say(() => t('searching'))
   try {
     // "owner/name" or a link: add that repo directly, no search
     const isLink = /[/]/.test(q)
     const repo = isLink ? parseRepo(q) : null
     if (isLink && !repo) {
-      say(t('notRepo'), true)
+      say(() => t('notRepo'), true)
     } else if (repo) {
       await speechHandler.add(repo)
-      say(t('addedSee'))
+      say(() => t('addedSee'))
     } else {
       const found = await speechHandler.search(q)
-      say(found.length ? '' : t('nothingFound'))
+      say(() => (found.length ? '' : t('nothingFound')))
       for (const f of found) {
         const row = el('div', 'found')
         row.append(el('span', 'found-name', f.repo))
@@ -415,7 +452,7 @@ async function find() {
           } catch (err) {
             b.disabled = false
             b.textContent = t('add')
-            say(`${f.repo}: ${errText(err)}`, true)
+            say(() => `${f.repo}: ${errText(err)}`, true)
           }
         }
         row.append(b)
@@ -423,7 +460,7 @@ async function find() {
       }
     }
   } catch (err) {
-    say(errText(err), true)
+    say(() => errText(err), true)
   }
   finding = false
 }
@@ -473,11 +510,20 @@ function injectStyles() {
     .app { display: flex; flex-direction: column; gap: 16px; height: 100%; max-width: 640px; margin: 0 auto;
       padding: max(20px, env(safe-area-inset-top)) 20px max(16px, env(safe-area-inset-bottom)); }
 
-    .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--h); }
-    .titles { min-width: 0; }
+    /* top row: the name and the two chips; in a room, a card under it holds the code, Leave and the status */
+    .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--h-sm); }
     h1 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
-    h1.code { font-size: 18px; letter-spacing: 0.06em; white-space: nowrap; font-variant-numeric: tabular-nums; }
     .actions { display: flex; align-items: center; gap: 8px; }
+    .icon-chip { width: var(--h-sm); padding: 0; }
+    .room { gap: 10px; padding: 12px 12px 12px 16px; }
+    .room-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+    .room-code { min-width: 0; overflow-wrap: anywhere; font: 600 15px/1.3 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; }
+    .room .status { align-items: flex-start; padding-right: 4px; }
+    .room .status::before { margin-top: 5px; }
+    .say { display: flex; gap: 8px; }
+    .say input { flex: 1; min-width: 0; height: var(--h); padding: 0 16px; border-radius: var(--r); border: 0; background: var(--field); color: var(--text); font: inherit; letter-spacing: 0; }
+    .say input::placeholder { color: rgba(255,255,255,0.35); }
+    .say input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
 
     .status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--dim); letter-spacing: 0; }
     .status::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--dim); flex: none; }

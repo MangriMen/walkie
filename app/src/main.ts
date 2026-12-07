@@ -8,7 +8,7 @@ import { t, tr, onI18n } from './i18n'
 import { createPtt } from './ptt'
 import { queued, createPage, createDisplay } from './glasses'
 import { speech, mountSpeechSettings } from './speechSettings'
-import { getServer, setServer, getKey, setKey, mountUi, setStatus, setNotice, setRoomHandler, setRoomView, setFeed, showSpeechButton } from './ui'
+import { getServer, setServer, getKey, setKey, mountUi, setStatus, setNotice, setRoomHandler, setSayHandler, setRoomView, setFeed, showSpeechButton } from './ui'
 import { errText } from './util'
 
 mountUi()
@@ -27,7 +27,9 @@ const bridge = await waitForEvenAppBridge()
 type Msg = string | (() => string)
 const msg = (m: Msg) => (typeof m === 'function' ? m() : m)
 let conn: Msg = '' // '' = no room, 'connecting', 'ok', or an error text
-let note = '' // short hint in the glasses header, cleared by the next state change
+let note = '' // short hint in the glasses header, cleared by the next state change or after NOTE_MS
+let noteTimer = 0
+const NOTE_MS = 5000
 let sttError: Msg = '' // sticky until the next recording
 let joinNotice: Msg = '' // why we are back on the join screen (bad server address, access denied); cleared by a join
 let room = '' // the room secret as typed; '' = none
@@ -47,14 +49,15 @@ const ptt = createPtt({
   },
 })
 
-// Remembered, so a speech model becoming ready does not clear this error (see startStt).
 const MENU_LIVE = 1
 const MENU_CANCEL = 2
-const pageError = await createPage(bridge, t('noRoom'), [
+const menu = () => [
   { id: MENU_LIVE, name: t('menuLive') },
   { id: MENU_CANCEL, name: t('menuCancel') },
-])
-if (pageError) {
+]
+// Remembered, so a speech model becoming ready does not clear this error (see startStt).
+const pageError = () => t('pageError')
+if (!(await createPage(bridge, t('noRoom'), menu()))) {
   sttError = pageError
   updateStatus()
 }
@@ -94,10 +97,12 @@ function cryptoLine(): string {
   return info ? ` · ${t('crypto', { path: t(info.path === 'fast' ? 'cryptoFast' : 'cryptoSlow') })} (${(info.ms / 1000).toFixed(1)} s)` : ''
 }
 
-/** Redraws the phone status and the glasses header. The header note is cleared unless given. */
+/** Redraws the phone status and the glasses header. The header note is cleared unless given, and by itself after a few seconds. */
 function setState(patch: { conn?: Msg; note?: string }) {
   conn = patch.conn ?? conn
   note = patch.note ?? ''
+  clearTimeout(noteTimer)
+  if (note) noteTimer = window.setTimeout(() => note && setState({}), NOTE_MS)
   updateStatus()
   display.schedule()
 }
@@ -385,10 +390,16 @@ window.addEventListener('beforeunload', cleanup)
 showSpeechButton(true)
 mountSpeechSettings({ restart: restartStt, refresh })
 // the language or the clock changed: everything already drawn is drawn again
+let menuLang = menu().map(m => m.name).join()
 onI18n(() => {
   refresh()
   scheduleFeedRender()
   display.schedule()
+  // The glasses menu labels are fixed when the page is built: build it again in the new language (the page is redrawn from the live page).
+  const labels = menu().map(m => m.name).join()
+  if (labels === menuLang) return
+  menuLang = labels
+  void queued(() => createPage(bridge, header(), menu())).then(ok => ok && display.redraw())
 })
 
 // The Join button: the server address and the access key are checked first and kept in bridge storage on
@@ -409,6 +420,16 @@ function onJoin(code: string) {
 
 // Last, so a failing bridge call cannot leave the app without event handling (double-tap exit).
 setRoomHandler(onJoin, () => void joinRoom(''))
+
+// Typing instead of talking (glasses not at hand): the text goes out like a transcript. Offline: kept in the field, the status says so.
+const notSent = () => t('offlineNotSent')
+setSayHandler(text => {
+  const sent = relay?.say(text) ?? false
+  if (sent && sttError === notSent) sttError = ''
+  else if (!sent) sttError = notSent
+  updateStatus()
+  return sent
+})
 try {
   const savedServer = (await queued(() => bridge.getLocalStorage('server'))) || ''
   if (!getServer()) setServer(savedServer) // unless the user is already typing one

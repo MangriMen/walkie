@@ -36,7 +36,7 @@ ok(ann.got.length === 1 && ann.got[0].text === 'Привет от Ann 👋', 'An
 
 ann.r.say('x'.repeat(900))
 await sleep(300)
-ok(bob.got[1].text.length === 500, 'text is cut to 500 characters on the client, before encryption')
+ok(bob.got.length === 3 && bob.got[1].text.length === 500 && bob.got[2].text.length === 400, 'a long text goes as messages of at most 500 characters, split on the client before encryption')
 
 const eve = client(await deriveRoom(generateSecret(), 1000), 33, 'Eve')
 await sleep(500)
@@ -50,7 +50,7 @@ const raw = await new Promise<string[]>(res => {
   ws.onmessage = e => out.push(String(e.data))
   setTimeout(() => (ws.close(), res(out)), 500)
 })
-ok(raw.length === 3 && raw.every(l => !l.includes('Ann') && !l.includes('Привет')) && raw[1].includes('"c":"'), 'what the relay sends a stranger with the room id has no names or text')
+ok(raw.length === 4 && raw.every(l => !l.includes('Ann') && !l.includes('Привет')) && raw[1].includes('"c":"'), 'what the relay sends a stranger with the room id has no names or text')
 
 // old client (no subprotocol)
 const old = await new Promise<string>(res => {

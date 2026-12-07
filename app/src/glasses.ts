@@ -31,8 +31,8 @@ export function queued<T>(fn: () => Promise<T>): Promise<T> {
 const HEAD_H = 36
 const PAD = 4
 
-/** Creates the page with `head` on it. Returns an error text if the glasses page could not be created. */
-export async function createPage(bridge: EvenAppBridge, head: string, menu: { id: number; name: string }[] = []): Promise<string> {
+/** Creates the page with `head` on it (or rebuilds it, e.g. with a menu in another language). false = the glasses page could not be created. */
+export async function createPage(bridge: EvenAppBridge, head: string, menu: { id: number; name: string }[] = []): Promise<boolean> {
   const box = { xPosition: 0, width: 576, borderWidth: 0, borderColor: 5, paddingLength: PAD }
   const containers = [
     new TextContainerProperty({ ...box, yPosition: HEAD_H, height: 288 - HEAD_H, containerID: 1, containerName: 'transcript', content: ' ', isEventCapture: 1 }),
@@ -41,12 +41,13 @@ export async function createPage(bridge: EvenAppBridge, head: string, menu: { id
   // The menu the glasses raise on tap then long press (SDK 0.0.14+; older Even apps ignore it). Labels are fixed at creation.
   const menuObject = menu.length ? new MenuContainerProperty({ menuItems: menu.map(m => new MenuItemProperty({ itemID: m.id, itemName: m.name })) }) : undefined
   const created = await bridge.createStartUpPageContainer(new CreateStartUpPageContainer({ containerTotalNum: 2, textObject: containers, menuObject }))
-  if (created === 0) return ''
+  if (created === 0) return true
   // The startup page can only be created once per app session; after a page reload (dev server HMR,
   // WebView restart) the host still holds it and rejects a second create. Rebuild instead.
   console.warn(`createStartUpPageContainer returned ${created}, rebuilding`)
   const ok = await bridge.rebuildPageContainer(new RebuildPageContainer({ containerTotalNum: 2, textObject: containers, menuObject }))
-  return ok ? '' : `Cannot create glasses page (create=${created}, rebuild failed)`
+  if (!ok) console.error(`Cannot create glasses page (create=${created}, rebuild failed)`)
+  return !!ok
 }
 
 // The body text area is 568x244: 9 lines of 27 px would be 243, too close, so the live page has 8 rows (216 px) and the
@@ -235,6 +236,14 @@ export function createDisplay(bridge: EvenAppBridge, header: () => string, feed:
       flipAt = now
       pageDirty = true
       schedule(40) // a swipe should answer quickly
+    },
+    /** The page was rebuilt (empty): forget what is on it and draw everything again from the live page. */
+    redraw() {
+      lastText.body = ''
+      lastText.head = ''
+      top = -1
+      pending = 0
+      schedule()
     },
     /** Back to the live page (a new recording starts). */
     follow() {
