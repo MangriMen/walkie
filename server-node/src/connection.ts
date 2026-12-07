@@ -70,15 +70,21 @@ export function connectionHandler(cfg: Config, gate: AdmissionGate, rooms: Rooms
     ws.on('message', (data, isBinary) => {
       if (isBinary) return // the app never sends binary: it does not keep a socket alive either
       conn.last = Date.now()
-      apply(
-        handleFrame(data.toString(), conn.att, {
-          store: room.store,
-          room: id,
-          others: joinedConns(room, conn).length,
-          limits,
-          now: conn.last,
-        }),
-      )
+      try {
+        apply(
+          handleFrame(data.toString(), conn.att, {
+            store: room.store,
+            room: id,
+            others: joinedConns(room, conn).length,
+            limits,
+            now: conn.last,
+          }),
+        )
+      } catch (err) {
+        // a bug in the rules must cost this socket, not the process (every room lives in its memory)
+        console.error('frame handling failed:', err)
+        ws.close(1011, 'server error')
+      }
     })
     ws.on('close', () => {
       const n = (open.get(ipk) ?? 1) - 1
