@@ -1,4 +1,4 @@
-import { generateSecret, secretOk } from '../room/crypto'
+import { MIN_SECRET, generateSecret, secretOk } from '../room/crypto'
 import { closeOnBackdrop } from './dom'
 import { injectStyles } from './styles'
 import { SHEET_HTML, mountModels } from './models'
@@ -52,7 +52,7 @@ export function mountUi() {
       <form id="joinForm" class="card join">
         <label for="room" data-i18n="roomSecret"></label>
         <div class="join-row">
-          <input id="room" placeholder="K7M2-QX9R-ABCD-1234" required minlength="12" maxlength="64" enterkeyhint="go" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off">
+          <input id="room" placeholder="K7M2-QX9R-ABCD-1234" required minlength="${MIN_SECRET}" maxlength="64" enterkeyhint="go" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off">
           <button type="submit" data-i18n="join"></button>
         </div>
         <button id="newRoom" type="button" class="ghost" data-i18n="newRoom"></button>
@@ -108,6 +108,7 @@ export function mountUi() {
     e.preventDefault()
     const code = joinEl.querySelector<HTMLInputElement>('#room')!.value.trim()
     if (secretOk(code)) joinHandler(code)
+    else setNotice(t('secretShort')) // minlength counts the characters as typed, dashes and spaces included
   }
   // 16 random characters = 80 bits: the room id and the key are derived from it, so it must not be guessable
   joinEl.querySelector<HTMLButtonElement>('#newRoom')!.onclick = () => joinHandler(generateSecret())
