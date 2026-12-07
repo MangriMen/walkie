@@ -2,19 +2,8 @@
 // and returns what to do: the new state, frames for the sender, frames for everybody joined (sender included),
 // frames for the other joined members, and optionally a close. Timers (empty-room wipe, idle sockets), sockets and
 // addressing stay in the adapters.
-import {
-  type Att,
-  type Limits,
-  type StoredMsg,
-  CLOSE_BUSY,
-  IP_DAY_LIMIT,
-  PING,
-  PONG,
-  STRIKES_MAX,
-  membersFrame,
-  wire,
-  utcDay,
-} from './protocol.ts'
+import { type Limits, STRIKES_MAX, utcDay } from './limits.ts'
+import { type Att, type StoredMsg, CLOSE_BUSY, IP_DAY_LIMIT, PING, PONG, errorFrame, membersFrame, wire } from './protocol.ts'
 import type { RoomStore } from './store.ts'
 
 export interface Ctx {
@@ -47,7 +36,15 @@ export const newAtt = (limits: Limits, now: number): Att => ({
   strikes: 0,
 })
 
-const err = (att: Att, message: string): Result => ({ att, self: [{ type: 'error', message }], all: [] })
+/** Sends the frames of a Result: `self` to the sender, `all` to every joined socket, `others` to the joined ones but
+ *  the sender. `joined` = the joined sockets after the state change; closing and timers stay with the adapter. */
+export function fanOut<S>(res: Result, sender: S, joined: S[], send: (to: S, frame: object) => void) {
+  for (const m of res.self) send(sender, m)
+  if (res.all.length) for (const s of joined) for (const m of res.all) send(s, m)
+  if (res.others?.length) for (const s of joined) if (s !== sender) for (const m of res.others) send(s, m)
+}
+
+const err = (att: Att, message: string): Result => ({ att, self: [errorFrame(message)], all: [] })
 const safeInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v)
 const B64 = /^[A-Za-z0-9+/]+={0,2}$/
 const MIN_CIPHER = 40 // 12 bytes iv + 16 bytes tag, in base64

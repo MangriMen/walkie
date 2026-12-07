@@ -1,7 +1,8 @@
 // History of one room in Durable Object SQLite. Writes are the scarce resource on the free plan (100k rows/day),
 // so history is a ring buffer: slot = id % keep, one row updated in place per message, no secondary index and no
 // delete batches. hasCid scans the ring (at most `keep` rows; reads are cheap compared to writes).
-import { type StoredMsg, utcDay } from '../../relay-core/src/protocol.ts'
+import { utcDay } from '../../relay-core/src/limits.ts'
+import type { StoredMsg } from '../../relay-core/src/protocol.ts'
 import type { RoomStore } from '../../relay-core/src/store.ts'
 
 type Row = { id: number; uid: number; c: string; ts: number; cid: number | null }

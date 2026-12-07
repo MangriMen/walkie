@@ -1,3 +1,4 @@
+// RoomStore in memory: history of one room for the Node relay and the tests.
 import type { StoredMsg } from './protocol.ts'
 import type { RoomStore } from './store.ts'
 

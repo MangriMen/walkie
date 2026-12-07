@@ -14,17 +14,9 @@ import {
   gateShard,
   needsSync,
 } from '../src/gate.ts'
-import {
-  type Limits,
-  CLOSE_BUSY,
-  CLOSE_DENIED,
-  DEFAULT_LIMITS,
-  checkEntry,
-  ipKey,
-  keyCheck,
-  commaList,
-  pickProtocol,
-} from '../src/protocol.ts'
+import { checkEntry, commaList, ipKey, keyCheck, pickProtocol } from '../src/entry.ts'
+import { type Limits, DEFAULT_LIMITS } from '../src/limits.ts'
+import { CLOSE_BUSY, CLOSE_DENIED } from '../src/protocol.ts'
 
 let fails = 0
 const ok = (cond: unknown, what: string) => {

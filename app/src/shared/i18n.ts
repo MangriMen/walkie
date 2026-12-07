@@ -118,13 +118,16 @@ const EN = {
   downloadFailed: 'Download failed: {err}',
   // server messages
   'srv.room is full': 'room is full',
+  'srv.daily limit for your address': 'daily message limit for your address reached',
+  'srv.room limit reached for today': "today's message limit of the room reached",
+  'srv.slow down': 'slow down',
+  'srv.message too long': 'message too long',
   'srv.server busy': 'server busy',
   'srv.bad room code': 'bad room code',
   'srv.access denied': 'access denied',
   'srv.update the app': 'update the app',
   'srv.invalid server address': 'invalid server address',
   'srv.bad message': 'bad message',
-  'srv.message too long': 'message too long',
 }
 
 export type Key = keyof typeof EN
@@ -235,13 +238,16 @@ const RU: Record<Key, string> = {
   deleteFailed: 'Не удалось удалить: {err}',
   downloadFailed: 'Не удалось скачать: {err}',
   'srv.room is full': 'комната заполнена',
+  'srv.daily limit for your address': 'исчерпан дневной лимит сообщений с вашего адреса',
+  'srv.room limit reached for today': 'исчерпан дневной лимит сообщений комнаты',
+  'srv.slow down': 'слишком часто, помедленнее',
+  'srv.message too long': 'сообщение слишком длинное',
   'srv.server busy': 'сервер перегружен',
   'srv.bad room code': 'неверный код комнаты',
   'srv.access denied': 'доступ запрещён',
   'srv.update the app': 'обновите приложение',
   'srv.invalid server address': 'неверный адрес сервера',
   'srv.bad message': 'некорректное сообщение',
-  'srv.message too long': 'сообщение слишком длинное',
 }
 
 export type Lang = 'en' | 'ru'

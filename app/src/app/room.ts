@@ -79,6 +79,9 @@ export function createRoom({ bridge, status, messages, ptt, display }: RoomDeps)
       onReset() {
         if (!stale()) messages.clear()
       },
+      onNotice(message) {
+        if (!stale() && message) status.set({ note: tr(message) })
+      },
       onMembers(n) {
         if (!stale()) state.members = n
       },

@@ -17,7 +17,7 @@ enabled = true
 tag = "v1"
 new_sqlite_classes = ["Room", "Gate"]
 
-# Limits (see README). All optional: the defaults in relay-core/src/protocol.ts are the same.
+# Limits (see README). All optional: the defaults in relay-core/src/limits.ts are the same.
 # Access key: `wrangler secret put RELAY_KEY` (16+ random characters); without it the relay is open to anyone.
 [vars]
 MAX_ROOM_USERS = "20"           # people in one room

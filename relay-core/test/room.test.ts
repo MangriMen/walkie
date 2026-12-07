@@ -3,7 +3,8 @@
 // Run: bun relay-core/test/room.test.ts
 import { type DayCount, MemoryStore } from '../src/memoryStore.ts'
 import { AdmissionGate, BUDGET_SYNC, needsSync } from '../src/gate.ts'
-import { type Att, type Limits, CLOSE_BUSY, DEFAULT_LIMITS, IP_DAY_LIMIT, STRIKES_MAX, utcDay } from '../src/protocol.ts'
+import { type Limits, DEFAULT_LIMITS, STRIKES_MAX, utcDay } from '../src/limits.ts'
+import { type Att, CLOSE_BUSY, IP_DAY_LIMIT } from '../src/protocol.ts'
 import { type Result, handleFrame, newAtt } from '../src/room.ts'
 
 let fails = 0

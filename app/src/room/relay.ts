@@ -25,6 +25,8 @@ export interface RelayOpts {
   onReset(): void
   /** People in the room when we joined (us included). */
   onMembers?(n: number): void
+  /** The relay refused something while the link is fine ("slow down", a daily limit): worth telling the user. */
+  onNotice?(message: string): void
   /**
    * connected = false: `error` is the server's last refusal ('room is full', kept while retrying) or '' when the
    * link just dropped. fatal = no more retries ('bad room code', 'access denied', 'invalid server address').
@@ -230,7 +232,11 @@ export function startRelay(o: RelayOpts): RelayClient {
         if (seen.size > 1000) seen.delete(seen.values().next().value as string)
         o.onMsg({ id: m.id, uid: p.u, name: p.n, text: p.t, ts: Math.floor(p.s / 1000), cid: p.c })
       } else if (m.type === 'error') {
-        if (joined) return console.warn('relay:', m.message) // e.g. "slow down": the link itself is fine
+        if (joined) {
+          console.warn('relay:', m.message) // e.g. "slow down": the link itself is fine
+          o.onNotice?.(String(m.message ?? ''))
+          return
+        }
         const message = String(m.message ?? 'server error')
         if (FATAL.has(message)) return fail(sock, message)
         lastError = message // kept on screen while retrying with backoff (e.g. room is full)

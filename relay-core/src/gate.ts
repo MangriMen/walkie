@@ -1,5 +1,9 @@
-import type { Att, KeyCheck, Limits, Refusal } from './protocol.ts'
-import { CLOSE_BUSY, CLOSE_DENIED, ipKey, utcDay } from './protocol.ts'
+// Admission, independent of the platform: who may open a connection (wrong-key throttle, per-IP rate and rooms,
+// the daily cap) and how many messages an IP may still send today. Kept in memory; the Cloudflare Gate persists a
+// snapshot. Shard selection and the room side of the message budget (needsSync, budgetAtt) are here too.
+import { type KeyCheck, type Refusal, ipKey } from './entry.ts'
+import { type Limits, utcDay } from './limits.ts'
+import { type Att, CLOSE_BUSY, CLOSE_DENIED } from './protocol.ts'
 
 interface IpRecord {
   start: number
@@ -28,6 +32,9 @@ export const BUDGET_SYNC = 20 // a room reports a socket's messages to the Gate 
 
 /** The room adapter should report `pend` to the Gate now: enough piled up, or the budget it knows of is spent. */
 export const needsSync = (a: Att) => (a.pend ?? 0) > 0 && ((a.pend ?? 0) >= BUDGET_SYNC || (a.left ?? 1) <= 0)
+
+/** The budget fields of a new connection's state: `left` messages today, nothing reported yet. */
+export const budgetAtt = (left: number, now: number) => ({ left, pend: 0, day: utcDay(now) })
 
 /** Which of `shards` Gate objects owns an IP (FNV-1a of its ip key): all its counters live in one place. */
 export function gateShard(ip: string, shards: number): number {

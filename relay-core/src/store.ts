@@ -1,3 +1,5 @@
+// The storage port of a room: what the rules in room.ts need from history. Adapters: memoryStore.ts (Node, tests),
+// server-cf/src/sqlStore.ts (Durable Object SQLite).
 import type { StoredMsg } from './protocol.ts'
 
 /** Storage of one room. Synchronous on purpose: Durable Object SQL is, and the core stays free of async races. */
