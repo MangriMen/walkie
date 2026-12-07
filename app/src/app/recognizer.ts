@@ -6,7 +6,7 @@ import { t } from '../shared/i18n'
 import { errText } from '../shared/util'
 import { langLabel } from '../speech/label'
 import type { Ptt } from '../speech/ptt'
-import { speech } from '../speech/settings'
+import { speech } from './speechSettings'
 import { pageError, state } from './state'
 import type { Status } from './status'
 

@@ -2,7 +2,7 @@
 import { cryptoInfo } from '../room/crypto'
 import { lang, t } from '../shared/i18n'
 import { langLabel } from '../speech/label'
-import { speech } from '../speech/settings'
+import { speech } from './speechSettings'
 import type { Phase } from '../speech/ptt'
 import { setNotice, setStatus } from '../ui'
 import { msg, state, type Msg } from './state'

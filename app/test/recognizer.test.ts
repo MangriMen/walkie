@@ -34,7 +34,7 @@ vi.doMock('../src/asr/localStt', () => ({
     return f
   },
 }))
-vi.doMock('../src/speech/settings', () => ({ speech: speechStub }))
+vi.doMock('../src/app/speechSettings', () => ({ speech: speechStub }))
 const { createRecognizer } = await import('../src/app/recognizer')
 const { state, msg, pageError } = await import('../src/app/state')
 

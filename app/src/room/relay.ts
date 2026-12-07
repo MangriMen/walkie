@@ -1,16 +1,8 @@
 // Walkie relay client: join a room, receive messages, reconnect with backoff,
 // catch up on missed messages via lastSeenId. Protocol: relay-core/src/protocol.ts. Messages are end-to-end
 // encrypted (crypto.ts): the relay only carries ciphertext, the decrypted text goes to onMsg.
+import type { RelayMsg } from '../shared/types'
 import type { RoomKeys } from './crypto'
-
-export interface RelayMsg {
-  id: number
-  uid: number
-  name: string
-  text: string
-  ts: number
-  cid?: number
-}
 
 export interface RelayOpts {
   url: string

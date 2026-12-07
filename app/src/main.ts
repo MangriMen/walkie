@@ -11,7 +11,7 @@ import { glassesMenu } from './glasses/events'
 import { createPage } from './glasses/page'
 import { lang, onI18n, t } from './shared/i18n'
 import { createPtt } from './speech/ptt'
-import { mountSpeechSettings } from './speech/settings'
+import { mountSpeechSettings } from './app/speechSettings'
 import { mountUi, setRoomHandler, setSayHandler } from './ui'
 
 mountUi()

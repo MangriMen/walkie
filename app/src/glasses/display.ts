@@ -1,7 +1,7 @@
 // The glasses display: draws the messages (newest first) into the body container and the status into the header.
 import { type EvenAppBridge, TextContainerUpgrade } from '@evenrealities/even_hub_sdk'
 import { getTextWidth, pxTruncate } from '@evenrealities/pretext'
-import type { RelayMsg } from '../room/relay'
+import type { RelayMsg } from '../shared/types'
 import { t } from '../shared/i18n'
 import { type MenuItem, rebuildPage } from './page'
 import { queued } from './queue'

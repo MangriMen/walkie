@@ -1,6 +1,6 @@
 // Text into display rows: wrapping by pixel width (the glasses font), cleaning of untrusted text, UTF-8 byte counts.
 import { getTextWidth } from '@evenrealities/pretext'
-import type { RelayMsg } from '../room/relay'
+import type { RelayMsg } from '../shared/types'
 import { clockText } from '../shared/i18n'
 
 /** Padding of both text containers on the glasses. */
