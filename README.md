@@ -63,4 +63,4 @@ bunx evenhub pack app.json dist -o walkie.ehpk --sdk-ver 0.0.16
 bunx evenhub upload walkie.ehpk -m "what changed"    # bump the version in app.json first
 ```
 
-A build stays private until testers are added (`evenhub testers add`, `evenhub promote <version> --to beta`). Public release goes through review in the portal. Icon and description: `app/store/`. The `app.json` whitelist lists the relay and `huggingface.co`; in developer mode other hosts work too, to be re-checked on a beta build.
+A build stays private until testers are added (`evenhub testers add`, `evenhub promote <version> --to beta`). Public release goes through review in the portal. Icon, listing texts and screenshots: `assets/` (the portal checklist is `assets/store/PORTAL.md`). The `app.json` whitelist lists the relay and `huggingface.co`; in developer mode other hosts work too, to be re-checked on a beta build.

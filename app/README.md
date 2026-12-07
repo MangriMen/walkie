@@ -26,4 +26,4 @@ Dependencies point downward: `main` -> `app` -> everything else. Modules below `
 | `ui/` | Phone screen: `index.ts` (header, join, typed input, settings), `models.ts` (model sheet), `feed.ts`, `styles.ts`, `dom.ts`. Only `ui` is imported from outside. |
 | `shared/` | `i18n.ts` (en/ru), `util.ts`. |
 
-Files in the app root: `app.json` (manifest: `network` permission with the relay and Hugging Face whitelist, `g2-microphone`), `.env.example` (`VITE_RELAY_URL`, the default relay), `store/` (icon and description for Even Hub).
+Files in the app root: `app.json` (manifest: `network` permission with the relay and Hugging Face whitelist, `g2-microphone`), `.env.example` (`VITE_RELAY_URL`, the default relay), the store icon, texts and screenshots live in `../assets/`.

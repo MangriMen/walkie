@@ -58,10 +58,11 @@ export class Room extends DurableObject<Env> {
   }
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer): Promise<void> {
-    const saved = ws.deserializeAttachment() as Sock | null
-    if (typeof raw !== 'string' || !saved || saved.dead) return
+    if (typeof raw !== 'string') return
     const now = Date.now()
-    await this.sweep(now, ws)
+    await this.sweep(now, ws) // awaits the Gate: another frame of this socket may be handled meanwhile
+    const saved = ws.deserializeAttachment() as Sock | null // so read the state only after it
+    if (!saved || saved.dead) return
     const res: Result = handleFrame(raw, saved, {
       store: this.store,
       room: saved.room,

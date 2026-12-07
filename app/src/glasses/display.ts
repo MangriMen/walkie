@@ -17,6 +17,8 @@ const OVERLAP = 3 // rows a neighbouring history page repeats, so that the reade
 const BODY_BYTES = 1950
 const IGNORE_AFTER_WRITE = 150 // ms: the glasses send false swipe events right after a redraw
 const FLIP_PAUSE = 350 // ms between two page flips: one swipe can bounce more than once
+const RETRY_MIN = 200 // ms before a failed write is tried again; doubles up to RETRY_MAX
+const RETRY_MAX = 10_000
 /**
  * Redraws the page from `header()` and `feed` when schedule() is called; writes are debounced and skipped if unchanged.
  *
@@ -42,6 +44,7 @@ export function createDisplay(bridge: EvenAppBridge, header: () => string, feed:
   let limit = BODY_BYTES
   let writeDone = 0
   let flipAt = 0
+  let failures = 0 // writes failed in a row (reset by a success): the retry delay grows with it
 
   const rows = () => feed.slice().reverse().flatMap(rowsOf)
   /** End (exclusive) of the history page that starts at row `from`. */
@@ -58,7 +61,7 @@ export function createDisplay(bridge: EvenAppBridge, header: () => string, feed:
     lastText[which] = content // what is queued, not only what is acked: A -> B -> A must not skip the last A
     const failed = () => {
       lastText[which] = '' // forces a rewrite
-      schedule(200) // try again
+      schedule(Math.min(RETRY_MAX, RETRY_MIN * 2 ** failures++)) // try again, slower each time: glasses may be gone
     }
     const refused = () => {
       // One write may be refused when the limit is lower than we think: halve the budget and try again
@@ -80,6 +83,7 @@ export function createDisplay(bridge: EvenAppBridge, header: () => string, feed:
     ).then(
       ok => {
         if (!ok) return refused()
+        failures = 0
         if (which === 'body') writeDone = performance.now()
       },
       failed, // the error is already logged by queued(); a timeout says nothing about the size limit

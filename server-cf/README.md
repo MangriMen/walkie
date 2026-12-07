@@ -18,7 +18,7 @@ bunx wrangler deploy                # напечатает адрес вида h
 
 `ALLOWED_ORIGINS` (`[vars]`, origin через запятую): подключаться можно только со страниц этих origin; пусто = любые.
 
-Логи: `[observability] enabled = true` в `wrangler.toml` (Workers Logs). Ключ приходит в заголовке `Sec-WebSocket-Protocol`, id комнаты в `?room=`; relay их не логирует и ключ в ответе не возвращает. Если перед Worker стоит свой прокси или Logpush, исключите этот заголовок и query string из логов.
+Логи: `[observability] enabled = true` в `wrangler.toml` (Workers Logs), но `invocation_logs = false`: запись каждого запроса выключена, потому что в ней был бы URL с `?room=`. Ключ приходит в заголовке `Sec-WebSocket-Protocol`, id комнаты в `?room=`; код relay их не логирует и ключ в ответе не возвращает. Если перед Worker стоит свой прокси или Logpush, исключите этот заголовок и query string из логов.
 
 Тесты без Cloudflare: `bun run check` в корне (типы, oxlint, oxfmt, юнит-тесты, в том числе `relay-core/test/gate.test.ts`: бюджет сообщений, снимок Gate, шарды).
 

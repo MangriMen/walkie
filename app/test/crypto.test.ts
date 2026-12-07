@@ -44,12 +44,32 @@ ok(
   'a changed byte is detected',
 )
 ok(a.decrypt('AAAA') === null && a.decrypt('not base64 !!') === null, 'garbage is rejected, not thrown')
-const forged = await deriveRoom(s, R)
-ok(forged.decrypt(c1) !== null, "decrypt twice works (replay is the caller's business)")
+ok(a.decrypt(c1) !== null && a.decrypt(c1) !== null, "decrypt twice works (replay is the caller's business)")
 
 const worst = a.encrypt({ u: 2 ** 52, n: '👋'.repeat(32), t: '👋'.repeat(500), c: 2 ** 40, s: Date.now() })
 ok(worst.length <= 3200, `worst case (500 emoji + 32 emoji name) fits MAX_CIPHER: ${worst.length} <= 3200`)
 ok(atob(c1).length % 64 === (12 + 16) % 64, 'payload length hides the exact text length (64-byte steps)')
+
+// Known answers, real parameters. Every other check here is relative (a === b), so a change of the normalization, the
+// salt or an HKDF label would pass them while clients of different versions silently landed in different rooms.
+// If this fails on purpose, that is a protocol break: bump the "v2" in the salt and AAD.
+const kat = await deriveRoom('ABCD-EFGH-JKMN-PQRS')
+ok(
+  kat.roomId === 'S38Q9Y2RCFVEYT1A2RBGWCBJRR' && kat.check === '5CF2' && kat.tag(1234567) === 53790494526588,
+  'known answer: generated-code secret -> room id, check code, sender tag',
+)
+const katPhrase = await deriveRoom('Мой общий пароль 2026')
+ok(
+  katPhrase.roomId === 'F2A6VEQQ9GNKXDGE34EFCRR4EG' && katPhrase.check === 'FKW2' && katPhrase.tag(1234567) === 200950722153843,
+  'known answer: a typed phrase (other normalization branch)',
+)
+const katMsg = kat.decrypt(
+  'eHXsl0TOXPReqYORYR+l2SI5t32wMebwhTF0LwQlifGYZ0r6BJmxl0L1wWDOHsCYxTtxINAiZelTPA9k2Oe99bKdDVdu5QMBhUlzH3lcyXsdZBPc4ZXjnpEg/dxguetDKLWzOl0sPPn/RoVCXIwyYoY670h8rr7XkrXgOGhLZEjJ2FXU0aG/Av/QfXxhUJTWrGVLMy+tknnGgQLu',
+)
+ok(
+  JSON.stringify(katMsg) === JSON.stringify({ u: 1234567, n: 'Ann', t: 'привет', c: 7, s: 1700000000000 }),
+  'known answer: a ciphertext made by an earlier build still decrypts',
+)
 
 // the WebCrypto and noble paths must agree, with the real number of rounds
 const t0 = performance.now()

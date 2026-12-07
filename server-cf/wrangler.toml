@@ -13,6 +13,10 @@ bindings = [
 [observability]
 enabled = true
 
+# No per-request logs: the URL carries the room id (?room=) and the key travels in a header.
+[observability.logs]
+invocation_logs = false
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room", "Gate"]
