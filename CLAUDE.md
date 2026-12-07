@@ -9,6 +9,6 @@ Rules:
 - Check SDK work against the `everything-evenhub:*` skills before writing code.
 - Secrets live on the server only, never in the `.ehpk`. No Enterprise SDK, no custom firmware.
 - Long-distance communication goes through a server only (Bluetooth is not available to plugins).
-- Use bun, not npm. Run `bun run check` in `app/` before committing.
+- Use bun, not npm. Run `bun run check` in the repo root before committing (a bun workspace: app, relay-core, server-node, server-cf; shared oxlint, oxfmt and `tsconfig.base.json` at the root).
 - Commits: Conventional Commits, no `Co-Authored-By` or other attribution trailers.
 - Do not upload, publish or promote to the hub without the user's explicit go-ahead.

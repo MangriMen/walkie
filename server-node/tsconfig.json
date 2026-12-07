@@ -1,10 +1,15 @@
 {
+  "extends": "../tsconfig.base.json",
   "compilerOptions": {
     "target": "ES2022",
     "module": "ES2022",
     "moduleResolution": "Bundler",
-    "lib": ["ES2022"],
-    "types": ["node"],
+    "lib": [
+      "ES2022"
+    ],
+    "types": [
+      "node"
+    ],
     "strict": true,
     "noUnusedLocals": true,
     "allowImportingTsExtensions": true,
@@ -12,5 +17,9 @@
     "skipLibCheck": true,
     "noEmit": true
   },
-  "include": ["src", "../relay-core/src"]
+  "include": [
+    "src",
+    "test",
+    "../relay-core/src"
+  ]
 }

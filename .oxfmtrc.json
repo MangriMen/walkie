@@ -6,17 +6,18 @@
   "trailingComma": "all",
   "arrowParens": "avoid",
   "ignorePatterns": [
-    "dist",
-    "dist-ehpk",
-    "public",
-    "src/asr/sherpa",
-    "*.ehpk",
+    "**/dist",
+    "**/dist-ehpk",
+    "**/public",
+    "app/src/asr/sherpa",
+    "**/.wrangler",
+    "**/*.ehpk",
     "bun.lock",
-    "store",
-    "README.md",
-    "app.json",
-    "index.html",
-    "package.json",
-    "*.json"
+    "app/store",
+    "*.md",
+    "*.toml",
+    "*.json",
+    "app/index.html",
+    "wasm"
   ]
 }

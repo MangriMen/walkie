@@ -1,0 +1,12 @@
+{
+  "name": "walkie-relay-core",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "tsc --noEmit",
+    "test": "bun test/room.test.ts && bun test/gate.test.ts"
+  },
+  "devDependencies": {
+    "@types/node": "^22.0.0"
+  }
+}

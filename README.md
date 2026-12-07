@@ -33,15 +33,18 @@ Pick a model with the language chip in the header; it is downloaded from Hugging
 
 ## Development
 
+A bun workspace (`app`, `relay-core`, `server-node`, `server-cf`): one `bun install` at the root.
+
 ```sh
-cd server-node && bun install && node src/main.ts   # relay on 127.0.0.1:8766
-cd app && bun install && bun run dev                # needs the wasm files
+bun install
+cd server-node && node src/main.ts   # relay on 127.0.0.1:8766
+cd app && bun run dev                # needs the wasm files
 bunx evenhub qr --url http://<LAN-IP>:5173
 ```
 
 Without a `RELAY_KEY` the Node relay listens on this computer only; for a LAN set a key (16 to 64 characters of `A-Za-z0-9._~-`) or `OPEN_RELAY=1`. Open port 8766 in the firewall for phones.
 
-Tests: `cd app && bun run check` (types, lint, format, unit tests). Relay: `bun relay-core/test/room.test.ts`, `bun relay-core/test/gate.test.ts`, `bun server-node/test/static.test.ts`, `bun server-cf/test/sqlStore.test.ts`, and `node test/e2e.mjs --url ws://127.0.0.1:8766` against a relay started with `IP_ROOMS_10MIN=1000 IP_CONNECTS_10MIN=1000`.
+Checks: `bun run check` in the root (types of every package, oxlint, oxfmt, all unit tests); `bun run fmt` formats. Relay tests alone: `bun relay-core/test/room.test.ts`, `bun relay-core/test/gate.test.ts`, `bun server-node/test/static.test.ts`, `bun server-cf/test/sqlStore.test.ts`, and `node test/e2e.mjs --url ws://127.0.0.1:8766` against a relay started with `IP_ROOMS_10MIN=1000 IP_CONNECTS_10MIN=1000`.
 
 ## Release
 

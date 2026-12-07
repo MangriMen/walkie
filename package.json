@@ -1,0 +1,22 @@
+{
+  "name": "walkie",
+  "private": true,
+  "workspaces": [
+    "app",
+    "relay-core",
+    "server-node",
+    "server-cf"
+  ],
+  "scripts": {
+    "lint": "oxlint",
+    "fmt": "oxfmt",
+    "typecheck": "bun run --filter '*' check",
+    "test": "bun run --filter '*' test",
+    "check": "bun run typecheck && oxlint && oxfmt --check && bun run test"
+  },
+  "devDependencies": {
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
+    "typescript": "^5.7.0"
+  }
+}

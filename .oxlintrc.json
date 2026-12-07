@@ -1,6 +1,10 @@
 {
   "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["typescript", "unicorn", "oxc"],
+  "plugins": [
+    "typescript",
+    "unicorn",
+    "oxc"
+  ],
   "categories": {
     "correctness": "error",
     "suspicious": "warn",
@@ -16,5 +20,12 @@
     "oxc/no-map-spread": "off",
     "unicorn/prefer-array-find": "off"
   },
-  "ignorePatterns": ["dist", "dist-ehpk", "public", "src/asr/sherpa", "node_modules"]
+  "ignorePatterns": [
+    "**/dist",
+    "**/dist-ehpk",
+    "**/public",
+    "app/src/asr/sherpa",
+    "**/node_modules",
+    "**/.wrangler"
+  ]
 }
