@@ -1,4 +1,5 @@
-// Run: bun test/display-slow.test.ts (from app/). The display with a slow glasses link.
+// Run: bun run test from the repo root. The display with a slow glasses link.
+import { expect, test } from 'vitest'
 Object.assign(globalThis, {
   window: globalThis,
   document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' },
@@ -6,17 +7,10 @@ Object.assign(globalThis, {
 })
 const { createDisplay } = await import('../src/glasses/display')
 
-let fails = 0
-const ok = (cond: unknown, what: string) => {
-  if (!cond) {
-    fails++
-    console.log('FAIL', what)
-  } else console.log('ok  ', what)
-}
+const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
-// a header that goes A -> B -> A while writes are slow ends on A
-{
+test('a header that goes A -> B -> A while writes are slow ends on A', async () => {
   const heads: string[] = []
   const bridge: any = {
     textContainerUpgrade: async (c: any) => {
@@ -36,10 +30,9 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
   d.schedule()
   await sleep(900)
   ok(heads.at(-1) === 'A', `header ends on A (${heads.join('>')})`)
-}
+})
 
-// a failed write is retried
-{
+test('a failed write is retried', async () => {
   let calls = 0
   const heads: string[] = []
   const bridge: any = {
@@ -54,7 +47,4 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
   d.schedule()
   await sleep(800)
   ok(heads.at(-1) === 'X', 'a failed header write is retried')
-}
-
-console.log(fails ? `FAILED: ${fails}` : 'OK')
-process.exit(fails ? 1 : 0)
+})

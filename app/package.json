@@ -9,8 +9,7 @@
     "preview": "vite preview",
     "pack": "bun run build && evenhub pack app.json dist",
     "simulate": "evenhub-simulator http://localhost:5173",
-    "check": "tsc --noEmit",
-    "test": "bun test/run.ts"
+    "check": "tsc --noEmit"
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "^0.0.16",

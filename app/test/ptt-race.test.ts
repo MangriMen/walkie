@@ -1,4 +1,5 @@
-// Run: bun test/ptt-race.test.ts (from app/). A transcript that was cancelled or whose room was left is never sent.
+// Run: bun run test from the repo root. A transcript that was cancelled or whose room was left is never sent.
+import { expect, test } from 'vitest'
 const mem = new Map<string, string>()
 Object.assign(globalThis, {
   window: globalThis,
@@ -8,13 +9,7 @@ const { createPtt } = await import('../src/speech/ptt')
 const { setLangPref } = await import('../src/shared/i18n')
 setLangPref('en')
 
-let fails = 0
-const ok = (cond: unknown, what: string) => {
-  if (!cond) {
-    fails++
-    console.log('FAIL', what)
-  } else console.log('ok  ', what)
-}
+const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
 function rig() {
@@ -33,8 +28,7 @@ async function recordAndStop(ptt: ReturnType<typeof rig>['ptt']) {
   ptt.toggle(true)
 }
 
-// leaving the room while the transcript is being made: the late answer goes nowhere
-{
+test('leaving the room while the transcript is being made: the late answer goes nowhere', async () => {
   const { ptt, log } = rig()
   await recordAndStop(ptt)
   ok(ptt.phase === 'stt', 'waiting for the transcript')
@@ -42,10 +36,9 @@ async function recordAndStop(ptt: ReturnType<typeof rig>['ptt']) {
   ok(log.cancelled === 1, 'leave tells the recognizer to drop the transcript')
   ptt.onText('hello from the old room')
   ok(log.said.length === 0, 'a late answer after leave is not sent')
-}
+})
 
-// cancel during transcription: the recognizer is told, and the tail timer does not end the utterance
-{
+test('cancel during transcription: the recognizer is told, and the tail timer does not end the utterance', async () => {
   const { ptt, log } = rig()
   await recordAndStop(ptt)
   ptt.cancel()
@@ -53,10 +46,9 @@ async function recordAndStop(ptt: ReturnType<typeof rig>['ptt']) {
   ok(ptt.phase === 'idle' && log.cancelled === 1 && log.ended === 0, 'cancel in stt: recognizer cancelled, end() never called')
   ptt.onText('cancelled text')
   ok(log.said.length === 0, 'a cancelled transcript is not sent')
-}
+})
 
-// cancel right after the stop tap, then a new recording: the old tail timer must not consume the new one
-{
+test('cancel right after the stop tap, then a new recording: the old tail timer must not consume the new one', async () => {
   const { ptt, log } = rig()
   await recordAndStop(ptt)
   ptt.cancel()
@@ -64,15 +56,11 @@ async function recordAndStop(ptt: ReturnType<typeof rig>['ptt']) {
   await sleep(400)
   ok(ptt.phase === 'rec' && log.ended === 0, 'a fast re-tap after cancel starts a clean recording')
   ptt.leave()
-}
+})
 
-// the normal path still sends
-{
+test('the normal path still sends', async () => {
   const { ptt, log } = rig()
   await recordAndStop(ptt)
   ptt.onText('hello there')
   ok(log.said.join() === 'hello there' && ptt.phase === 'idle', 'a normal answer is sent')
-}
-
-console.log(fails ? `FAILED: ${fails}` : 'OK')
-process.exit(fails ? 1 : 0)
+})

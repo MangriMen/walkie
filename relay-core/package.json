@@ -3,8 +3,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "tsc --noEmit",
-    "test": "bun test/room.test.ts && bun test/gate.test.ts"
+    "check": "tsc --noEmit"
   },
   "devDependencies": {
     "@types/node": "^22.0.0"

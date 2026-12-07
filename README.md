@@ -52,7 +52,7 @@ bunx evenhub qr --url http://<LAN-IP>:5173
 
 Without a `RELAY_KEY` the Node relay listens on this computer only; for a LAN set a key (16 to 64 characters of `A-Za-z0-9._~-`) or `OPEN_RELAY=1`. Open port 8766 in the firewall for phones.
 
-Checks: `bun run check` in the root (types of every package, oxlint, oxfmt, all unit tests); `bun run fmt` formats. Relay tests alone: `bun relay-core/test/room.test.ts`, `bun relay-core/test/gate.test.ts`, `bun server-node/test/static.test.ts`, `bun server-cf/test/sqlStore.test.ts`, and `node test/e2e.mjs --url ws://127.0.0.1:8766` against a relay started with `IP_ROOMS_10MIN=1000 IP_CONNECTS_10MIN=1000`.
+Checks: `bun run check` in the root (types of every package, oxlint, oxfmt, all unit tests); `bun run fmt` formats. Tests are vitest (works on Node and Bun): `bun run test` runs all of them, `bunx vitest run relay-core` (or `app`, `server-node`, `server-cf`) one package, `bunx vitest` watches. The end-to-end test is separate: `node test/e2e.mjs --url ws://127.0.0.1:8766` against a relay started with `IP_ROOMS_10MIN=1000 IP_CONNECTS_10MIN=1000`.
 
 ## Release
 

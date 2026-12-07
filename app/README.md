@@ -6,10 +6,10 @@ The Even G2 app (Vite + TypeScript, SDK 0.0.16, bun). Running, building the `.eh
 bun install
 bun run dev      # Vite on :5173; /relay is proxied to a local relay on :8766 (server-node)
 bun run build    # tsc --noEmit + vite build into dist/
-bun run check    # tsc + tests (oxlint and oxfmt run from the repo root: bun run check there covers everything)
+bun run check    # tsc (tests, oxlint and oxfmt run from the repo root: bun run check there covers everything)
 ```
 
-The wasm files (`src/asr/sherpa/asr.js|wasm`, not in git) are built as described in [wasm/README.md](../wasm/README.md). Other scripts: `bun run test` (every `test/*.test.ts`; `relay.test.ts` starts server-node itself).
+The wasm files (`src/asr/sherpa/asr.js|wasm`, not in git) are built as described in [wasm/README.md](../wasm/README.md). Tests (vitest) run from the repo root: `bunx vitest run app` (`relay.test.ts` starts server-node itself).
 
 ## `src/`
 

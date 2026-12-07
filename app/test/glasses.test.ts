@@ -1,5 +1,7 @@
-// Run: bun test/glasses.test.ts (from app/). The glasses page: wrapping by pixel width, the scroll window, the anchor
+// Run: bun run test from the repo root. The glasses page: wrapping by pixel width, the scroll window, the anchor
 // in a full feed, untrusted text.
+import { expect, test } from 'vitest'
+Object.defineProperty(globalThis, 'navigator', { value: { language: 'en' }, configurable: true })
 Object.assign(globalThis, {
   window: globalThis,
   document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' },
@@ -9,34 +11,29 @@ const { createDisplay } = await import('../src/glasses/display')
 const { wrap, INNER_W } = await import('../src/glasses/rows')
 const { getTextWidth } = await import('@evenrealities/pretext')
 
-let fails = 0
-const ok = (cond: unknown, what: string) => {
-  if (!cond) {
-    fails++
-    console.log('FAIL', what)
-  } else console.log('ok  ', what)
-}
+const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
-// wrapping
-const rows = wrap(
-  'Слово ' +
-    'Донаудиовизуальнопротивоэнциклопедическийнеобыкновенноказуистический'.repeat(2) +
-    ' и ещё несколько обычных слов в конце фразы',
-  INNER_W,
-)
-ok(
-  rows.every(r => getTextWidth(r) <= INNER_W),
-  `every row fits the width (${rows.length} rows)`,
-)
-ok(
-  rows.join('').replace(/ /g, '') ===
-    'Слово' +
+test('wrapping by pixel width', () => {
+  const rows = wrap(
+    'Слово ' +
       'Донаудиовизуальнопротивоэнциклопедическийнеобыкновенноказуистический'.repeat(2) +
-      'иещёнесколькообычныхсловвконцефразы',
-  'wrapping loses no characters',
-)
-ok(wrap('', INNER_W).length === 1 && wrap('a\nb', INNER_W).join('|') === 'a|b', 'empty text and explicit newlines')
+      ' и ещё несколько обычных слов в конце фразы',
+    INNER_W,
+  )
+  ok(
+    rows.every(r => getTextWidth(r) <= INNER_W),
+    `every row fits the width (${rows.length} rows)`,
+  )
+  ok(
+    rows.join('').replace(/ /g, '') ===
+      'Слово' +
+        'Донаудиовизуальнопротивоэнциклопедическийнеобыкновенноказуистический'.repeat(2) +
+        'иещёнесколькообычныхсловвконцефразы',
+    'wrapping loses no characters',
+  )
+  ok(wrap('', INNER_W).length === 1 && wrap('a\nb', INNER_W).join('|') === 'a|b', 'empty text and explicit newlines')
+})
 
 // the display: two containers, 1 = body (messages, newest first), 2 = header
 const writes: { id: number; content: string }[] = []
@@ -49,7 +46,7 @@ const hint = (h: string) => h.replace(/\s+/g, ' ') // the hint sits at the far e
 const lines = () => body().split('\n')
 const num = (line: string) => Number(line.match(/(\d+)$/)![1])
 
-{
+test('live page and history paging', async () => {
   const feed = Array.from({ length: 20 }, (_, i) => msg(`сообщение номер ${i + 1}`))
   const d = createDisplay(bridge, () => 'HEAD', feed)
   d.schedule()
@@ -84,10 +81,9 @@ const num = (line: string) => Number(line.match(/(\d+)$/)![1])
   d.follow()
   await sleep(500)
   ok(hint(head()) === 'HEAD older ▼' && num(lines()[0]) === 20, 'follow goes back to the live page')
-}
+})
 
-// a long feed: pages are limited in bytes and overlap
-{
+test('a long feed: pages are limited in bytes and overlap', async () => {
   const feed = Array.from({ length: 100 }, (_, i) => msg(`сообщение номер ${i + 1}, достаточно длинное чтобы занять строку`))
   const d = createDisplay(bridge, () => 'H', feed)
   d.schedule()
@@ -109,10 +105,9 @@ const num = (line: string) => Number(line.match(/(\d+)$/)![1])
     lines().slice(5, 8).join() === page2.slice(0, 3).join(),
     'going back: the reader sees the screen above, and the 3 rows that were at the top of the page just left are still there',
   )
-}
+})
 
-// new messages while a history page is open: no body write, the header counts them
-{
+test('new messages while a history page is open: no body write, the header counts them', async () => {
   const feed = Array.from({ length: 30 }, (_, i) => msg(`m${i + 1}`))
   const d = createDisplay(bridge, () => 'H', feed)
   d.schedule()
@@ -138,19 +133,18 @@ const num = (line: string) => Number(line.match(/(\d+)$/)![1])
   d.schedule()
   await sleep(500)
   ok(head() === 'H' && lines().length === 1 && lines()[0].includes('после сброса'), 'after a feed reset the live page is shown')
-}
+})
 
-// the time opens every message; one message needs no "older" hint
-{
+test('the time opens every message; one message needs no "older" hint', async () => {
   const feed = [msg('привет')]
   const d = createDisplay(bridge, () => 'H', feed)
   d.schedule()
   await sleep(300)
   ok(/^\d{1,2}:\d{2}( [AP]M)? Ann: привет$/.test(lines()[0]), `a row starts with the time (${lines()[0]})`)
   ok(head() === 'H', 'one message: no "older" hint in the header')
-}
+})
 
-{
+test('hint right-aligned in the header', async () => {
   const { rightAligned } = await import('../src/glasses/display')
   const line = rightAligned('#G2TA EN · tap to talk', 'older ▼')
   ok(
@@ -158,10 +152,9 @@ const num = (line: string) => Number(line.match(/(\d+)$/)![1])
     `the hint is at the right edge (${Math.round(getTextWidth(line))} of ${INNER_W} px)`,
   )
   ok(rightAligned('x'.repeat(60), 'older ▼') === 'x'.repeat(60), 'no room: the hint is dropped, the left text stays whole')
-}
+})
 
-// untrusted text
-{
+test('untrusted text', async () => {
   const feed = Array.from({ length: 5 }, () => msg('\t'.repeat(250) + '\r'.repeat(200) + '​'.repeat(50)))
   const d = createDisplay(bridge, () => 'H', feed)
   d.schedule()
@@ -170,7 +163,4 @@ const num = (line: string) => Number(line.match(/(\d+)$/)![1])
     new TextEncoder().encode(body()).length <= 1950 && !/[\t\r]/.test(body()),
     `tabs, carriage returns and zero-width characters cannot grow the page (${body().length} characters)`,
   )
-}
-
-console.log(fails ? `${fails} FAILED` : 'OK')
-process.exit(fails ? 1 : 0)
+})

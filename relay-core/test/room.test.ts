@@ -1,19 +1,14 @@
 // handleFrame with the in-memory store: join/say/leave, token bucket across joins, strikes, room full, daily limit,
 // duplicate cid across a reconnect, truncated backlog, per-IP budget in the connection state.
-// Run: bun relay-core/test/room.test.ts
+// Run: bun run test from the repo root
+import { expect, test } from 'vitest'
 import { type DayCount, MemoryStore } from '../src/memoryStore.ts'
 import { AdmissionGate, BUDGET_SYNC, needsSync } from '../src/gate.ts'
 import { type Limits, DEFAULT_LIMITS, STRIKES_MAX, utcDay } from '../src/limits.ts'
 import { type Att, CLOSE_BUSY, IP_DAY_LIMIT } from '../src/protocol.ts'
 import { type Result, handleFrame, newAtt } from '../src/room.ts'
 
-let fails = 0
-const ok = (cond: unknown, what: string) => {
-  if (!cond) {
-    fails++
-    console.log('FAIL', what)
-  } else console.log('ok  ', what)
-}
+const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()
 
 const ROOM = 'A'.repeat(26)
 const C = Buffer.alloc(40).fill(7).toString('base64') // a payload that passes the shape check
@@ -48,8 +43,7 @@ function conn(store: MemoryStore, limits: Limits = DEFAULT_LIMITS, now = T0, ext
   return c
 }
 
-// join, say, leave
-{
+test('join, say, leave', () => {
   const store = new MemoryStore(100)
   const a = conn(store)
   const j = a.send({ type: 'join', room: ROOM.toLowerCase(), uid: 7 })
@@ -77,10 +71,9 @@ function conn(store: MemoryStore, limits: Limits = DEFAULT_LIMITS, now = T0, ext
     'leave: left, members to the others',
   )
   ok(msgOf(a.send({ type: 'join', room: 'B'.repeat(26) }), 'error') === 'bad room code', 'join for another room is refused')
-}
+})
 
-// tokens are kept across join: leave + join cannot refill the burst
-{
+test('tokens are kept across join: leave + join cannot refill the burst', () => {
   const store = new MemoryStore(100)
   const a = conn(store)
   a.send({ type: 'join', room: ROOM, uid: 1 }) // 1
@@ -94,10 +87,9 @@ function conn(store: MemoryStore, limits: Limits = DEFAULT_LIMITS, now = T0, ext
   )
   a.now += 1000 // 2 tokens back
   ok(a.send({ type: 'say', c: C, cid: 2 }).all.length === 1, 'tokens come back with time')
-}
+})
 
-// junk frames cost tokens; STRIKES_MAX refusals close the socket; pings are free
-{
+test('junk frames cost tokens; STRIKES_MAX refusals close the socket; pings are free', () => {
   const a = conn(new MemoryStore(100))
   ok(
     Array.from({ length: 50 }, () => a.send('{"type":"ping"}')).every(r => r.self.length === 1) &&
@@ -112,18 +104,16 @@ function conn(store: MemoryStore, limits: Limits = DEFAULT_LIMITS, now = T0, ext
     n++
   }
   ok(n === STRIKES_MAX && closed?.code === CLOSE_BUSY, `after ${STRIKES_MAX} refusals the socket is closed (${n})`)
-}
+})
 
-// room full
-{
+test('room full', () => {
   const a = conn(new MemoryStore(100))
   a.others = DEFAULT_LIMITS.maxRoomUsers
   const r = a.send({ type: 'join', room: ROOM, uid: 1 })
   ok(msgOf(r, 'error') === 'room is full' && !a.att.joined, 'room full: refused, not joined')
-}
+})
 
-// daily limit, and it survives a wiped room (the Node adapter keeps the counter outside the store)
-{
+test('daily limit, and it survives a wiped room (the Node adapter keeps the counter outside the store)', () => {
   const limits: Limits = { ...DEFAULT_LIMITS, maxRoomMsgsDay: 2, sayBurst: 100 }
   const count: DayCount = { day: '', n: 0 }
   const a = conn(new MemoryStore(100, count), limits)
@@ -137,10 +127,9 @@ function conn(store: MemoryStore, limits: Limits = DEFAULT_LIMITS, now = T0, ext
   const c = conn(new MemoryStore(100, count), limits, T0 + 86400000)
   c.send({ type: 'join', room: ROOM, uid: 1 })
   ok(c.send({ type: 'say', c: C }).all.length === 1, 'a new UTC day starts from zero')
-}
+})
 
-// a resend with the same uid + cid after a reconnect is dropped
-{
+test('a resend with the same uid + cid after a reconnect is dropped', () => {
   const store = new MemoryStore(100)
   const a = conn(store)
   a.send({ type: 'join', room: ROOM, uid: 5 })
@@ -152,10 +141,9 @@ function conn(store: MemoryStore, limits: Limits = DEFAULT_LIMITS, now = T0, ext
   const other = conn(store)
   other.send({ type: 'join', room: ROOM, uid: 6 })
   ok(other.send({ type: 'say', c: C, cid: 42 }).all.length === 1, 'the same cid from another sender is a new message')
-}
+})
 
-// truncated: the backlog does not reach back to lastSeenId
-{
+test('truncated: the backlog does not reach back to lastSeenId', () => {
   const limits: Limits = { ...DEFAULT_LIMITS, history: 3, sayBurst: 100 }
   const store = new MemoryStore(3)
   const w = conn(store, limits)
@@ -168,10 +156,9 @@ function conn(store: MemoryStore, limits: Limits = DEFAULT_LIMITS, now = T0, ext
   ok(!('truncated' in type(join(7), 'joined')!), 'lastSeenId right before the backlog -> no truncated')
   ok(!('truncated' in type(join(10), 'joined')!) && join(10).self.length === 1, 'up to date -> no backlog, no truncated')
   ok(type(join(5, 'other'), 'joined')?.truncated === true, 'another epoch counts as lastSeenId 0 -> truncated')
-}
+})
 
-// per-IP budget: the core spends `left` and counts `pend`; the adapter syncs with the Gate
-{
+test('per-IP budget: the core spends `left` and counts `pend`; the adapter syncs with the Gate', () => {
   const limits: Limits = { ...DEFAULT_LIMITS, sayBurst: 1000, ipMsgsDay: 3 }
   const day = utcDay(T0)
   const a = conn(new MemoryStore(100), limits, T0, { left: 2, pend: 0, day })
@@ -210,7 +197,4 @@ function conn(store: MemoryStore, limits: Limits = DEFAULT_LIMITS, now = T0, ext
     if (needsSync(s.att)) s.att = { ...s.att, left: g.spend('1.1.1.1', s.att.pend ?? 0, T0, L2), pend: 0 }
   }
   ok(sent >= 50 && sent <= 50 + 2 * BUDGET_SYNC, `two sockets of one IP: ${sent} sent of a budget of 50 (+ at most a batch each)`)
-}
-
-console.log(fails ? `${fails} FAILED` : 'OK')
-process.exit(fails ? 1 : 0)
+})

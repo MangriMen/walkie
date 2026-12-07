@@ -42,7 +42,7 @@ HOST=127.0.0.1 TRUST_PROXY=1 RELAY_KEY=... node src/main.ts
 ## Тесты
 
 ```sh
-bun ../relay-core/test/room.test.ts && bun ../relay-core/test/gate.test.ts && bun test/static.test.ts
+bun run test                                                    # in the repo root: vitest, all packages
 IP_ROOMS_10MIN=1000 IP_CONNECTS_10MIN=1000 node src/main.ts   # и в другом окне:
 node ../test/e2e.mjs --url ws://127.0.0.1:8766
 ```

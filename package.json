@@ -11,12 +11,13 @@
     "lint": "oxlint",
     "fmt": "oxfmt",
     "typecheck": "bun run --filter '*' check",
-    "test": "bun run --filter '*' test",
+    "test": "vitest run",
     "check": "bun run typecheck && oxlint && oxfmt --check && bun run test"
   },
   "devDependencies": {
     "oxfmt": "^0.82.0",
     "oxlint": "^1.97.0",
-    "typescript": "^5.7.0"
+    "typescript": "^5.7.0",
+    "vitest": "^5.1.2"
   }
 }
