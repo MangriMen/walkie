@@ -272,6 +272,32 @@ function customId(repo: string): string {
   return BUILTIN.some(b => b.id === id) ? `hf--${id}` : id
 }
 
+const FOLD_BYTES = 16 << 20
+
+/**
+ * Reads a response body into a Blob. The chunks are folded into the Blob every FOLD_BYTES, so the page never holds
+ * more than that in its own memory (a model file is up to a few hundred MB; the browser keeps big Blobs outside the
+ * JS heap, and the last `new Blob(allChunks)` would copy the whole file once more).
+ */
+export async function readToBlob(reader: ReadableStreamDefaultReader<Uint8Array>, onBytes?: (n: number) => void): Promise<Blob> {
+  let blob = new Blob()
+  let parts: Uint8Array[] = []
+  let held = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    parts.push(value)
+    held += value.length
+    onBytes?.(value.length)
+    if (held >= FOLD_BYTES) {
+      blob = new Blob([blob, ...(parts as BlobPart[])])
+      parts = []
+      held = 0
+    }
+  }
+  return parts.length ? new Blob([blob, ...(parts as BlobPart[])]) : blob
+}
+
 /**
  * Fetch every file of the model and store it as a Blob (the worker reads it back with blob.arrayBuffer()).
  * progress: 0..1. The marker is dropped first and written last; on abort or error the files already written
@@ -287,17 +313,10 @@ export async function downloadModel(m: ModelInfo, progress: (frac: number) => vo
     for (const role of rolesOf(m.kind)) {
       const res = await fetch(urls[role], { signal })
       if (!res.ok || !res.body) throw new Error(`${role}: not found (HTTP ${res.status})`)
-      let parts: Uint8Array[] = []
-      const reader = res.body.getReader()
-      for (;;) {
-        const { done: end, value } = await reader.read()
-        if (end) break
-        parts.push(value)
-        done += value.length
+      const blob = await readToBlob(res.body.getReader(), n => {
+        done += n
         progress(Math.min(1, done / m.bytes))
-      }
-      const blob = new Blob(parts as BlobPart[])
-      parts = [] // the chunks are in the Blob now
+      })
       await putFile(m.id, role, blob)
     }
     await putFile(m.id, DONE, '1')
