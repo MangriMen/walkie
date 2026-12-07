@@ -68,6 +68,31 @@ function rig() {
   }
 }
 
+// cancel from the glasses menu
+{
+  const { ptt, log } = rig()
+  ptt.toggle(true)
+  await sleep(1300)
+  ptt.cancel()
+  ok(ptt.phase === 'idle' && log.cancelled === 1 && log.mic.join() === 'true,false' && log.notes.at(-1) === t('recCancelled'), 'cancel during a recording: mic off, nothing recognized')
+  ptt.toggle(true)
+  await sleep(1300)
+  ptt.toggle(true)
+  ok(ptt.phase === 'stt', 'a new recording works after a cancel')
+  ptt.cancel()
+  ptt.onText('Привет')
+  ok(ptt.phase === 'idle' && log.said.length === 0, 'cancel while transcribing: the answer is dropped')
+  ptt.cancel()
+  ok(ptt.phase === 'idle', 'cancel with nothing to cancel does nothing')
+}
+
+// the glasses menu labels fit the 32 bytes the glasses allow, in both languages
+for (const l of ['en', 'ru'] as const) {
+  setLangPref(l)
+  for (const k of ['menuLive', 'menuCancel'] as const) ok(new TextEncoder().encode(t(k)).length <= 32, `menu label ${k} (${l}) is ${new TextEncoder().encode(t(k)).length} bytes`)
+}
+setLangPref('en')
+
 // language and clock
 {
   setLangPref('ru')

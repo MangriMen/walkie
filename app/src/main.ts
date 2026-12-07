@@ -4,7 +4,7 @@ import { startLocalStt } from './asr/localStt'
 import { langLabel } from './asr/modelStore'
 import { checkRelayUrl, KEY_RE, relayUrl, startRelay, type RelayClient, type RelayMsg } from './relay'
 import { cryptoInfo, deriveRoom, secretOk } from './crypto'
-import { t, tr, onI18n, getScrollPref } from './i18n'
+import { t, tr, onI18n } from './i18n'
 import { createPtt } from './ptt'
 import { queued, createPage, createDisplay } from './glasses'
 import { speech, mountSpeechSettings } from './speechSettings'
@@ -48,7 +48,12 @@ const ptt = createPtt({
 })
 
 // Remembered, so a speech model becoming ready does not clear this error (see startStt).
-const pageError = await createPage(bridge, t('noRoom'))
+const MENU_LIVE = 1
+const MENU_CANCEL = 2
+const pageError = await createPage(bridge, t('noRoom'), [
+  { id: MENU_LIVE, name: t('menuLive') },
+  { id: MENU_CANCEL, name: t('menuCancel') },
+])
 if (pageError) {
   sttError = pageError
   updateStatus()
@@ -67,7 +72,7 @@ function header(): string {
   }
   return `#${roomLabel} ${conn === 'connecting' ? t('gConnecting') : msg(conn)}`
 }
-const display = createDisplay(bridge, header, feed, () => getScrollPref() === 'smooth')
+const display = createDisplay(bridge, header, feed)
 booted = true
 if (earlyError !== null) onError(earlyError)
 
@@ -323,6 +328,18 @@ const unsubscribe = bridge.onEvenHubEvent(event => {
   const sysType = eventTypeOf(event.sysEvent)
   const textType = eventTypeOf(event.textEvent)
 
+  // The glasses menu (tap then long press): fire-and-forget actions
+  const menuId = event.menuItemClickEvent?.itemID
+  if (menuId === MENU_LIVE) {
+    display.follow()
+    return
+  }
+  if (menuId === MENU_CANCEL) {
+    ptt.cancel()
+    setState({ note: t('recCancelled') })
+    return
+  }
+
   if (sysType === OsEventTypeList.DOUBLE_CLICK_EVENT || textType === OsEventTypeList.DOUBLE_CLICK_EVENT) {
     bridge.shutDownPageContainer(1)
     return
@@ -333,12 +350,11 @@ const unsubscribe = bridge.onEvenHubEvent(event => {
     return
   }
 
-  // Swipe on the temple (text container): scroll the message window. Checked on the glasses: a swipe from the
-  // back of the head to the forehead (SCROLL_TOP_EVENT) reads older lines, as in the native apps.
-  // In smooth mode the firmware scrolls the text itself; the events are still logged to see whether they arrive.
+  // Swipe on the temple: the firmware scrolls the page itself and sends these events only when the reader hits the
+  // edge of the text (checked on the glasses). The rows run newest first, so SCROLL_BOTTOM_EVENT (the bottom edge)
+  // means "older". Which type is which is a guess from the names: if it is the wrong way round, swap them here.
   if (textType === OsEventTypeList.SCROLL_TOP_EVENT || textType === OsEventTypeList.SCROLL_BOTTOM_EVENT) {
-    if (getScrollPref() === 'smooth') console.log('swipe event in smooth mode:', textType)
-    else display.scroll(textType === OsEventTypeList.SCROLL_TOP_EVENT ? 1 : -1)
+    display.edge(textType === OsEventTypeList.SCROLL_BOTTOM_EVENT ? 'older' : 'newer')
     return
   }
 

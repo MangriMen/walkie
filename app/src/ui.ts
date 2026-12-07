@@ -1,7 +1,7 @@
 import { generateSecret, secretOk } from './crypto'
 import { LANG_NAMES, langLabel, parseRepo } from './asr/modelStore'
 import { errText } from './util'
-import { t, hasKey, clockText, onI18n, getLangPref, setLangPref, getClockPref, setClockPref, getScrollPref, setScrollPref, type LangPref, type ClockPref, type ScrollPref } from './i18n'
+import { t, hasKey, clockText, onI18n, getLangPref, setLangPref, getClockPref, setClockPref, type LangPref, type ClockPref } from './i18n'
 
 export type Status = 'connecting' | 'listening' | 'paused' | 'error'
 
@@ -104,13 +104,6 @@ export function mountUi() {
             <button type="button" role="radio" data-v="24" data-i18n="h24"></button>
           </div>
         </div>
-        <div class="seg-wrap">
-          <span class="seg-label" data-i18n="scroll"></span>
-          <div class="seg" id="scrollSeg" role="radiogroup" data-i18n-aria="scroll">
-            <button type="button" role="radio" data-v="lines" data-i18n="scrollLines"></button>
-            <button type="button" role="radio" data-v="smooth" data-i18n="scrollSmooth"></button>
-          </div>
-        </div>
       </dialog>
     </main>
   `
@@ -139,7 +132,6 @@ export function mountUi() {
   }
   app.querySelectorAll<HTMLButtonElement>('#langSeg button').forEach(b => (b.onclick = () => setLangPref(b.dataset.v as LangPref)))
   app.querySelectorAll<HTMLButtonElement>('#clockSeg button').forEach(b => (b.onclick = () => setClockPref(b.dataset.v as ClockPref)))
-  app.querySelectorAll<HTMLButtonElement>('#scrollSeg button').forEach(b => (b.onclick = () => setScrollPref(b.dataset.v as ScrollPref)))
   onI18n(applyStatic)
   applyStatic()
   injectStyles()
@@ -153,7 +145,7 @@ function applyStatic() {
   document.querySelectorAll<HTMLElement>('[data-i18n-aria]').forEach(e => e.setAttribute('aria-label', t(e.dataset.i18nAria as never)))
   const hint = document.querySelector<HTMLElement>('#hint')
   if (hint && !hint.classList.contains('err')) hint.textContent = t('hint')
-  for (const [id, now] of [['#langSeg', getLangPref()], ['#clockSeg', getClockPref()], ['#scrollSeg', getScrollPref()]] as const)
+  for (const [id, now] of [['#langSeg', getLangPref()], ['#clockSeg', getClockPref()]] as const)
     document.querySelectorAll<HTMLElement>(`${id} button`).forEach(b => {
       b.classList.toggle('on', b.dataset.v === now)
       b.setAttribute('aria-checked', String(b.dataset.v === now))

@@ -24,9 +24,6 @@ const EN = {
   auto: 'Auto',
   h12: '12 h',
   h24: '24 h',
-  scroll: 'Glasses scrolling',
-  scrollLines: 'Long history',
-  scrollSmooth: 'Smooth (experimental)',
   done: 'Done',
   // speech sheet
   speechTitle: 'Speech recognition',
@@ -93,6 +90,9 @@ const EN = {
   downloadOnPhone: 'download speech model on phone',
   loadingModel: 'loading speech model…',
   recCancelled: 'recording cancelled',
+  recLimit: 'recording stopped: 2 min limit',
+  menuLive: 'Latest messages',
+  menuCancel: 'Cancel recording',
   recCancelledModel: 'recording cancelled: model changed',
   noAnswer: 'no answer, try again',
   nothingHeard: '(nothing heard)',
@@ -144,9 +144,6 @@ const RU: Record<Key, string> = {
   auto: 'Авто',
   h12: '12 ч',
   h24: '24 ч',
-  scroll: 'Прокрутка на очках',
-  scrollLines: 'Длинная история',
-  scrollSmooth: 'Плавная (эксперимент)',
   done: 'Готово',
   speechTitle: 'Распознавание речи',
   speechSub: 'Распознавание идёт на этом телефоне, без интернета. Модель скачивается один раз.',
@@ -207,6 +204,9 @@ const RU: Record<Key, string> = {
   downloadOnPhone: 'скачайте модель речи на телефоне',
   loadingModel: 'загружаю модель речи…',
   recCancelled: 'запись отменена',
+  recLimit: 'запись остановлена: лимит 2 мин',
+  menuLive: 'К новым',
+  menuCancel: 'Отменить запись',
   recCancelledModel: 'запись отменена: сменилась модель',
   noAnswer: 'нет ответа, повторите',
   nothingHeard: '(ничего не слышно)',
@@ -237,8 +237,6 @@ const RU: Record<Key, string> = {
 export type Lang = 'en' | 'ru'
 export type LangPref = 'auto' | Lang
 export type ClockPref = 'auto' | '12' | '24'
-/** lines: our own window over the whole feed, stepped by lines; smooth: the firmware scrolls (about 2000 characters). */
-export type ScrollPref = 'lines' | 'smooth'
 
 const load = (k: string) => {
   try {
@@ -255,17 +253,10 @@ const save = (k: string, v: string) => {
 
 let langPref: LangPref = (['en', 'ru'] as const).find(l => l === load('uiLang')) ?? 'auto'
 let clockPref: ClockPref = (['12', '24'] as const).find(c => c === load('clock')) ?? 'auto'
-let scrollPref: ScrollPref = load('scroll') === 'smooth' ? 'smooth' : 'lines'
 const listeners = new Set<() => void>()
 
 export const getLangPref = () => langPref
 export const getClockPref = () => clockPref
-export const getScrollPref = () => scrollPref
-export function setScrollPref(p: ScrollPref) {
-  scrollPref = p
-  save('scroll', p)
-  listeners.forEach(f => f())
-}
 /** The language in use: the choice, or the WebView's when the choice is "auto". */
 export const lang = (): Lang => (langPref !== 'auto' ? langPref : (globalThis.navigator?.language ?? 'en').toLowerCase().startsWith('ru') ? 'ru' : 'en')
 

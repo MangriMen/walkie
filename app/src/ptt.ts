@@ -30,6 +30,8 @@ export interface Ptt {
   onText(raw: string): void
   /** The recognizer failed: back to idle, mic off. Silent: the caller redraws. */
   fail(): void
+  /** Drops a recording in progress or a transcript being made (the glasses menu "cancel"). Nothing is sent. */
+  cancel(): void
   /** Leaving the room: drop a recording in progress, stop waiting for a transcript. Silent: the caller redraws. */
   leave(): void
 }
@@ -42,11 +44,16 @@ const WATCHDOG_MS = 20000
 // without recognizing it, because silence makes the models invent words ("Okay."). Tune here if real one-word
 // answers get lost.
 const MIN_REC_MS = 1200
+// One message is at most 500 characters (about 75 words); slow speech takes up to a minute or two. A recording still running after
+// this is forgotten about (a mic left on). It is stopped and transcribed like a stop tap, not thrown away.
+const MAX_REC_MS = 120000
 
 export function createPtt(d: PttDeps): Ptt {
   let phase: Phase = 'idle'
   let watchdog: number | undefined
   let startedAt = 0
+  let recTimer: number | undefined
+  let limitHit = false
   // Captured when recording stops: switching rooms meanwhile must not redirect the text.
   let outbox: Outbox | null = null
 
@@ -64,11 +71,18 @@ export function createPtt(d: PttDeps): Ptt {
       const starting = phase !== 'rec'
       if (starting && !online) return // header says offline; do not record what cannot be sent
       d.mic(starting)
+      clearTimeout(recTimer)
       if (starting) {
         startedAt = performance.now()
+        limitHit = false
         clearTimeout(watchdog)
         d.recognizer()?.begin()
         set('rec')
+        recTimer = window.setTimeout(() => {
+          if (phase !== 'rec') return
+          limitHit = true
+          this.toggle(true)
+        }, MAX_REC_MS)
       } else if (performance.now() - startedAt < MIN_REC_MS) {
         d.recognizer()?.cancel()
         set('idle', t('tooShort'))
@@ -91,14 +105,28 @@ export function createPtt(d: PttDeps): Ptt {
       // A late answer (after the watchdog gave up) is still sent, but must not disturb a newer recording.
       if (phase !== 'stt') return
       clearTimeout(watchdog)
-      set('idle', !text ? t('nothingHeard') : sent ? '' : t('offlineNotSent'))
+      set('idle', !text ? t('nothingHeard') : sent ? (limitHit ? t('recLimit') : '') : t('offlineNotSent'))
+    },
+    cancel() {
+      if (phase === 'rec') {
+        clearTimeout(recTimer)
+        d.mic(false)
+        d.recognizer()?.cancel()
+        set('idle', t('recCancelled'))
+      } else if (phase === 'stt') {
+        outbox = null // the answer, when it comes, is dropped
+        clearTimeout(watchdog)
+        set('idle', t('recCancelled'))
+      }
     },
     fail() {
+      clearTimeout(recTimer)
       clearTimeout(watchdog)
       if (phase === 'rec') d.mic(false)
       phase = 'idle'
     },
     leave() {
+      clearTimeout(recTimer)
       if (phase === 'rec') {
         d.mic(false)
         d.recognizer()?.cancel() // the transcript of a half-said phrase is dropped
