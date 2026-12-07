@@ -29,7 +29,7 @@ On the phone, PBKDF2-SHA256 (600 000 rounds) and HKDF turn the secret into the r
 
 Not provided: forward secrecy (anyone with the secret reads the room's history), sender authentication between members (the key is shared), and the relay operator can delay or drop messages. Metadata is visible.
 
-Behaviour: tap to record, tap again to send. Long text goes out as several messages of at most 500 characters. A new member gets up to 100 messages of history. The last member leaving deletes the room; after a dropped connection it lives 5 minutes.
+Behaviour: tap to record, tap again to send. Long text goes out as several messages of at most 500 characters. A new member gets up to 100 messages of history. The last member leaving deletes the room at once; after a dropped connection it is deleted 5 minutes later. If a connection dies without any close signal and nobody comes back, the encrypted history can stay on the Cloudflare relay until someone next connects to that room (a timer that prevented it would cost one written row per tick; the free plan allows 100 000 a day).
 
 ## Server address
 
