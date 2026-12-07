@@ -65,7 +65,9 @@ export function createRoom({ bridge, status, messages, ptt, display }: RoomDeps)
     if (stale()) return
     state.roomLabel = keys.check
 
-    const { uid, name } = await userInfo
+    const info = await userInfo
+    const uid = Number(info.uid) || 0 // the simulator returns the id as a string: the cipher wants a number
+    const name = info.name
     state.myUid = uid // also when getUserInfo failed: our own messages must still be recognised as ours
     if (stale()) return // a later join or Leave won: it must not be overwritten in the storage
     store('room', code)
