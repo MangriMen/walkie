@@ -2,6 +2,7 @@
 import { type EvenAppBridge, TextContainerUpgrade } from '@evenrealities/even_hub_sdk'
 import { pxTruncate } from '@evenrealities/pretext'
 import type { RelayMsg } from '../room/relay'
+import { t } from '../shared/i18n'
 import { type MenuItem, rebuildPage } from './page'
 import { queued } from './queue'
 import { INNER_W, bytes, cutBytes, rowsOf } from './rows'
@@ -103,7 +104,8 @@ export function createDisplay(bridge: EvenAppBridge, header: () => string, feed:
       }
       lastNewest = feed[feed.length - 1]
       if (top < 0) {
-        write('head', header())
+        // the feed reads newest first: with two messages or more the header says where the older ones are
+        write('head', feed.length > 1 ? `${header()} · ${t('olderBelow')}` : header())
         write('body', all.slice(0, VIEW).join('\n') || ' ')
       } else {
         write('head', `${header()} · -${top}${pending ? ` · +${pending}` : ''}`)

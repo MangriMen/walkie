@@ -1,6 +1,7 @@
 // Text into display rows: wrapping by pixel width (the glasses font), cleaning of untrusted text, UTF-8 byte counts.
 import { getTextWidth } from '@evenrealities/pretext'
 import type { RelayMsg } from '../room/relay'
+import { clockText } from '../shared/i18n'
 
 /** Padding of both text containers on the glasses. */
 export const PAD = 4
@@ -42,15 +43,17 @@ const CONTROL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
 const CONTROL_KEEP_NL = /(?!\n)[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
 const clean = (text: string, keepNl = false) => text.replace(keepNl ? CONTROL_KEEP_NL : CONTROL, ' ')
 
-const rowsCache = new WeakMap<RelayMsg, string[]>()
+// The clock is part of the rows, so a change of the time format must not serve rows built with the old one.
+const rowsCache = new WeakMap<RelayMsg, { time: string; rows: string[] }>()
 export function rowsOf(m: RelayMsg): string[] {
-  let rows = rowsCache.get(m)
-  if (!rows) {
+  const time = clockText(m.ts)
+  let hit = rowsCache.get(m)
+  if (!hit || hit.time !== time) {
     const name = clean(m.name).slice(0, 10)
-    rows = wrap(`${name}: ${clean(m.text, true)}`, INNER_W)
-    rowsCache.set(m, rows)
+    hit = { time, rows: wrap(`${time} ${name}: ${clean(m.text, true)}`, INNER_W) }
+    rowsCache.set(m, hit)
   }
-  return rows
+  return hit.rows
 }
 
 const encoder = new TextEncoder()

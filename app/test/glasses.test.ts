@@ -54,7 +54,7 @@ const num = (line: string) => Number(line.match(/(\d+)$/)![1])
   d.schedule()
   await sleep(500)
   ok(
-    head() === 'HEAD' && lines().length === 8 && num(lines()[0]) === 20 && num(lines()[7]) === 13,
+    head() === 'HEAD · older ▼' && lines().length === 8 && num(lines()[0]) === 20 && num(lines()[7]) === 13,
     'live page: 8 newest rows, newest first, header in its own container',
   )
   d.edge('newer')
@@ -73,7 +73,7 @@ const num = (line: string) => Number(line.match(/(\d+)$/)![1])
   d.edge('newer')
   await sleep(500)
   ok(
-    head() === 'HEAD' && lines().length === 8 && num(lines()[0]) === 20,
+    head() === 'HEAD · older ▼' && lines().length === 8 && num(lines()[0]) === 20,
     '"newer" from the first history page is back on the live page',
   )
   d.edge('older')
@@ -82,7 +82,7 @@ const num = (line: string) => Number(line.match(/(\d+)$/)![1])
   ok(head() === 'HEAD · -5', 'two events in a row flip once (pause between flips)')
   d.follow()
   await sleep(500)
-  ok(head() === 'HEAD' && num(lines()[0]) === 20, 'follow goes back to the live page')
+  ok(head() === 'HEAD · older ▼' && num(lines()[0]) === 20, 'follow goes back to the live page')
 }
 
 // a long feed: pages are limited in bytes and overlap
@@ -129,7 +129,7 @@ const num = (line: string) => Number(line.match(/(\d+)$/)![1])
   ok(bodyWrites() === n && head() === 'H · -6 · +1', 'a message dropped from the end does not move it')
   d.follow()
   await sleep(500)
-  ok(head() === 'H' && lines()[0].endsWith('новое'), 'follow shows the new message first')
+  ok(head() === 'H · older ▼' && lines()[0].endsWith('новое'), 'follow shows the new message first')
   d.edge('older')
   await sleep(500)
   feed.length = 0
@@ -137,6 +137,16 @@ const num = (line: string) => Number(line.match(/(\d+)$/)![1])
   d.schedule()
   await sleep(500)
   ok(head() === 'H' && lines().length === 1 && lines()[0].includes('после сброса'), 'after a feed reset the live page is shown')
+}
+
+// the time opens every message; one message needs no "older" hint
+{
+  const feed = [msg('привет')]
+  const d = createDisplay(bridge, () => 'H', feed)
+  d.schedule()
+  await sleep(300)
+  ok(/^\d{1,2}:\d{2}( [AP]M)? Ann: привет$/.test(lines()[0]), `a row starts with the time (${lines()[0]})`)
+  ok(head() === 'H', 'one message: no "older" hint in the header')
 }
 
 // untrusted text
