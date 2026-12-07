@@ -3,8 +3,8 @@
 // close, room timers. A drop tells the others and leaves the room to its timer.
 import type { IncomingMessage } from 'node:http'
 import type { WebSocket } from 'ws'
-import { checkEntry, keyCheck, offeredProtocols, roomParam } from '../../relay-core/src/entry.ts'
-import { type AdmissionGate, budgetAtt } from '../../relay-core/src/gate.ts'
+import { checkEntry, ipKey, keyCheck, offeredProtocols, roomParam } from '../../relay-core/src/entry.ts'
+import { type AdmissionGate, TRUSTED_FACTOR, budgetAtt } from '../../relay-core/src/gate.ts'
 import { maxSockets, utcDay } from '../../relay-core/src/limits.ts'
 import { CLOSE_BUSY, errorFrame, membersFrame } from '../../relay-core/src/protocol.ts'
 import { type Result, fanOut, handleFrame, newAtt } from '../../relay-core/src/room.ts'
@@ -20,6 +20,7 @@ const send = (ws: WebSocket, o: unknown) => {
 export function connectionHandler(cfg: Config, gate: AdmissionGate, rooms: Rooms, stats: Stats) {
   const { limits } = cfg
   const roomSockets = maxSockets(limits) // per room, joined or not
+  const open = new Map<string, number>() // ip key -> sockets open now (gate.admit counts connection attempts, not these)
 
   /** A browser sees only "1006" for an HTTP refusal, so: accept, say why, close with a 44xx code. */
   function refuse(ws: WebSocket, message: string, code: number) {
@@ -39,6 +40,10 @@ export function connectionHandler(cfg: Config, gate: AdmissionGate, rooms: Rooms
     const busy = gate.admit(ip, id, now, limits, key)
     if (busy) return refuse(ws, busy.message, busy.code)
     if ((rooms.get(id)?.conns.size ?? 0) >= roomSockets) return refuse(ws, 'room is full', CLOSE_BUSY)
+    const ipk = ipKey(ip)
+    if ((open.get(ipk) ?? 0) >= cfg.ipSockets * (key === 'ok' ? TRUSTED_FACTOR : 1))
+      return refuse(ws, 'too many open connections', CLOSE_BUSY)
+    open.set(ipk, (open.get(ipk) ?? 0) + 1)
     stats.connects++
 
     const room = rooms.open(id)
@@ -76,6 +81,9 @@ export function connectionHandler(cfg: Config, gate: AdmissionGate, rooms: Rooms
       )
     })
     ws.on('close', () => {
+      const n = (open.get(ipk) ?? 1) - 1
+      if (n > 0) open.set(ipk, n)
+      else open.delete(ipk)
       room.conns.delete(conn)
       if (conn.att.joined) {
         room.lastDrop = Date.now()

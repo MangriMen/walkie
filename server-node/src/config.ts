@@ -4,7 +4,7 @@
 //   a key and without it the relay listens on 127.0.0.1 only)  TRUST_PROXY (proxy IPs whose X-Forwarded-For is
 //   believed; 1 = loopback)  ALLOWED_ORIGINS (comma list, empty = any)  STATIC_DIR (serve a built page over HTTP)
 //   and the limits MAX_ROOM_USERS, MAX_FRAME_BYTES, MAX_CIPHER, MAX_ROOM_MSGS_DAY, IP_CONNECTS_10MIN, IP_ROOMS_10MIN,
-//   DAILY_CONNECT_CAP and IP_MSGS_DAY (both off unless set), ...
+//   DAILY_CONNECT_CAP and IP_MSGS_DAY (both off unless set), IP_SOCKETS (open sockets per IP, 50), ...
 import { KEY_MIN, KEY_RE, commaList } from '../../relay-core/src/entry.ts'
 import { type Limits, limitsFrom } from '../../relay-core/src/limits.ts'
 import { plainIp } from './clientIp.ts'
@@ -17,9 +17,12 @@ export interface Config {
   origins: string[]
   proxies: string[] // peers whose X-Forwarded-For is believed
   staticDir?: string
+  ipSockets: number // open sockets from one IP (x TRUSTED_FACTOR with a valid access key); the file descriptors are the Node relay's scarce resource
   limits: Limits
 }
 
+const positive = (v: string | undefined, fallback: number) =>
+  Number.isInteger(Number(v)) && Number(v) > 0 ? Number(v) : fallback
 const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost'])
 
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
@@ -55,6 +58,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     // TRUST_PROXY=1 = a proxy on this machine, or a comma list of their IPs
     proxies: env.TRUST_PROXY === '1' ? ['127.0.0.1', '::1'] : commaList(env.TRUST_PROXY).map(plainIp),
     staticDir: env.STATIC_DIR,
+    ipSockets: positive(env.IP_SOCKETS, 50),
     limits,
   }
 }

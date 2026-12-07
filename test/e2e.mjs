@@ -3,6 +3,7 @@
 // Usage: node test/e2e.mjs [--url ws://127.0.0.1:8766] [--key KEY] [--only gate]
 //   --key   the relay runs with RELAY_KEY=KEY, or set RELAY_KEY in the environment instead of the flag (also tests refusals without/with a wrong key)
 //   --only gate   run only the per-IP admission test; start the relay with IP_ROOMS_10MIN=3 for it
+//   --only sockets run only the open-sockets-per-IP test (Node relay); start the relay with IP_SOCKETS=3 for it
 //   --only idle   run only the dead-socket test; start the relay with IDLE_MS=2000 UNJOINED_MS=1000 for it
 //   --only budget run only the per-IP daily message budget test; start a fresh relay with IP_MSGS_DAY=3 for it
 // Run the main suite against a relay with generous limits (IP_ROOMS_10MIN=1000 IP_CONNECTS_10MIN=1000).
@@ -88,6 +89,23 @@ if (only === 'gate') {
     results.some(r => r && r.startsWith('too many')),
     'one IP cannot open unlimited rooms (readable reason)',
   )
+  console.log(fails ? `${fails} FAILED` : 'OK')
+  process.exit(fails ? 1 : 0)
+}
+
+if (only === 'sockets') {
+  // Node relay only (Cloudflare has no such limit): IP_SOCKETS=3, x4 with a valid key
+  const cap = key ? 12 : 3
+  const held = []
+  for (let i = 0; i < cap; i++) held.push(await open(room(), { noJoin: true }))
+  const over = await refused(room())
+  ok(over === 'too many open connections', `socket number ${cap + 1} from one IP is refused with a reason (${over})`)
+  held[0].ws.close()
+  await sleep(300)
+  const again = await open(room(), { uid: 5 })
+  ok((await again.next())?.type === 'joined', 'a closed socket frees its place')
+  for (const c of held) c.ws.close()
+  again.ws.close()
   console.log(fails ? `${fails} FAILED` : 'OK')
   process.exit(fails ? 1 : 0)
 }
