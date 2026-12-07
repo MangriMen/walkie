@@ -6,7 +6,7 @@
   "min_sdk_version": "0.0.16",
   "entrypoint": "index.html",
   "permissions": [
-    { "name": "network", "desc": "Chat through the relay server and download speech models.", "whitelist": ["ws://192.0.2.10:8766", "https://huggingface.co", "https://us.aws.cdn.hf.co"] },
+    { "name": "network", "desc": "Chat through the relay server and download speech models.", "whitelist": ["wss://walkie-relay.mangrimen.workers.dev", "ws://192.0.2.10:8766", "https://huggingface.co", "https://us.aws.cdn.hf.co"] },
     { "name": "g2-microphone", "desc": "Capture audio from the glasses mic for speech recognition." }
   ],
   "supported_languages": ["en"]
