@@ -45,6 +45,7 @@ const msg = (text: string, name = 'Ann') => ({ uid: 1, name, text, ts: 0 })
 const body = () => writes.filter(w => w.id === 1).at(-1)!.content
 const head = () => writes.filter(w => w.id === 2).at(-1)!.content
 const bodyWrites = () => writes.filter(w => w.id === 1).length
+const hint = (h: string) => h.replace(/\s+/g, ' ') // the hint sits at the far end, padded by spaces
 const lines = () => body().split('\n')
 const num = (line: string) => Number(line.match(/(\d+)$/)![1])
 
@@ -54,7 +55,7 @@ const num = (line: string) => Number(line.match(/(\d+)$/)![1])
   d.schedule()
   await sleep(500)
   ok(
-    head() === 'HEAD · older ▼' && lines().length === 8 && num(lines()[0]) === 20 && num(lines()[7]) === 13,
+    hint(head()) === 'HEAD older ▼' && lines().length === 8 && num(lines()[0]) === 20 && num(lines()[7]) === 13,
     'live page: 8 newest rows, newest first, header in its own container',
   )
   d.edge('newer')
@@ -73,7 +74,7 @@ const num = (line: string) => Number(line.match(/(\d+)$/)![1])
   d.edge('newer')
   await sleep(500)
   ok(
-    head() === 'HEAD · older ▼' && lines().length === 8 && num(lines()[0]) === 20,
+    hint(head()) === 'HEAD older ▼' && lines().length === 8 && num(lines()[0]) === 20,
     '"newer" from the first history page is back on the live page',
   )
   d.edge('older')
@@ -82,7 +83,7 @@ const num = (line: string) => Number(line.match(/(\d+)$/)![1])
   ok(head() === 'HEAD · -5', 'two events in a row flip once (pause between flips)')
   d.follow()
   await sleep(500)
-  ok(head() === 'HEAD · older ▼' && num(lines()[0]) === 20, 'follow goes back to the live page')
+  ok(hint(head()) === 'HEAD older ▼' && num(lines()[0]) === 20, 'follow goes back to the live page')
 }
 
 // a long feed: pages are limited in bytes and overlap
@@ -129,7 +130,7 @@ const num = (line: string) => Number(line.match(/(\d+)$/)![1])
   ok(bodyWrites() === n && head() === 'H · -6 · +1', 'a message dropped from the end does not move it')
   d.follow()
   await sleep(500)
-  ok(head() === 'H · older ▼' && lines()[0].endsWith('новое'), 'follow shows the new message first')
+  ok(hint(head()) === 'H older ▼' && lines()[0].endsWith('новое'), 'follow shows the new message first')
   d.edge('older')
   await sleep(500)
   feed.length = 0
@@ -147,6 +148,16 @@ const num = (line: string) => Number(line.match(/(\d+)$/)![1])
   await sleep(300)
   ok(/^\d{1,2}:\d{2}( [AP]M)? Ann: привет$/.test(lines()[0]), `a row starts with the time (${lines()[0]})`)
   ok(head() === 'H', 'one message: no "older" hint in the header')
+}
+
+{
+  const { rightAligned } = await import('../src/glasses/display')
+  const line = rightAligned('#G2TA EN · tap to talk', 'older ▼')
+  ok(
+    line.endsWith('older ▼') && getTextWidth(line) <= INNER_W && getTextWidth(line) > INNER_W - 12,
+    `the hint is at the right edge (${Math.round(getTextWidth(line))} of ${INNER_W} px)`,
+  )
+  ok(rightAligned('x'.repeat(60), 'older ▼') === 'x'.repeat(60), 'no room: the hint is dropped, the left text stays whole')
 }
 
 // untrusted text

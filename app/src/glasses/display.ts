@@ -1,6 +1,6 @@
 // The glasses display: draws the messages (newest first) into the body container and the status into the header.
 import { type EvenAppBridge, TextContainerUpgrade } from '@evenrealities/even_hub_sdk'
-import { pxTruncate } from '@evenrealities/pretext'
+import { getTextWidth, pxTruncate } from '@evenrealities/pretext'
 import type { RelayMsg } from '../room/relay'
 import { t } from '../shared/i18n'
 import { type MenuItem, rebuildPage } from './page'
@@ -26,6 +26,12 @@ const FLIP_PAUSE = 350 // ms between two page flips: one swipe can bounce more t
  * While a history page is open new messages are not written (that would throw the reader to the top): the header
  * counts them, and the page is rewritten when the reader comes back.
  */
+/** `left` and `right` in one line, `right` at the far end (spaces by pixel width); dropped when there is no room for it. */
+export function rightAligned(left: string, right: string): string {
+  const gap = Math.floor((INNER_W - getTextWidth(left) - getTextWidth(right)) / getTextWidth(' '))
+  return gap >= 2 ? `${left}${' '.repeat(gap)}${right}` : left
+}
+
 export function createDisplay(bridge: EvenAppBridge, header: () => string, feed: readonly RelayMsg[]) {
   let renderTimer: number | null = null
   const lastText = { body: '', head: '' }
@@ -105,7 +111,7 @@ export function createDisplay(bridge: EvenAppBridge, header: () => string, feed:
       lastNewest = feed[feed.length - 1]
       if (top < 0) {
         // the feed reads newest first: with two messages or more the header says where the older ones are
-        write('head', feed.length > 1 ? `${header()} · ${t('olderBelow')}` : header())
+        write('head', feed.length > 1 ? rightAligned(header(), t('olderBelow')) : header())
         write('body', all.slice(0, VIEW).join('\n') || ' ')
       } else {
         write('head', `${header()} · -${top}${pending ? ` · +${pending}` : ''}`)
@@ -142,8 +148,8 @@ export function createDisplay(bridge: EvenAppBridge, header: () => string, feed:
         }
       } else {
         if (top < 0) return
-        const t = top - (VIEW - OVERLAP)
-        top = t > 0 ? t : -1
+        const prev = top - (VIEW - OVERLAP)
+        top = prev > 0 ? prev : -1
         if (top < 0) pending = 0
       }
       flipAt = now
