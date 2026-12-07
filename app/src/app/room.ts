@@ -84,6 +84,9 @@ export function createRoom({ bridge, status, messages, ptt, display }: RoomDeps)
       onNotice(message) {
         if (!stale() && message) status.set({ note: tr(message) })
       },
+      onUndelivered() {
+        if (!stale()) status.set({ note: t('notDelivered') })
+      },
       onMembers(n) {
         if (!stale()) state.members = n
       },

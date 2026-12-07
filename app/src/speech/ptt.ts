@@ -38,8 +38,10 @@ export interface Ptt {
 
 // The last audio frames are still in flight over BLE when the stop tap arrives: close the utterance a bit later.
 const TAIL_MS = 250
-// Safety net: if the recognizer never answers, unblock the next tap.
+// Safety net: if the recognizer never answers, unblock the next tap. The wait grows with the recording: a slow model
+// on a phone needs more than the length of the audio for a long one (the wasm runs on one thread).
 const WATCHDOG_MS = 20000
+const WATCHDOG_PER_REC = 2 // x the length of the recording
 // A recording shorter than this is an accidental tap pair (about a second in practice), not speech: it is dropped
 // without recognizing it, because silence makes the models invent words ("Okay."). Tune here if real one-word
 // answers get lost.
@@ -92,9 +94,10 @@ export function createPtt(d: PttDeps): Ptt {
         tailTimer = window.setTimeout(() => d.recognizer()?.end(), TAIL_MS)
         outbox = d.outbox()
         set('stt')
+        const wait = Math.max(WATCHDOG_MS, (performance.now() - startedAt) * WATCHDOG_PER_REC)
         watchdog = window.setTimeout(() => {
           if (phase === 'stt') set('idle', t('noAnswer'))
-        }, WATCHDOG_MS)
+        }, wait)
       }
     },
     onText(raw) {
@@ -105,7 +108,10 @@ export function createPtt(d: PttDeps): Ptt {
       const text = noise ? '' : raw.trim()
       const sent = text ? outbox?.say(text) : false
       // A late answer (after the watchdog gave up) is still sent, but must not disturb a newer recording.
-      if (phase !== 'stt') return
+      if (phase !== 'stt') {
+        if (sent && phase === 'idle') d.changed('idle', t('sentLate')) // the watchdog said "no result" before: correct it
+        return
+      }
       clearTimeout(watchdog)
       set('idle', !text ? t('nothingHeard') : sent ? (limitHit ? t('recLimit') : '') : t('offlineNotSent'))
     },

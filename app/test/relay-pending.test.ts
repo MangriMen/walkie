@@ -1,0 +1,101 @@
+// What the relay client does with a message that was said while the link was down. Run: bun run test from the repo root.
+import { expect, test, vi } from 'vitest'
+
+const sockets: FakeWs[] = []
+class FakeWs {
+  static OPEN = 1
+  static CONNECTING = 0
+  readyState = 0
+  sent: string[] = []
+  onopen: (() => void) | null = null
+  onmessage: ((e: { data: string }) => void) | null = null
+  onclose: ((e: { code: number }) => void) | null = null
+  constructor() {
+    sockets.push(this)
+  }
+  send(s: string) {
+    this.sent.push(s)
+  }
+  close() {}
+  open() {
+    this.readyState = 1
+    this.onopen?.()
+  }
+  receive(o: unknown) {
+    this.onmessage?.({ data: JSON.stringify(o) })
+  }
+}
+Object.assign(globalThis, {
+  window: globalThis,
+  WebSocket: FakeWs,
+  location: { host: 'x', protocol: 'http:' },
+  document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' },
+  addEventListener() {},
+  removeEventListener() {},
+})
+Object.defineProperty(globalThis, 'navigator', { value: { language: 'en' }, configurable: true })
+const { startRelay } = await import('../src/room/relay')
+const { deriveRoom, generateSecret } = await import('../src/room/crypto')
+
+const keys = await deriveRoom(generateSecret(), 1000)
+
+function start() {
+  const undelivered: number[] = []
+  sockets.length = 0
+  const client = startRelay({
+    url: 'ws://127.0.0.1:1',
+    keys,
+    key: '',
+    uid: 7,
+    name: 'Ann',
+    onMsg() {},
+    onReset() {},
+    onUndelivered: n => void undelivered.push(n),
+    onState() {},
+  })
+  return { client, undelivered }
+}
+const joined = (ws: FakeWs, epoch = 'e1') => ws.receive({ type: 'joined', epoch, members: 1 })
+const says = (ws: FakeWs) =>
+  ws.sent
+    .map(s => JSON.parse(s))
+    .filter(m => m.type === 'say')
+    .map(m => keys.decrypt(m.c)!)
+
+test('a message resent after a reconnect keeps the time it was said', () => {
+  vi.useFakeTimers()
+  vi.setSystemTime(1_700_000_000_000)
+  const { client } = start()
+  sockets[0].open()
+  joined(sockets[0])
+  expect(client.say('hello')).toBe(true)
+  const first = says(sockets[0])[0]
+  expect(first.s).toBe(1_700_000_000_000)
+
+  sockets[0].onclose?.({ code: 1006 }) // the link drops before the echo
+  vi.advanceTimersByTime(40_000) // reconnect timer (below the 60 s limit)
+  sockets[1].open()
+  joined(sockets[1])
+  const again = says(sockets[1])
+  expect(again.length, 'resent').toBe(1)
+  expect([again[0].t, again[0].c, again[0].s], 'same text, same id, same time').toEqual([first.t, first.c, first.s])
+  vi.useRealTimers()
+})
+
+test('a message older than a minute is dropped and the app is told', () => {
+  vi.useFakeTimers()
+  const { client, undelivered } = start()
+  sockets[0].open()
+  joined(sockets[0])
+  client.say('too late')
+  sockets[0].onclose?.({ code: 1006 })
+  vi.advanceTimersByTime(25_000) // first reconnect attempt (backoff 1 s + jitter) happens early; we are still offline
+  sockets.at(-1)!.readyState = 3
+  vi.advanceTimersByTime(60_000)
+  const last = sockets.at(-1)!
+  last.open()
+  joined(last)
+  expect(says(last), 'not resent').toEqual([])
+  expect(undelivered).toEqual([1])
+  vi.useRealTimers()
+})

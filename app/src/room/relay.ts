@@ -27,6 +27,8 @@ export interface RelayOpts {
   onMembers?(n: number): void
   /** The relay refused something while the link is fine ("slow down", a daily limit): worth telling the user. */
   onNotice?(message: string): void
+  /** Messages that could not be delivered for a minute (offline, then back): they are dropped, not resent. */
+  onUndelivered?(count: number): void
   /**
    * connected = false: `error` is the server's last refusal ('room is full', kept while retrying) or '' when the
    * link just dropped. fatal = no more retries ('bad room code', 'access denied', 'invalid server address').
@@ -125,13 +127,13 @@ export function startRelay(o: RelayOpts): RelayClient {
   let lastTick = Date.now()
   // Says not yet echoed by the server: a half-open socket can swallow one before we notice.
   // They are resent after a reconnect (the server drops duplicates by uid+cid).
-  const pending = new Map<number, { text: string; at: number }>()
+  const pending = new Map<number, { text: string; at: number; s: number }>() // s: when it was said, kept for a resend
   const seen = new Set<string>() // (sender, cid) already shown: a relay could replay a message under a new id
-  const sendSay = (s: WebSocket, cid: number, text: string) =>
-    s.send(
+  const sendSay = (sock: WebSocket, cid: number, text: string, sentAt: number) =>
+    sock.send(
       JSON.stringify({
         type: 'say',
-        c: o.keys.encrypt({ u: o.uid, n: o.name.slice(0, MAX_NAME), t: text, c: cid, s: Date.now() }),
+        c: o.keys.encrypt({ u: o.uid, n: o.name.slice(0, MAX_NAME), t: text, c: cid, s: sentAt }),
         cid,
       }),
     )
@@ -216,10 +218,14 @@ export function startRelay(o: RelayOpts): RelayClient {
         o.onMembers?.(Number(m.members) || 0)
         o.onState(true, '', false)
         const now = Date.now()
+        let dropped = 0
         for (const [cid, p] of pending) {
-          if (now - p.at > 60000) pending.delete(cid)
-          else sendSay(sock, cid, p.text)
+          if (now - p.at > 60000) {
+            pending.delete(cid)
+            dropped++
+          } else sendSay(sock, cid, p.text, p.s)
         }
+        if (dropped) o.onUndelivered?.(dropped)
       } else if (m.type === 'msg') {
         if (m.id <= lastSeenId) return
         lastSeenId = m.id
@@ -277,8 +283,9 @@ export function startRelay(o: RelayOpts): RelayClient {
       if (!joined || ws?.readyState !== WebSocket.OPEN) return false
       for (const part of splitText(text)) {
         const cid = randomCid()
-        pending.set(cid, { text: part, at: Date.now() })
-        sendSay(ws, cid, part)
+        const at = Date.now()
+        pending.set(cid, { text: part, at, s: at })
+        sendSay(ws, cid, part, at)
       }
       return true
     },
