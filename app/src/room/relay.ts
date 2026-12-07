@@ -227,7 +227,7 @@ export function startRelay(o: RelayOpts): RelayClient {
         }
         if (dropped) o.onUndelivered?.(dropped)
       } else if (m.type === 'msg') {
-        if (m.id <= lastSeenId) return
+        if (!Number.isSafeInteger(m.id) || m.id <= lastSeenId) return // an id like 1e300 would silence the room for good
         lastSeenId = m.id
         const p = typeof m.c === 'string' ? o.keys.decrypt(m.c) : null
         if (!p) return console.warn('relay: a message that does not decrypt was dropped') // wrong key, damaged or forged

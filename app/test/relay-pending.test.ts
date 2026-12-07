@@ -41,6 +41,7 @@ const keys = await deriveRoom(generateSecret(), 1000)
 
 function start() {
   const undelivered: number[] = []
+  const got: string[] = []
   sockets.length = 0
   const client = startRelay({
     url: 'ws://127.0.0.1:1',
@@ -48,12 +49,12 @@ function start() {
     key: '',
     uid: 7,
     name: 'Ann',
-    onMsg() {},
+    onMsg: m => void got.push(m.text),
     onReset() {},
     onUndelivered: n => void undelivered.push(n),
     onState() {},
   })
-  return { client, undelivered }
+  return { client, undelivered, got }
 }
 const joined = (ws: FakeWs, epoch = 'e1') => ws.receive({ type: 'joined', epoch, members: 1 })
 const says = (ws: FakeWs) =>
@@ -98,4 +99,18 @@ test('a message older than a minute is dropped and the app is told', () => {
   expect(says(last), 'not resent').toEqual([])
   expect(undelivered).toEqual([1])
   vi.useRealTimers()
+})
+
+test('a message id that is not a safe integer is ignored and does not silence the room', () => {
+  const { got } = start()
+  sockets[0].open()
+  joined(sockets[0])
+  const send = (id: unknown, text: string) =>
+    sockets[0].receive({ type: 'msg', id, c: keys.encrypt({ u: 9, n: 'Bob', t: text, c: Math.random(), s: 0 }) })
+  send(1e300, 'bad id')
+  send('7', 'string id')
+  send(null, 'null id')
+  send(1, 'first')
+  send(2, 'second')
+  expect(got).toEqual(['first', 'second'])
 })
