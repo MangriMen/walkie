@@ -1,0 +1,154 @@
+// The room: joining by a secret, the relay connection, and what is kept in the bridge storage.
+import type { EvenAppBridge } from '@evenrealities/even_hub_sdk'
+import type { createDisplay } from '../glasses/display'
+import { queued } from '../glasses/queue'
+import { deriveRoom, secretOk } from '../room/crypto'
+import { KEY_RE, checkRelayUrl, relayUrl, startRelay, type RelayClient } from '../room/relay'
+import { t, tr } from '../shared/i18n'
+import type { Ptt } from '../speech/ptt'
+import { getKey, getServer, setKey, setRoomView, setServer } from '../ui'
+import type { Messages } from './messages'
+import { state } from './state'
+import type { Status } from './status'
+
+export interface RoomDeps {
+  bridge: EvenAppBridge
+  status: Status
+  messages: Messages
+  ptt: Ptt
+  display: ReturnType<typeof createDisplay>
+}
+
+export function createRoom({ bridge, status, messages, ptt, display }: RoomDeps) {
+  let relay: RelayClient | null = null
+  let gen = 0 // a newer join() cancels an older one that is still awaiting the keys or the storage
+
+  const store = (key: string, value: string) => void queued(() => bridge.setLocalStorage(key, value))
+
+  /** Join a room by its secret ('' = leave). auto: rejoining the room saved in the bridge storage at startup. */
+  async function join(code: string, auto = false) {
+    const mine = ++gen
+    const stale = () => mine !== gen
+    const server = getServer()
+    const key = getKey()
+    ptt.leave() // leaving or switching rooms mid-recording: stop the mic and drop the transcript
+    relay?.close()
+    relay = null
+    messages.clear()
+    Object.assign(state, { room: code, roomLabel: '…', members: 0, joinNotice: '' })
+    setRoomView(code)
+    if (!code) {
+      store('room', '')
+      status.set({ conn: '' })
+      return
+    }
+    status.set({ conn: 'connecting' })
+
+    // The room id and the keys come from the secret (a second or two of key stretching). The secret never leaves the phone.
+    let keys: Awaited<ReturnType<typeof deriveRoom>>
+    try {
+      keys = await deriveRoom(code)
+    } catch (err) {
+      console.error('key derivation failed:', err)
+      if (!stale()) {
+        void join('')
+        state.joinNotice = () => t('noCrypto')
+        status.update()
+      }
+      return
+    }
+    if (stale()) return
+    state.roomLabel = keys.check
+
+    let uid = 0
+    let name = ''
+    try {
+      const user = await queued(() => bridge.getUserInfo())
+      uid = user.uid
+      name = user.name
+    } catch (err) {
+      console.error('bridge getUserInfo failed:', err)
+    }
+    state.myUid = uid // also when getUserInfo failed: our own messages must still be recognised as ours
+    if (stale()) return // a later join or Leave won: it must not be overwritten in the storage
+    store('room', code)
+
+    relay = startRelay({
+      url: relayUrl(server),
+      keys,
+      key,
+      uid,
+      name: name || `u${uid}`,
+      onReset() {
+        if (!stale()) messages.clear()
+      },
+      onMembers(n) {
+        if (!stale()) state.members = n
+      },
+      onMsg(m) {
+        if (stale()) return
+        if (m.uid !== state.myUid) state.members = Math.max(state.members, 2)
+        messages.add(m)
+        display.schedule()
+      },
+      onState(ok, err, fatal) {
+        if (stale()) return
+        if (fatal && auto) {
+          // the saved room cannot be rejoined (e.g. the server now wants a key): back to the join screen
+          void join('')
+          state.joinNotice = () => t('cannotRejoin', { code, err: tr(err) })
+          status.update()
+          return
+        }
+        // a fatal error stays on screen (no retries; Leave goes back); others keep the server's text while retrying
+        status.set({
+          conn: ok ? 'ok' : fatal ? () => tr(err) : err ? () => t('retrying', { err: tr(err) }) : () => t('offlineRetrying'),
+        })
+      },
+    })
+  }
+
+  /**
+   * The Join button. The server address and the access key are checked first and kept in the bridge storage on
+   * their own, so they survive Leave and are filled in at the next start even without a saved room.
+   */
+  function submit(code: string) {
+    const server = getServer()
+    const key = getKey()
+    state.joinNotice = !checkRelayUrl(relayUrl(server)) ? () => t('badServer') : key && !KEY_RE.test(key) ? () => t('badKey') : ''
+    if (state.joinNotice) return status.update()
+    store('server', server)
+    store('relayKey', key)
+    void join(code)
+  }
+
+  /** At startup: fill in the saved server and key, and rejoin the saved room. */
+  async function restore() {
+    try {
+      const saved = async (key: string) => (await queued(() => bridge.getLocalStorage(key))) || ''
+      const server = await saved('server')
+      if (!getServer()) setServer(server) // unless the user is already typing one
+      const key = await saved('relayKey')
+      if (!getKey()) setKey(key)
+      const room = await saved('room')
+      if (state.room) return // joined by hand while the storage was being read
+      if (secretOk(room)) void join(room, true)
+      else if (room) store('room', '') // a code from an older format: do not rejoin it
+    } catch (err) {
+      console.error('getLocalStorage failed:', err)
+    }
+  }
+
+  return {
+    join,
+    submit,
+    restore,
+    /** Sends a transcript or a typed text. false = not connected right now. */
+    say: (text: string) => relay?.say(text) ?? false,
+    /** The app is back in the foreground: reconnect now, or check the link. */
+    wake: () => relay?.wake(),
+    close: () => relay?.close(),
+  }
+}
+
+export type Room = ReturnType<typeof createRoom>

@@ -1,0 +1,78 @@
+// The two status texts derived from the state: the glasses header (one line) and the phone status line.
+import { cryptoInfo } from '../room/crypto'
+import { lang, t } from '../shared/i18n'
+import { langLabel } from '../speech/label'
+import { speech } from '../speech/settings'
+import type { Phase } from '../speech/ptt'
+import { setNotice, setStatus } from '../ui'
+import { msg, state, type Msg } from './state'
+
+const NOTE_MS = 5000
+
+export interface StatusDeps {
+  phase(): Phase
+  /** Something the glasses header shows changed. */
+  redrawGlasses(): void
+}
+
+/** "1.8 s" / "1,8 с" */
+const secondsText = (ms: number) => `${(ms / 1000).toFixed(1)} ${t('secShort')}`.replace('.', lang() === 'ru' ? ',' : '.')
+
+export function createStatus(d: StatusDeps) {
+  let noteTimer = 0
+
+  /** The glasses header. Derived from the state, so a reconnect cannot overwrite "listening…". */
+  function header(): string {
+    const { room, roomLabel, conn, note } = state
+    if (!room) return t('noRoom')
+    const phase = d.phase()
+    if (phase === 'rec') return `#${roomLabel} ${t('gListening')}`
+    if (phase === 'stt') return `#${roomLabel} ${t('gTranscribing')}`
+    if (conn === 'ok') {
+      const model = speech.model
+      return `#${roomLabel} ${model ? `${langLabel(model)} · ` : ''}${note || (model ? t('tapToTalk') : t('pickOnPhone'))}`
+    }
+    return `#${roomLabel} ${conn === 'connecting' ? t('gConnecting') : msg(conn)}`
+  }
+
+  /** " · crypto: fast (0.6 s)": whether the key derivation ran on WebCrypto or on the slow JS fallback. */
+  function cryptoLine(): string {
+    const info = cryptoInfo()
+    return info
+      ? ` · ${t('crypto', { path: t(info.path === 'fast' ? 'cryptoFast' : 'cryptoSlow') })} (${secondsText(info.ms)})`
+      : ''
+  }
+
+  /** The phone status line (outside a room: the notice under the join form). */
+  function update() {
+    const { room, conn, error, joinNotice, roomLabel, members } = state
+    if (!room) return setNotice(msg(joinNotice || error))
+    const phase = d.phase()
+    if (phase === 'rec') setStatus('listening', t('recording'))
+    else if (phase === 'stt') setStatus('connecting', t('transcribing'))
+    else if (error) setStatus('error', msg(error))
+    else if (conn === 'ok')
+      setStatus('paused', `${t('connected', { code: roomLabel })}${members === 1 ? t('onlyYou') : ''}${cryptoLine()}`)
+    else if (conn === 'connecting') setStatus('connecting', t('connecting'))
+    else setStatus('error', msg(conn) || t('reconnecting'))
+  }
+
+  /** Redraws the phone status and the glasses header, keeping the header note. */
+  function refresh() {
+    update()
+    d.redrawGlasses()
+  }
+
+  /** Changes the state and redraws both. The header note is cleared unless given, and by itself after a few seconds. */
+  function set(patch: { conn?: Msg; note?: string }) {
+    state.conn = patch.conn ?? state.conn
+    state.note = patch.note ?? ''
+    clearTimeout(noteTimer)
+    if (state.note) noteTimer = window.setTimeout(() => set({}), NOTE_MS)
+    refresh()
+  }
+
+  return { header, update, refresh, set }
+}
+
+export type Status = ReturnType<typeof createStatus>

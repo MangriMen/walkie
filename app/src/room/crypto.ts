@@ -141,7 +141,12 @@ export async function deriveRoom(secret: string, rounds = ROUNDS): Promise<RoomK
         const raw = unb64(c)
         if (raw.length < 12 + 16) return null
         const m = JSON.parse(dec.decode(gcm(key, raw.subarray(0, 12), aad).decrypt(raw.subarray(12))))
-        const ok = typeof m?.u === 'number' && typeof m.n === 'string' && typeof m.t === 'string' && typeof m.c === 'number' && typeof m.s === 'number'
+        const ok =
+          typeof m?.u === 'number' &&
+          typeof m.n === 'string' &&
+          typeof m.t === 'string' &&
+          typeof m.c === 'number' &&
+          typeof m.s === 'number'
         return ok ? (m as Plain) : null
       } catch {
         return null

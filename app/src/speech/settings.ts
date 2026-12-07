@@ -1,10 +1,21 @@
 // Speech settings on the phone: pick the model, download / cancel / delete models, find more on Hugging Face,
 // and the Whisper language. The choice is a per-device preference (page localStorage: the origin is stable
 // in the QR/LAN modes).
-import { BUILTIN, allModels, findModel, addCustom, isInstalled, downloadModel, removeModel, searchRepos, resolveRepo, type ModelInfo } from './asr/modelStore'
-import { setProgress, setSpeech, setSpeechHandler } from './ui'
-import { errText } from './util'
-import { t, onI18n } from './i18n'
+import {
+  BUILTIN,
+  allModels,
+  findModel,
+  addCustom,
+  isInstalled,
+  downloadModel,
+  removeModel,
+  searchRepos,
+  resolveRepo,
+  type ModelInfo,
+} from '../asr/modelStore'
+import { setProgress, setSpeech, setSpeechHandler } from '../ui'
+import { errText } from '../shared/util'
+import { t, onI18n } from '../shared/i18n'
 
 function load(key: string): string | null {
   try {
@@ -58,7 +69,7 @@ function show() {
   )
 }
 
-/** Wires the settings sheet (ui.ts) and finds out which models are already on the phone. */
+/** Wires the settings sheet (ui/models.ts) and finds out which models are already on the phone. */
 export function mountSpeechSettings(hooks: SpeechHooks) {
   setSpeechHandler({
     pick(id) {

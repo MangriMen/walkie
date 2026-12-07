@@ -1,0 +1,195 @@
+import { generateSecret, secretOk } from '../room/crypto'
+import { closeOnBackdrop } from './dom'
+import { injectStyles } from './styles'
+import { SHEET_HTML, mountModels } from './models'
+import { t, onI18n, getLangPref, setLangPref, getClockPref, setClockPref, type LangPref, type ClockPref } from '../shared/i18n'
+
+// The page's UI surface is this module: the feed and the speech model dialog live in their own files.
+export { setFeed } from './feed'
+export { setSpeech, setProgress, setSpeechHandler } from './models'
+
+type Status = 'connecting' | 'listening' | 'paused' | 'error'
+
+let roomEl: HTMLElement
+let codeEl: HTMLElement
+let sayEl: HTMLFormElement
+let statusEl: HTMLElement
+let feedEl: HTMLElement
+let joinEl: HTMLFormElement
+let footerEl: HTMLElement
+
+// What the form buttons do; set by the app (the forms already refuse a native submit, which would reload the page, before that).
+let joinHandler: (code: string) => void = () => {}
+let leaveHandler = () => {}
+let sayHandler: (text: string) => boolean = () => false
+
+const ICON_MENU =
+  '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M3 5h18v2H3V5Zm0 6h18v2H3v-2Zm0 6h18v2H3v-2Z"/></svg>'
+
+const ICON_MIC =
+  '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V22h2v-3.1A7 7 0 0 0 19 12h-2Z"/></svg>'
+
+export function mountUi() {
+  const app = document.querySelector<HTMLDivElement>('#app')!
+  app.innerHTML = `
+    <main class="app">
+      <header class="bar">
+        <h1>Walkie</h1>
+        <div class="actions">
+          <button id="speechBtn" type="button" class="chip" aria-haspopup="dialog" data-i18n-aria="speechAria">${ICON_MIC}<span id="speechChip">…</span></button>
+          <button id="settingsBtn" type="button" class="chip icon-chip" aria-haspopup="dialog" data-i18n-aria="settingsAria">${ICON_MENU}</button>
+        </div>
+      </header>
+
+      <section id="roomCard" class="card room" hidden>
+        <div class="room-top">
+          <div id="roomCode" class="room-code"></div>
+          <button id="leave" type="button" class="ghost small" data-i18n="leave"></button>
+        </div>
+        <div id="status" class="status" role="status"></div>
+      </section>
+
+      <form id="joinForm" class="card join">
+        <label for="room" data-i18n="roomSecret"></label>
+        <div class="join-row">
+          <input id="room" placeholder="K7M2-QX9R-ABCD-1234" required minlength="12" maxlength="64" enterkeyhint="go" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off">
+          <button type="submit" data-i18n="join"></button>
+        </div>
+        <button id="newRoom" type="button" class="ghost" data-i18n="newRoom"></button>
+        <label for="server"><span data-i18n="server"></span> <span class="opt" data-i18n="optional"></span></label>
+        <input id="server" class="plain" data-i18n-ph="serverPh" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
+        <label for="key"><span data-i18n="accessKey"></span> <span class="opt" data-i18n="optional"></span></label>
+        <input id="key" class="plain" data-i18n-ph="keyPh" maxlength="64" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
+        <p id="hint" class="hint"></p>
+      </form>
+
+      <section id="feed" class="feed" hidden></section>
+      <form id="sayForm" class="say" hidden>
+        <input id="say" data-i18n-ph="sayPh" data-i18n-aria="sayAria" enterkeyhint="send" autocomplete="off" maxlength="2500">
+        <button type="submit" data-i18n="sayBtn"></button>
+      </form>
+      <p id="footer" class="foot" data-i18n="footer" hidden></p>
+
+      ${SHEET_HTML}
+
+      <dialog id="settings" class="sheet" aria-labelledby="settingsTitle" tabindex="-1">
+        <div class="sheet-head">
+          <h2 id="settingsTitle" data-i18n="settings"></h2>
+          <button id="settingsClose" type="button" class="ghost small" data-i18n="done"></button>
+        </div>
+        <div class="seg-wrap">
+          <span class="seg-label" data-i18n="language"></span>
+          <div class="seg" id="langSeg" role="radiogroup" data-i18n-aria="language">
+            <button type="button" role="radio" data-v="auto" data-i18n="auto"></button>
+            <button type="button" role="radio" data-v="en">English</button>
+            <button type="button" role="radio" data-v="ru">Русский</button>
+          </div>
+        </div>
+        <div class="seg-wrap">
+          <span class="seg-label" data-i18n="clock"></span>
+          <div class="seg" id="clockSeg" role="radiogroup" data-i18n-aria="clock">
+            <button type="button" role="radio" data-v="auto" data-i18n="auto"></button>
+            <button type="button" role="radio" data-v="12" data-i18n="h12"></button>
+            <button type="button" role="radio" data-v="24" data-i18n="h24"></button>
+          </div>
+        </div>
+      </dialog>
+    </main>
+  `
+  roomEl = app.querySelector('#roomCard')!
+  codeEl = app.querySelector('#roomCode')!
+  sayEl = app.querySelector('#sayForm')!
+  statusEl = app.querySelector('#status')!
+  feedEl = app.querySelector('#feed')!
+  joinEl = app.querySelector('#joinForm')!
+  footerEl = app.querySelector('#footer')!
+  mountModels(app)
+  joinEl.onsubmit = e => {
+    e.preventDefault()
+    const code = joinEl.querySelector<HTMLInputElement>('#room')!.value.trim()
+    if (secretOk(code)) joinHandler(code)
+  }
+  // 16 random characters = 80 bits: the room id and the key are derived from it, so it must not be guessable
+  joinEl.querySelector<HTMLButtonElement>('#newRoom')!.onclick = () => joinHandler(generateSecret())
+  app.querySelector<HTMLButtonElement>('#leave')!.onclick = () => leaveHandler()
+  const sayInput = sayEl.querySelector<HTMLInputElement>('#say')!
+  sayEl.onsubmit = e => {
+    e.preventDefault()
+    const text = sayInput.value.trim()
+    if (text && sayHandler(text)) sayInput.value = ''
+    sayInput.focus() // keeps the keyboard up for the next message
+  }
+  const settingsEl = app.querySelector<HTMLDialogElement>('#settings')!
+  app.querySelector<HTMLButtonElement>('#settingsBtn')!.onclick = () => (settingsEl.showModal(), settingsEl.focus())
+  app.querySelector<HTMLButtonElement>('#settingsClose')!.onclick = () => settingsEl.close()
+  closeOnBackdrop(settingsEl)
+  app
+    .querySelectorAll<HTMLButtonElement>('#langSeg button')
+    .forEach(b => (b.onclick = () => setLangPref(b.dataset.v as LangPref)))
+  app
+    .querySelectorAll<HTMLButtonElement>('#clockSeg button')
+    .forEach(b => (b.onclick = () => setClockPref(b.dataset.v as ClockPref)))
+  onI18n(applyStatic)
+  applyStatic()
+  injectStyles()
+}
+
+/** Fills every element marked data-i18n / data-i18n-ph / data-i18n-aria, and the selected buttons of the settings. */
+function applyStatic() {
+  document.documentElement.lang = getLangPref() === 'auto' ? '' : getLangPref()
+  document.querySelectorAll<HTMLElement>('[data-i18n]').forEach(e => (e.textContent = t(e.dataset.i18n as never)))
+  document
+    .querySelectorAll<HTMLElement>('[data-i18n-ph]')
+    .forEach(e => e.setAttribute('placeholder', t(e.dataset.i18nPh as never)))
+  document
+    .querySelectorAll<HTMLElement>('[data-i18n-aria]')
+    .forEach(e => e.setAttribute('aria-label', t(e.dataset.i18nAria as never)))
+  const hint = document.querySelector<HTMLElement>('#hint')
+  if (hint && !hint.classList.contains('err')) hint.textContent = t('hint')
+  for (const [id, now] of [
+    ['#langSeg', getLangPref()],
+    ['#clockSeg', getClockPref()],
+  ] as const)
+    document.querySelectorAll<HTMLElement>(`${id} button`).forEach(b => {
+      b.classList.toggle('on', b.dataset.v === now)
+      b.setAttribute('aria-checked', String(b.dataset.v === now))
+    })
+}
+
+/** The relay address typed on the join screen ('' = the default one). */
+export const getServer = () => document.querySelector<HTMLInputElement>('#server')!.value.trim()
+export const setServer = (v: string) => (document.querySelector<HTMLInputElement>('#server')!.value = v)
+/** The relay access key typed on the join screen ('' = none). */
+export const getKey = () => document.querySelector<HTMLInputElement>('#key')!.value.trim()
+export const setKey = (v: string) => (document.querySelector<HTMLInputElement>('#key')!.value = v)
+
+export function setRoomHandler(join: (code: string) => void, leave: () => void) {
+  joinHandler = join
+  leaveHandler = leave
+}
+
+/** Outside a room (code = '') only the join form is shown; inside, the room header and feed. */
+export function setRoomView(code: string) {
+  const inRoom = !!code
+  codeEl.textContent = code
+  joinEl.hidden = inRoom
+  for (const e of [roomEl, feedEl, sayEl, footerEl]) e.hidden = !inRoom
+  if (inRoom) joinEl.querySelector<HTMLInputElement>('#room')!.blur()
+}
+
+/** The typed message: say() returns false when it could not be sent (the text stays in the field). */
+export function setSayHandler(say: (text: string) => boolean) {
+  sayHandler = say
+}
+
+/** Error shown on the join screen (the status line only exists inside a room). '' restores the hint. */
+export function setNotice(text: string) {
+  const h = document.querySelector<HTMLElement>('#hint')!
+  h.textContent = text || t('hint')
+  h.classList.toggle('err', !!text)
+}
+
+export function setStatus(kind: Status, text: string) {
+  statusEl.className = `status status-${kind}`
+  statusEl.textContent = text
+}

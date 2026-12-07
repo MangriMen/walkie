@@ -1,0 +1,64 @@
+// The glasses page: a header container and a body container for the messages, plus the menu.
+import {
+  type EvenAppBridge,
+  TextContainerProperty,
+  CreateStartUpPageContainer,
+  RebuildPageContainer,
+  MenuContainerProperty,
+  MenuItemProperty,
+} from '@evenrealities/even_hub_sdk'
+import { PAD } from './rows'
+
+// Two text containers (checked on the glasses: a write into the header does not move the scrolled body):
+//   2 "head": 576x36, one line, never scrolls, shows the status and where in the history the reader is;
+//   1 "transcript": 576x252 below it, takes the swipes, shows the messages.
+const HEAD_H = 36
+
+export type MenuItem = { id: number; name: string }
+
+/** The two containers and the menu the glasses raise on tap then long press (SDK 0.0.14+; older Even apps ignore it). */
+function pageOf(head: string, menu: MenuItem[]) {
+  const box = { xPosition: 0, width: 576, borderWidth: 0, borderColor: 5, paddingLength: PAD }
+  return {
+    containerTotalNum: 2,
+    textObject: [
+      new TextContainerProperty({
+        ...box,
+        yPosition: HEAD_H,
+        height: 288 - HEAD_H,
+        containerID: 1,
+        containerName: 'transcript',
+        content: ' ',
+        isEventCapture: 1,
+      }),
+      new TextContainerProperty({
+        ...box,
+        yPosition: 0,
+        height: HEAD_H,
+        containerID: 2,
+        containerName: 'head',
+        content: head,
+        isEventCapture: 0,
+      }),
+    ],
+    menuObject: new MenuContainerProperty({ menuItems: menu.map(m => new MenuItemProperty({ itemID: m.id, itemName: m.name })) }),
+  }
+}
+
+/** Creates the page with `head` on it. false = the glasses page could not be created. */
+export async function createPage(bridge: EvenAppBridge, head: string, menu: MenuItem[]): Promise<boolean> {
+  const page = pageOf(head, menu)
+  const created = await bridge.createStartUpPageContainer(new CreateStartUpPageContainer(page))
+  if (created === 0) return true
+  // The startup page can only be created once per app session; after a page reload (dev server HMR,
+  // WebView restart) the host still holds it and rejects a second create. Rebuild instead.
+  console.warn(`createStartUpPageContainer returned ${created}, rebuilding`)
+  const ok = await bridge.rebuildPageContainer(new RebuildPageContainer(page))
+  if (!ok) console.error(`Cannot create glasses page (create=${created}, rebuild failed)`)
+  return !!ok
+}
+
+/** Builds the page again (e.g. with the menu in another language). The containers start empty but for `head`. */
+export async function rebuildPage(bridge: EvenAppBridge, head: string, menu: MenuItem[]): Promise<boolean> {
+  return !!(await bridge.rebuildPageContainer(new RebuildPageContainer(pageOf(head, menu))))
+}

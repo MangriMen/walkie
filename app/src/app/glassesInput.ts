@@ -1,0 +1,61 @@
+// What the glasses' taps, menu and lifecycle events do in the app.
+import type { EvenAppBridge } from '@evenrealities/even_hub_sdk'
+import type { createDisplay } from '../glasses/display'
+import { routeGlassesEvents } from '../glasses/events'
+import { t } from '../shared/i18n'
+import type { Ptt } from '../speech/ptt'
+import type { Recognizer } from './recognizer'
+import type { Room } from './room'
+import { state } from './state'
+import type { Status } from './status'
+
+export interface GlassesInputDeps {
+  bridge: EvenAppBridge
+  status: Status
+  display: ReturnType<typeof createDisplay>
+  ptt: Ptt
+  recognizer: Recognizer
+  room: Room
+  /** The system closes the app. */
+  exit(): void
+}
+
+/** Starts listening to the glasses; returns the function that stops it. */
+export function listenToGlasses(d: GlassesInputDeps): () => void {
+  const { status, display, ptt, recognizer, room } = d
+
+  function tap() {
+    display.follow() // a tap starts or stops talking: show the newest lines again
+    if (!state.room) return
+    if (!recognizer.client) return status.set({ note: t('pickOnPhone') })
+    if (recognizer.modelState !== 'ready') {
+      // loading; failed (try again on tap); or not downloaded yet (the phone has the Download button)
+      if (recognizer.modelState === 'failed') recognizer.start()
+      return status.set({ note: recognizer.modelState === 'missing' ? t('downloadOnPhone') : t('loadingModel') })
+    }
+    ptt.toggle(state.conn === 'ok')
+  }
+
+  return routeGlassesEvents(d.bridge, {
+    pcm: data => recognizer.client?.sendPcm(data),
+    tap,
+    live: () => display.follow(),
+    cancelRecording() {
+      ptt.cancel()
+      status.set({ note: t('recCancelled') })
+    },
+    edge: dir => display.edge(dir),
+    // In the background the stop tap may never come, so a recording is cancelled like leaving a room does (mic off,
+    // idle). A transcript already being made still goes out.
+    background() {
+      if (ptt.phase !== 'rec') return
+      ptt.leave()
+      status.set({ note: t('recCancelled') })
+    },
+    foreground() {
+      room.wake() // the link may have died while in the background: reconnect or check it now
+      status.refresh()
+    },
+    exit: d.exit,
+  })
+}

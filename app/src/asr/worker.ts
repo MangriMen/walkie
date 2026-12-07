@@ -3,12 +3,21 @@
 import createSherpaModule from './sherpa/asr.js'
 import { getFile, rolesOf, type Kind } from './modelStore'
 
-export type Request = { kind: 'create'; model: { id: string; kind: Kind }; hint: string } | { kind: 'recognize'; id: number; pcm: Int16Array }
+export type Request =
+  | { kind: 'create'; model: { id: string; kind: Kind }; hint: string }
+  | { kind: 'recognize'; id: number; pcm: Int16Array }
 /** id 0 answers create. `ms` = time spent in the call. */
 export type Reply = { id: number; text: string; ms: number } | { id: number; error: string }
 
 // numbers match `asr_create` in wasm/asr.c
-const KIND: Record<Kind, number> = { transducer: 0, whisper: 1, 'nemo-ctc': 2, 'sense-voice': 3, paraformer: 4, 'nemo-transducer': 5 }
+const KIND: Record<Kind, number> = {
+  transducer: 0,
+  whisper: 1,
+  'nemo-ctc': 2,
+  'sense-voice': 3,
+  paraformer: 4,
+  'nemo-transducer': 5,
+}
 // Without leading silence the first word is often dropped.
 const PAD = 4800 // 0.3 s at 16 kHz
 
@@ -58,7 +67,8 @@ addEventListener('message', async (e: MessageEvent<Request>) => {
       const n = r.pcm.length + 2 * PAD
       const p = m._malloc(n * 4)
       if (!p) throw new Error('out of memory')
-      const f = m.HEAPF32, at = p / 4 + PAD
+      const f = m.HEAPF32,
+        at = p / 4 + PAD
       f.fill(0, p / 4, at) // silence around the speech
       f.fill(0, at + r.pcm.length, p / 4 + n)
       for (let i = 0; i < r.pcm.length; i++) f[at + i] = r.pcm[i] / 32768

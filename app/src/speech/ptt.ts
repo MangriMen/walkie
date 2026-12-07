@@ -1,7 +1,7 @@
 // Push-to-talk on the glasses: a tap starts recording, the next tap stops it and hands the audio to the
 // recognizer (on the phone, or the Whisper server); the text comes back through onText and goes to the room.
-import type { SttClient } from './asr/stt'
-import { t } from './i18n'
+import type { SttClient } from '../asr/stt'
+import { t } from '../shared/i18n'
 
 /** rec = the mic is on; stt = waiting for the transcript (one utterance at a time). */
 export type Phase = 'idle' | 'rec' | 'stt'
@@ -44,7 +44,7 @@ const WATCHDOG_MS = 20000
 // without recognizing it, because silence makes the models invent words ("Okay."). Tune here if real one-word
 // answers get lost.
 const MIN_REC_MS = 1200
-// One message is at most 500 characters (about 75 words); slow speech takes up to a minute or two. A recording still running after
+// Slow speech takes a minute or two (a long transcript goes out as several messages). A recording still running after
 // this is forgotten about (a mic left on). It is stopped and transcribed like a stop tap, not thrown away.
 const MAX_REC_MS = 120000
 

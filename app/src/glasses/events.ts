@@ -1,0 +1,81 @@
+import { OsEventTypeList, type EvenAppBridge } from '@evenrealities/even_hub_sdk'
+import { t } from '../shared/i18n'
+
+const MENU_LIVE = 1
+const MENU_CANCEL = 2
+/** The glasses menu (tap, then long press), labelled in the current language. */
+export const glassesMenu = () => [
+  { id: MENU_LIVE, name: t('menuLive') },
+  { id: MENU_CANCEL, name: t('menuCancel') },
+]
+
+/** What the app does for each thing the glasses report. */
+interface GlassesActions {
+  /** A microphone frame (16 kHz, 16-bit PCM). */
+  pcm(data: Uint8Array): void
+  tap(): void
+  /** Menu: back to the newest messages. */
+  live(): void
+  /** Menu: drop the recording. */
+  cancelRecording(): void
+  /** The reader hit the end of the text: `older` = down the rows (newest first), `newer` = up. */
+  edge(dir: 'older' | 'newer'): void
+  background(): void
+  foreground(): void
+  /** The app is being closed by the system. */
+  exit(): void
+}
+
+// Reads the event type out of one envelope.
+//
+// CLICK_EVENT is 0, and protobuf omits zero-value fields on the wire, so a
+// single tap arrives as an envelope whose `eventType` is `undefined`. The
+// default has to be resolved INSIDE the envelope check. Writing
+// `event.sysEvent?.eventType ?? OsEventTypeList.CLICK_EVENT` instead would
+// read CLICK on events that carry no `sysEvent` at all — and here that
+// means every incoming audio frame would fire the tap handler.
+function eventTypeOf(envelope?: { eventType?: OsEventTypeList }): OsEventTypeList | null {
+  if (!envelope) return null
+  return envelope.eventType ?? OsEventTypeList.CLICK_EVENT
+}
+
+/**
+ * Routes the glasses' events to `a`; returns the unsubscribe function. Critical details:
+ *   • Taps/double-taps/lifecycle come through `event.sysEvent`.
+ *     Audio PCM frames come through `event.audioEvent` — separate branch.
+ *   • Double-tap → `shutDownPageContainer(1)` is a root-level check: it
+ *     must fire no matter which envelope the event arrives in, so users
+ *     can always exit the app. System exit confirmation dialog appears;
+ *     SYSTEM_EXIT_EVENT fires on confirm and we clean up there.
+ *   • Check DOUBLE_CLICK_EVENT before CLICK_EVENT.
+ */
+export function routeGlassesEvents(bridge: EvenAppBridge, a: GlassesActions): () => void {
+  return bridge.onEvenHubEvent(event => {
+    const pcm = event.audioEvent?.audioPcm
+    if (pcm) a.pcm(pcm)
+
+    const sysType = eventTypeOf(event.sysEvent)
+    const textType = eventTypeOf(event.textEvent)
+
+    const menuId = event.menuItemClickEvent?.itemID
+    if (menuId === MENU_LIVE) return a.live()
+    if (menuId === MENU_CANCEL) return a.cancelRecording()
+
+    if (sysType === OsEventTypeList.DOUBLE_CLICK_EVENT || textType === OsEventTypeList.DOUBLE_CLICK_EVENT) {
+      bridge.shutDownPageContainer(1)
+      return
+    }
+    if (sysType === OsEventTypeList.CLICK_EVENT || textType === OsEventTypeList.CLICK_EVENT) return a.tap()
+
+    // Swipe on the temple: the firmware scrolls the page itself and sends these events only when the reader hits the
+    // edge of the text (checked on the glasses). The rows run newest first, so SCROLL_BOTTOM_EVENT (the bottom edge)
+    // means "older". Which type is which is a guess from the names: if it is the wrong way round, swap them here.
+    if (textType === OsEventTypeList.SCROLL_TOP_EVENT || textType === OsEventTypeList.SCROLL_BOTTOM_EVENT) {
+      return a.edge(textType === OsEventTypeList.SCROLL_BOTTOM_EVENT ? 'older' : 'newer')
+    }
+
+    if (sysType === OsEventTypeList.FOREGROUND_EXIT_EVENT) return a.background()
+    if (sysType === OsEventTypeList.FOREGROUND_ENTER_EVENT) return a.foreground()
+    if (sysType === OsEventTypeList.SYSTEM_EXIT_EVENT || sysType === OsEventTypeList.ABNORMAL_EXIT_EVENT) a.exit()
+  })
+}

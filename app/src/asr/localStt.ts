@@ -10,7 +10,12 @@ export interface LocalStt extends SttClient {
 }
 
 /** `hint`: language code for Whisper ('' = let it detect the language). */
-export function startLocalStt(model: Pick<ModelInfo, 'id' | 'kind'>, hint: string, onText: (text: string) => void, onError?: (err: unknown) => void): LocalStt {
+export function startLocalStt(
+  model: Pick<ModelInfo, 'id' | 'kind'>,
+  hint: string,
+  onText: (text: string) => void,
+  onError?: (err: unknown) => void,
+): LocalStt {
   const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
   const send = (r: Request, transfer: Transferable[] = []) => worker.postMessage(r, transfer)
   // One growing buffer for the utterance: no allocation per BLE frame, converted to float in the worker.
@@ -25,10 +30,18 @@ export function startLocalStt(model: Pick<ModelInfo, 'id' | 'kind'>, hint: strin
     const r = e.data
     if (r.id === 0) {
       // loading the model: reported through `ready` only
-      if ('error' in r) rejectReady(new Error(r.error))
-      else (console.log(`local STT model ready in ${Math.round(r.ms)} ms`), resolveReady())
-    } else if ('error' in r) onError?.(new Error(r.error))
-    else (console.log(`local STT: ${Math.round(r.ms)} ms -> ${r.text}`), onText(r.text))
+      if ('error' in r) {
+        rejectReady(new Error(r.error))
+      } else {
+        console.log(`local STT model ready in ${Math.round(r.ms)} ms`)
+        resolveReady()
+      }
+    } else if ('error' in r) {
+      onError?.(new Error(r.error))
+    } else {
+      console.log(`local STT: ${Math.round(r.ms)} ms -> ${r.text}`)
+      onText(r.text)
+    }
   }
   worker.onerror = e => {
     const err = new Error(e.message || 'STT worker failed')

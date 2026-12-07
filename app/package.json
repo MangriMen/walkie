@@ -7,8 +7,12 @@
     "dev": "vite",
     "build": "tsc --noEmit && vite build",
     "preview": "vite preview",
-    "pack": "npm run build && evenhub pack app.json dist",
-    "simulate": "evenhub-simulator http://localhost:5173"
+    "pack": "bun run build && evenhub pack app.json dist",
+    "simulate": "evenhub-simulator http://localhost:5173",
+    "lint": "oxlint",
+    "fmt": "oxfmt",
+    "check": "tsc --noEmit && oxlint && oxfmt --check && bun run test",
+    "test": "for f in test/*.test.ts; do bun $f || exit 1; done"
   },
   "dependencies": {
     "@evenrealities/even_hub_sdk": "^0.0.16",
@@ -19,6 +23,8 @@
   "devDependencies": {
     "@evenrealities/evenhub-cli": "^0.3.1",
     "@evenrealities/evenhub-simulator": "^0.9.5",
+    "oxfmt": "^0.82.0",
+    "oxlint": "^1.97.0",
     "typescript": "^5.7.0",
     "vite": "^5.4.0"
   }

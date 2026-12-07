@@ -1,0 +1,22 @@
+{
+  "$schema": "./node_modules/oxfmt/configuration_schema.json",
+  "printWidth": 130,
+  "semi": false,
+  "singleQuote": true,
+  "trailingComma": "all",
+  "arrowParens": "avoid",
+  "ignorePatterns": [
+    "dist",
+    "dist-ehpk",
+    "public",
+    "src/asr/sherpa",
+    "*.ehpk",
+    "bun.lock",
+    "store",
+    "README.md",
+    "app.json",
+    "index.html",
+    "package.json",
+    "*.json"
+  ]
+}

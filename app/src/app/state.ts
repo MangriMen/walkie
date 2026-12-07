@@ -1,0 +1,28 @@
+// What the app knows right now: one object, written by the modules in this folder and read by the status code.
+import { t } from '../shared/i18n'
+
+/** A text shown later. A function is worded again when the language changes, so a stored message is translated too. */
+export type Msg = string | (() => string)
+export const msg = (m: Msg) => (typeof m === 'function' ? m() : m)
+
+export const state = {
+  /** The link to the room: '' = no room, 'connecting', 'ok', or an error text. */
+  conn: '' as Msg,
+  /** A short hint in the glasses header, cleared by the next state change or after a few seconds. */
+  note: '',
+  /** The error on the phone status line (glasses page, speech model or recognizer); sticky until the next recording. */
+  error: '' as Msg,
+  /** Why we are back on the join screen (bad server address, access denied); cleared by a join. */
+  joinNotice: '' as Msg,
+  /** The room secret as typed; '' = none. */
+  room: '',
+  /** Its short check code: the same on every phone with the right secret. */
+  roomLabel: '',
+  /** People in the room as far as we know (0 = unknown). */
+  members: 0,
+  /** Our own user id on the glasses account: our messages are recognised by it. */
+  myUid: -1,
+}
+
+/** Kept by identity, so a speech model becoming ready does not clear this error (see recognizer.ts). */
+export const pageError = () => t('pageError')

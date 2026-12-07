@@ -5,17 +5,37 @@ Object.assign(globalThis, {
   document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' },
   location: { host: 'x' },
 })
-const { createDisplay, wrap, INNER_W } = await import('../src/glasses')
+const { createDisplay } = await import('../src/glasses/display')
+const { wrap, INNER_W } = await import('../src/glasses/rows')
 const { getTextWidth } = await import('@evenrealities/pretext')
 
 let fails = 0
-const ok = (cond: unknown, what: string) => { if (!cond) { fails++; console.log('FAIL', what) } else console.log('ok  ', what) }
+const ok = (cond: unknown, what: string) => {
+  if (!cond) {
+    fails++
+    console.log('FAIL', what)
+  } else console.log('ok  ', what)
+}
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
 // wrapping
-const rows = wrap('Слово ' + 'Донаудиовизуальнопротивоэнциклопедическийнеобыкновенноказуистический'.repeat(2) + ' и ещё несколько обычных слов в конце фразы', INNER_W)
-ok(rows.every(r => getTextWidth(r) <= INNER_W), `every row fits the width (${rows.length} rows)`)
-ok(rows.join('').replace(/ /g, '') === ('Слово' + 'Донаудиовизуальнопротивоэнциклопедическийнеобыкновенноказуистический'.repeat(2) + 'иещёнесколькообычныхсловвконцефразы'), 'wrapping loses no characters')
+const rows = wrap(
+  'Слово ' +
+    'Донаудиовизуальнопротивоэнциклопедическийнеобыкновенноказуистический'.repeat(2) +
+    ' и ещё несколько обычных слов в конце фразы',
+  INNER_W,
+)
+ok(
+  rows.every(r => getTextWidth(r) <= INNER_W),
+  `every row fits the width (${rows.length} rows)`,
+)
+ok(
+  rows.join('').replace(/ /g, '') ===
+    'Слово' +
+      'Донаудиовизуальнопротивоэнциклопедическийнеобыкновенноказуистический'.repeat(2) +
+      'иещёнесколькообычныхсловвконцефразы',
+  'wrapping loses no characters',
+)
 ok(wrap('', INNER_W).length === 1 && wrap('a\nb', INNER_W).join('|') === 'a|b', 'empty text and explicit newlines')
 
 // the display: two containers, 1 = body (messages, newest first), 2 = header
@@ -31,20 +51,37 @@ const num = (line: string) => Number(line.match(/(\d+)$/)![1])
 {
   const feed = Array.from({ length: 20 }, (_, i) => msg(`сообщение номер ${i + 1}`))
   const d = createDisplay(bridge, () => 'HEAD', feed)
-  d.schedule(); await sleep(500)
-  ok(head() === 'HEAD' && lines().length === 8 && num(lines()[0]) === 20 && num(lines()[7]) === 13, 'live page: 8 newest rows, newest first, header in its own container')
-  d.edge('newer'); await sleep(500)
+  d.schedule()
+  await sleep(500)
+  ok(
+    head() === 'HEAD' && lines().length === 8 && num(lines()[0]) === 20 && num(lines()[7]) === 13,
+    'live page: 8 newest rows, newest first, header in its own container',
+  )
+  d.edge('newer')
+  await sleep(500)
   ok(bodyWrites() === 1, 'a swipe "newer" on the live page does nothing')
-  d.edge('older'); await sleep(500)
-  ok(head() === 'HEAD · -5' && num(lines()[0]) === 15 && lines().length === 15 && num(lines().at(-1)!) === 1, `"older" opens a history page 5 rows down (${head()}), up to the oldest`)
+  d.edge('older')
+  await sleep(500)
+  ok(
+    head() === 'HEAD · -5' && num(lines()[0]) === 15 && lines().length === 15 && num(lines().at(-1)!) === 1,
+    `"older" opens a history page 5 rows down (${head()}), up to the oldest`,
+  )
   const writesBefore = bodyWrites()
-  d.edge('older'); await sleep(500)
+  d.edge('older')
+  await sleep(500)
   ok(bodyWrites() === writesBefore, 'at the oldest message "older" does nothing')
-  d.edge('newer'); await sleep(500)
-  ok(head() === 'HEAD' && lines().length === 8 && num(lines()[0]) === 20, '"newer" from the first history page is back on the live page')
-  d.edge('older'); d.edge('older'); await sleep(500)
+  d.edge('newer')
+  await sleep(500)
+  ok(
+    head() === 'HEAD' && lines().length === 8 && num(lines()[0]) === 20,
+    '"newer" from the first history page is back on the live page',
+  )
+  d.edge('older')
+  d.edge('older')
+  await sleep(500)
   ok(head() === 'HEAD · -5', 'two events in a row flip once (pause between flips)')
-  d.follow(); await sleep(500)
+  d.follow()
+  await sleep(500)
   ok(head() === 'HEAD' && num(lines()[0]) === 20, 'follow goes back to the live page')
 }
 
@@ -52,36 +89,53 @@ const num = (line: string) => Number(line.match(/(\d+)$/)![1])
 {
   const feed = Array.from({ length: 100 }, (_, i) => msg(`сообщение номер ${i + 1}, достаточно длинное чтобы занять строку`))
   const d = createDisplay(bridge, () => 'H', feed)
-  d.schedule(); await sleep(500)
-  d.edge('older'); await sleep(500)
+  d.schedule()
+  await sleep(500)
+  d.edge('older')
+  await sleep(500)
   const page1 = lines()
-  ok(new TextEncoder().encode(body()).length <= 1950, `a history page fits one write (${new TextEncoder().encode(body()).length} bytes, ${page1.length} rows)`)
-  d.edge('older'); await sleep(500)
+  ok(
+    new TextEncoder().encode(body()).length <= 1950,
+    `a history page fits one write (${new TextEncoder().encode(body()).length} bytes, ${page1.length} rows)`,
+  )
+  d.edge('older')
+  await sleep(500)
   const page2 = lines()
   ok(page2.slice(0, 3).join() === page1.slice(-3).join(), 'the next page repeats the last 3 rows of the previous one')
-  d.edge('newer'); await sleep(500)
-  ok(lines().slice(5, 8).join() === page2.slice(0, 3).join(), 'going back: the reader sees the screen above, and the 3 rows that were at the top of the page just left are still there')
+  d.edge('newer')
+  await sleep(500)
+  ok(
+    lines().slice(5, 8).join() === page2.slice(0, 3).join(),
+    'going back: the reader sees the screen above, and the 3 rows that were at the top of the page just left are still there',
+  )
 }
 
 // new messages while a history page is open: no body write, the header counts them
 {
   const feed = Array.from({ length: 30 }, (_, i) => msg(`m${i + 1}`))
   const d = createDisplay(bridge, () => 'H', feed)
-  d.schedule(); await sleep(500)
-  d.edge('older'); await sleep(500)
+  d.schedule()
+  await sleep(500)
+  d.edge('older')
+  await sleep(500)
   const n = bodyWrites()
   feed.push(msg('новое'))
-  d.schedule(); await sleep(500)
+  d.schedule()
+  await sleep(500)
   ok(bodyWrites() === n && head() === 'H · -6 · +1', `a new message is not written into the open history page (${head()})`)
   feed.shift() // the oldest leaves a full feed: the place does not move
-  d.schedule(); await sleep(500)
+  d.schedule()
+  await sleep(500)
   ok(bodyWrites() === n && head() === 'H · -6 · +1', 'a message dropped from the end does not move it')
-  d.follow(); await sleep(500)
+  d.follow()
+  await sleep(500)
   ok(head() === 'H' && lines()[0].endsWith('новое'), 'follow shows the new message first')
-  d.edge('older'); await sleep(500)
+  d.edge('older')
+  await sleep(500)
   feed.length = 0
   feed.push(msg('после сброса'))
-  d.schedule(); await sleep(500)
+  d.schedule()
+  await sleep(500)
   ok(head() === 'H' && lines().length === 1 && lines()[0].includes('после сброса'), 'after a feed reset the live page is shown')
 }
 
@@ -89,8 +143,12 @@ const num = (line: string) => Number(line.match(/(\d+)$/)![1])
 {
   const feed = Array.from({ length: 5 }, () => msg('\t'.repeat(250) + '\r'.repeat(200) + '​'.repeat(50)))
   const d = createDisplay(bridge, () => 'H', feed)
-  d.schedule(); await sleep(300)
-  ok(new TextEncoder().encode(body()).length <= 1950 && !/[\t\r]/.test(body()), `tabs, carriage returns and zero-width characters cannot grow the page (${body().length} characters)`)
+  d.schedule()
+  await sleep(300)
+  ok(
+    new TextEncoder().encode(body()).length <= 1950 && !/[\t\r]/.test(body()),
+    `tabs, carriage returns and zero-width characters cannot grow the page (${body().length} characters)`,
+  )
 }
 
 console.log(fails ? `${fails} FAILED` : 'OK')

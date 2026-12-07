@@ -15,9 +15,7 @@ export interface ModelInfo {
 }
 
 /** Group headings in the picker; a language not listed here is shown by its code. */
-export const LANG_NAMES: Record<string, string> = { ru: 'Русский', en: 'English', multi: 'Many languages' }
-/** Short label on the speech chip. */
-export const langLabel = (m: Pick<ModelInfo, 'lang'>) => (m.lang === 'multi' ? 'AUTO' : m.lang.toUpperCase())
+export const LANG_NAMES: Record<string, string> = { ru: 'Русский', en: 'English' }
 
 /** Files each model kind needs, in the order the recognizer takes them (+ tokens.txt). */
 const ROLES: Record<Kind, string[]> = {
@@ -34,13 +32,69 @@ const HF = 'huggingface.co'
 
 /** Ready-made list. Anything else is found with the search in the picker and kept in localStorage. */
 export const BUILTIN: ModelInfo[] = [
-  { id: 'ru-small', lang: 'ru', title: 'Zipformer small', note: 'Fast, no punctuation · Hugging Face', bytes: 27450004, kind: 'transducer', repo: 'alphacep/vosk-model-small-ru' },
-  { id: 'vosk-ru', lang: 'ru', title: 'Zipformer ru', note: 'Accurate for its size, no punctuation · Hugging Face', bytes: 72000000, kind: 'transducer', repo: 'alphacep/vosk-model-ru' },
-  { id: 'gigaam-v4', lang: 'ru', title: 'GigaAM v4', note: 'Best: punctuation, English words in Latin · Hugging Face', bytes: 247000000, kind: 'nemo-transducer', repo: 'csukuangfj/sherpa-onnx-nemo-transducer-punct-giga-am-v4-ru-en-2026-11-28' },
-  { id: 'en-small', lang: 'en', title: 'Zipformer small', note: 'Fast, no punctuation · Hugging Face', bytes: 28372370, kind: 'transducer', repo: 'csukuangfj/sherpa-onnx-zipformer-small-en-2023-06-26' },
-  { id: 'whisper-tiny', lang: 'multi', title: 'Whisper tiny', note: 'Any language, punctuation · Hugging Face', bytes: 103600000, kind: 'whisper', repo: 'csukuangfj/sherpa-onnx-whisper-tiny' },
-  { id: 'whisper-base', lang: 'multi', title: 'Whisper base', note: 'Any language, better · Hugging Face', bytes: 160600000, kind: 'whisper', repo: 'csukuangfj/sherpa-onnx-whisper-base' },
-  { id: 'gigaam-v2-ru', lang: 'ru', title: 'GigaAM v2 CTC', note: 'Accurate, no punctuation · Hugging Face', bytes: 236500000, kind: 'nemo-ctc', repo: 'csukuangfj/sherpa-onnx-nemo-ctc-giga-am-v2-russian-2025-04-19' },
+  {
+    id: 'ru-small',
+    lang: 'ru',
+    title: 'Zipformer small',
+    note: 'Fast, no punctuation · Hugging Face',
+    bytes: 27450004,
+    kind: 'transducer',
+    repo: 'alphacep/vosk-model-small-ru',
+  },
+  {
+    id: 'vosk-ru',
+    lang: 'ru',
+    title: 'Zipformer ru',
+    note: 'Accurate for its size, no punctuation · Hugging Face',
+    bytes: 72000000,
+    kind: 'transducer',
+    repo: 'alphacep/vosk-model-ru',
+  },
+  {
+    id: 'gigaam-v4',
+    lang: 'ru',
+    title: 'GigaAM v4',
+    note: 'Best: punctuation, English words in Latin · Hugging Face',
+    bytes: 247000000,
+    kind: 'nemo-transducer',
+    repo: 'csukuangfj/sherpa-onnx-nemo-transducer-punct-giga-am-v4-ru-en-2026-11-28',
+  },
+  {
+    id: 'en-small',
+    lang: 'en',
+    title: 'Zipformer small',
+    note: 'Fast, no punctuation · Hugging Face',
+    bytes: 28372370,
+    kind: 'transducer',
+    repo: 'csukuangfj/sherpa-onnx-zipformer-small-en-2023-06-26',
+  },
+  {
+    id: 'whisper-tiny',
+    lang: 'multi',
+    title: 'Whisper tiny',
+    note: 'Any language, punctuation · Hugging Face',
+    bytes: 103600000,
+    kind: 'whisper',
+    repo: 'csukuangfj/sherpa-onnx-whisper-tiny',
+  },
+  {
+    id: 'whisper-base',
+    lang: 'multi',
+    title: 'Whisper base',
+    note: 'Any language, better · Hugging Face',
+    bytes: 160600000,
+    kind: 'whisper',
+    repo: 'csukuangfj/sherpa-onnx-whisper-base',
+  },
+  {
+    id: 'gigaam-v2-ru',
+    lang: 'ru',
+    title: 'GigaAM v2 CTC',
+    note: 'Accurate, no punctuation · Hugging Face',
+    bytes: 236500000,
+    kind: 'nemo-ctc',
+    repo: 'csukuangfj/sherpa-onnx-nemo-ctc-giga-am-v2-russian-2025-04-19',
+  },
 ]
 
 function loadCustom(): ModelInfo[] {
@@ -93,7 +147,8 @@ async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBReq
 }
 
 /** A model file: a Blob (older installs: ArrayBuffer; the marker: a string), undefined if missing. */
-export const getFile = (id: string, file: string) => tx<Blob | ArrayBuffer | string | undefined>('readonly', s => s.get(`${id}/${file}`))
+export const getFile = (id: string, file: string) =>
+  tx<Blob | ArrayBuffer | string | undefined>('readonly', s => s.get(`${id}/${file}`))
 const putFile = (id: string, file: string, data: Blob | string) => tx('readwrite', s => s.put(data, `${id}/${file}`))
 const deleteFile = (id: string, file: string) => tx('readwrite', s => s.delete(`${id}/${file}`))
 
@@ -134,7 +189,10 @@ export async function searchRepos(q: string): Promise<string[]> {
  * (An owner has no dots, so "github.com/a/b" is not taken for the owner "github.com".)
  */
 export function parseRepo(input: string): string | null {
-  const s = input.trim().replace(/^https?:\/\//i, '').replace(/^(?:www\.)?(?:huggingface\.co|hf\.co)\//i, '')
+  const s = input
+    .trim()
+    .replace(/^https?:\/\//i, '')
+    .replace(/^(?:www\.)?(?:huggingface\.co|hf\.co)\//i, '')
   const m = s.match(/^([A-Za-z0-9][\w-]*\/[A-Za-z0-9][\w.-]*)(?:\/(?:tree|blob|resolve)\/\S*)?\/?(?:[?#]\S*)?$/)
   return m ? m[1] : null
 }
@@ -144,12 +202,16 @@ type Sibling = { rfilename: string; size?: number }
 /** Looks into a repo, decides which kind of model it is and which files to fetch. Throws if it is none we can run. */
 export async function resolveRepo(repo: string): Promise<Found> {
   const res = await fetch(`https://${HF}/api/models/${repo}?blobs=true`)
-  if (!res.ok) throw new Error(res.status === 404 || res.status === 401 ? 'repo not found (or private)' : `Hugging Face: HTTP ${res.status}`)
+  if (!res.ok)
+    throw new Error(res.status === 404 || res.status === 401 ? 'repo not found (or private)' : `Hugging Face: HTTP ${res.status}`)
   const sibs: Sibling[] = ((await res.json()).siblings ?? []).filter((s: Sibling) => !/^test|\/test/i.test(s.rfilename))
   const onnx = sibs.filter(s => s.rfilename.endsWith('.onnx'))
   // int8 is smaller and what the phone should run
-  const pick = (re: RegExp) => [...onnx].filter(s => re.test(s.rfilename.split('/').pop()!)).sort((a, b) => +/int8/.test(b.rfilename) - +/int8/.test(a.rfilename))[0]
-  const tokens = sibs.find(s => /tokens\.txt$/.test(s.rfilename))
+  const pick = (re: RegExp) =>
+    [...onnx]
+      .filter(s => re.test(s.rfilename.split('/').pop()!))
+      .sort((a, b) => +/int8/.test(b.rfilename) - +/int8/.test(a.rfilename))[0]
+  const tokens = sibs.find(s => s.rfilename.endsWith('tokens.txt'))
   const [enc, dec, join] = [pick(/encoder/), pick(/decoder/), pick(/joiner/)]
   const name = repo.toLowerCase()
   if (/streaming/.test(name)) throw new Error('streaming models are not supported (use an offline one)')
@@ -180,8 +242,23 @@ export async function resolveRepo(repo: string): Promise<Found> {
   if (builtin) return { info: builtin, urls }
   const [owner, short] = repo.split('/')
   const multi = kind === 'whisper' && !/\.en\b|-en\b/.test(name)
-  const lang = multi || kind === 'sense-voice' ? 'multi' : /(^|[-_.])ru(ssian)?([-_.]|$)/.test(name) ? 'ru' : /(^|[-_.])en(glish)?([-_.]|$)/.test(name) ? 'en' : 'multi'
-  const info: ModelInfo = { id: customId(repo), lang, title: short.replace(/^sherpa-onnx-/, ''), note: `${owner} · Hugging Face`, bytes, kind, repo }
+  const lang =
+    multi || kind === 'sense-voice'
+      ? 'multi'
+      : /(^|[-_.])ru(ssian)?([-_.]|$)/.test(name)
+        ? 'ru'
+        : /(^|[-_.])en(glish)?([-_.]|$)/.test(name)
+          ? 'en'
+          : 'multi'
+  const info: ModelInfo = {
+    id: customId(repo),
+    lang,
+    title: short.replace(/^sherpa-onnx-/, ''),
+    note: `${owner} · Hugging Face`,
+    bytes,
+    kind,
+    repo,
+  }
   return { info, urls }
 }
 
@@ -204,7 +281,8 @@ export async function downloadModel(m: ModelInfo, progress: (frac: number) => vo
   await deleteFile(m.id, DONE)
   try {
     const urls = (await resolveRepo(m.repo)).urls
-    for (const old of ['.complete', 'encoder.int8.onnx', 'decoder.onnx', 'joiner.int8.onnx', 'tokens.txt']) await deleteFile(m.id, old) // leftovers of the first storage layout
+    for (const old of ['.complete', 'encoder.int8.onnx', 'decoder.onnx', 'joiner.int8.onnx', 'tokens.txt'])
+      await deleteFile(m.id, old) // leftovers of the first storage layout
     let done = 0
     for (const role of rolesOf(m.kind)) {
       const res = await fetch(urls[role], { signal })

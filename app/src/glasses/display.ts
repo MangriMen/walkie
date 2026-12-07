@@ -1,0 +1,151 @@
+// The glasses display: draws the messages (newest first) into the body container and the status into the header.
+import { type EvenAppBridge, TextContainerUpgrade } from '@evenrealities/even_hub_sdk'
+import { pxTruncate } from '@evenrealities/pretext'
+import type { RelayMsg } from '../room/relay'
+import { type MenuItem, rebuildPage } from './page'
+import { queued } from './queue'
+import { INNER_W, bytes, cutBytes, rowsOf } from './rows'
+
+// The body text area is 568x244: 9 lines of 27 px would be 243, too close, so the live page has 8 rows (216 px) and the
+// firmware never scrolls it (10 lines once made it show its own scrollbar and jump). A history page is longer than the
+// body on purpose: the firmware scrolls it natively (smooth), and sends a swipe event only when the reader hits its edge.
+const VIEW = 8
+const OVERLAP = 3 // rows a neighbouring history page repeats, so that the reader does not lose the place
+// Every write of the body resets its scroll to the top (checked), and one write holds about 2000 BYTES of UTF-8
+// (1000 Cyrillic letters pass, 1100 do not).
+const BODY_BYTES = 1950
+const IGNORE_AFTER_WRITE = 150 // ms: the glasses send false swipe events right after a redraw
+const FLIP_PAUSE = 350 // ms between two page flips: one swipe can bounce more than once
+/**
+ * Redraws the page from `header()` and `feed` when schedule() is called; writes are debounced and skipped if unchanged.
+ *
+ * The rows are the messages newest first (a message reads top to bottom). The live page shows the first VIEW rows. A swipe
+ * "older" at its end opens a history page: as many rows as one write holds, scrolled by the firmware itself. When the
+ * reader hits the bottom (or the top) of a history page the next (previous) page is written, overlapping by a few rows.
+ * While a history page is open new messages are not written (that would throw the reader to the top): the header
+ * counts them, and the page is rewritten when the reader comes back.
+ */
+export function createDisplay(bridge: EvenAppBridge, header: () => string, feed: readonly RelayMsg[]) {
+  let renderTimer: number | null = null
+  const lastText = { body: '', head: '' }
+  let top = -1 // index in the rows of the first row of the open history page; -1 = the live page
+  let pageDirty = false // the body must be written although a history page is open (a page flip)
+  let pending = 0 // messages that came while a history page was open
+  let lastNewest: RelayMsg | undefined // the newest message at the last redraw: the history position is kept relative to it
+  let limit = BODY_BYTES
+  let writeDone = 0
+  let flipAt = 0
+
+  const rows = () => feed.slice().reverse().flatMap(rowsOf)
+  /** End (exclusive) of the history page that starts at row `from`. */
+  const pageEnd = (all: string[], from: number) => {
+    let used = 0
+    let end = from
+    while (end < all.length && used + bytes(all[end]) + 1 <= limit) used += bytes(all[end++]) + 1
+    return Math.max(end, from + 1)
+  }
+
+  function write(which: 'body' | 'head', text: string) {
+    const content = cutBytes(which === 'body' ? text : pxTruncate(text, INNER_W), which === 'body' ? limit : 300)
+    if (content === lastText[which]) return
+    const refused = () => {
+      // One write may be refused when the limit is lower than we think: halve the budget and try again
+      if (which === 'body' && bytes(content) > 300 && limit > 300) {
+        limit = Math.max(300, limit >> 1)
+        console.warn('glasses refused', bytes(content), 'bytes, limit is now', limit)
+        pageDirty = true
+        schedule(200)
+      }
+    }
+    queued(() =>
+      bridge.textContainerUpgrade(
+        new TextContainerUpgrade(
+          which === 'body'
+            ? { containerID: 1, containerName: 'transcript', content }
+            : { containerID: 2, containerName: 'head', content },
+        ),
+      ),
+    ).then(
+      ok => {
+        if (!ok) return refused()
+        lastText[which] = content
+        if (which === 'body') writeDone = performance.now()
+      },
+      refused, // the error is already logged by queued()
+    )
+  }
+
+  function schedule(delay = 120) {
+    if (renderTimer !== null) return
+    renderTimer = window.setTimeout(() => {
+      renderTimer = null
+      const all = rows()
+      if (top >= 0) {
+        // A new message pushes everything older down by its rows: keep the page where the reader left it.
+        const at = lastNewest ? feed.lastIndexOf(lastNewest) : -1
+        if (at < 0 || all.length === 0) {
+          top = -1 // the feed was replaced
+          pending = 0
+        } else {
+          for (let j = at + 1; j < feed.length; j++, pending++) top += rowsOf(feed[j]).length
+          top = Math.min(top, all.length - 1)
+        }
+      }
+      lastNewest = feed[feed.length - 1]
+      if (top < 0) {
+        write('head', header())
+        write('body', all.slice(0, VIEW).join('\n') || ' ')
+      } else {
+        write('head', `${header()} · -${top}${pending ? ` · +${pending}` : ''}`)
+        if (pageDirty) write('body', all.slice(top, pageEnd(all, top)).join('\n'))
+      }
+      pageDirty = false
+    }, delay) // debounce display writes — BLE render queue is slow
+  }
+
+  function follow() {
+    top = -1
+    pending = 0
+    schedule()
+  }
+
+  return {
+    schedule,
+    /**
+     * The reader hit the edge of the text and the glasses sent a swipe event: `older` (going down the rows) or
+     * `newer`. On the live page every swipe is such an event, there is nothing to scroll there.
+     */
+    edge(dir: 'older' | 'newer') {
+      const now = performance.now()
+      if (now - writeDone < IGNORE_AFTER_WRITE || now - flipAt < FLIP_PAUSE) return
+      const all = rows()
+      if (dir === 'older') {
+        if (top < 0) {
+          if (all.length <= VIEW) return
+          top = VIEW - OVERLAP
+        } else {
+          const end = pageEnd(all, top)
+          if (end >= all.length) return // the oldest message is on the screen
+          top = end - OVERLAP
+        }
+      } else {
+        if (top < 0) return
+        const t = top - (VIEW - OVERLAP)
+        top = t > 0 ? t : -1
+        if (top < 0) pending = 0
+      }
+      flipAt = now
+      pageDirty = true
+      schedule(40) // a swipe should answer quickly
+    },
+    /** Builds the page again with this menu (its labels are fixed at creation, e.g. a language change): the page starts over from the live page. */
+    async relabel(menu: MenuItem[]) {
+      if (!(await queued(() => rebuildPage(bridge, header(), menu)))) return
+      lastText.body = ''
+      lastText.head = ''
+      follow()
+    },
+    /** Back to the live page (a new recording starts). */
+    follow,
+  }
+}

@@ -58,7 +58,7 @@ export function relayUrl(typed: string): string {
   if (!t) return DEFAULT_URL
   if (/^wss?:\/\//i.test(t)) return t
   const bare = t.replace(/^https?:\/\//i, '')
-  const secure = /^https:/i.test(t) || !(/^(\d{1,3}(\.\d{1,3}){3}|localhost|[^/]*\.local)(:\d+)?(\/|$)/i.test(bare)) // plain ws only for LAN-looking hosts
+  const secure = /^https:/i.test(t) || !/^(\d{1,3}(\.\d{1,3}){3}|localhost|[^/]*\.local)(:\d+)?(\/|$)/i.test(bare) // plain ws only for LAN-looking hosts
   return `${secure ? 'wss' : 'ws'}://${bare}`
 }
 
@@ -85,7 +85,11 @@ export function splitText(text: string): string[] {
   let at = 0
   while (chars.length - at > MAX_TEXT) {
     let end = at + MAX_TEXT
-    for (let i = end; i > at + MAX_TEXT * 0.8; i--) if (/\s/.test(chars[i - 1])) { end = i; break }
+    for (let i = end; i > at + MAX_TEXT * 0.8; i--)
+      if (/\s/.test(chars[i - 1])) {
+        end = i
+        break
+      }
     out.push(chars.slice(at, end).join('').trim())
     at = end
   }
@@ -122,7 +126,13 @@ export function startRelay(o: RelayOpts): RelayClient {
   const pending = new Map<number, { text: string; at: number }>()
   const seen = new Set<string>() // (sender, cid) already shown: a relay could replay a message under a new id
   const sendSay = (s: WebSocket, cid: number, text: string) =>
-    s.send(JSON.stringify({ type: 'say', c: o.keys.encrypt({ u: o.uid, n: o.name.slice(0, MAX_NAME), t: text, c: cid, s: Date.now() }), cid }))
+    s.send(
+      JSON.stringify({
+        type: 'say',
+        c: o.keys.encrypt({ u: o.uid, n: o.name.slice(0, MAX_NAME), t: text, c: cid, s: Date.now() }),
+        cid,
+      }),
+    )
 
   // The browser cannot see a half-open socket (Wi-Fi -> LTE, phone sleep): ping, and drop the
   // socket if a ping stays unanswered for 15 s. Ticks arriving late (throttled timers, wake from
