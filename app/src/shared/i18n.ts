@@ -298,6 +298,8 @@ export function tr(message: string): string {
   return key in EN ? t(key) : message
 }
 
+const clockFormats = new Map<string, Intl.DateTimeFormat>() // building a formatter is slow: one per locale and cycle
+
 /**
  * hh:mm for a unix time in seconds. Auto: the clock the WebView's own locale uses when the interface language
  * is that locale's language (en-GB shows 24 h, en-US 12 h); otherwise the usual one for the language.
@@ -307,5 +309,8 @@ export function clockText(ts: number): string {
   const locale = nav.toLowerCase().startsWith(lang()) ? nav : lang() === 'ru' ? 'ru-RU' : 'en-US'
   // hourCycle, not hour12: false, which prints midnight as "24:05" in some engines
   const hourCycle = clockPref === 'auto' ? undefined : clockPref === '12' ? 'h12' : 'h23'
-  return new Date(ts * 1000).toLocaleTimeString(locale, { hour: '2-digit', minute: '2-digit', hourCycle })
+  const key = `${locale}|${hourCycle}`
+  let fmt = clockFormats.get(key)
+  if (!fmt) clockFormats.set(key, (fmt = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle })))
+  return fmt.format(ts * 1000)
 }

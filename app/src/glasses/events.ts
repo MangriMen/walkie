@@ -69,7 +69,7 @@ export function routeGlassesEvents(bridge: EvenAppBridge, a: GlassesActions): ()
 
     // Swipe on the temple: the firmware scrolls the page itself and sends these events only when the reader hits the
     // edge of the text (checked on the glasses). The rows run newest first, so SCROLL_BOTTOM_EVENT (the bottom edge)
-    // means "older". Which type is which is a guess from the names: if it is the wrong way round, swap them here.
+    // means "older". Confirmed on the glasses: swipe down at the end of a page opens older rows.
     if (textType === OsEventTypeList.SCROLL_TOP_EVENT || textType === OsEventTypeList.SCROLL_BOTTOM_EVENT) {
       return a.edge(textType === OsEventTypeList.SCROLL_BOTTOM_EVENT ? 'older' : 'newer')
     }

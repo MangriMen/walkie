@@ -48,14 +48,19 @@ export function createDisplay(bridge: EvenAppBridge, header: () => string, feed:
   function write(which: 'body' | 'head', text: string) {
     const content = cutBytes(which === 'body' ? text : pxTruncate(text, INNER_W), which === 'body' ? limit : 300)
     if (content === lastText[which]) return
+    lastText[which] = content // what is queued, not only what is acked: A -> B -> A must not skip the last A
+    const failed = () => {
+      lastText[which] = '' // forces a rewrite
+      schedule(200) // try again
+    }
     const refused = () => {
       // One write may be refused when the limit is lower than we think: halve the budget and try again
       if (which === 'body' && bytes(content) > 300 && limit > 300) {
         limit = Math.max(300, limit >> 1)
         console.warn('glasses refused', bytes(content), 'bytes, limit is now', limit)
         pageDirty = true
-        schedule(200)
       }
+      failed()
     }
     queued(() =>
       bridge.textContainerUpgrade(
@@ -68,15 +73,20 @@ export function createDisplay(bridge: EvenAppBridge, header: () => string, feed:
     ).then(
       ok => {
         if (!ok) return refused()
-        lastText[which] = content
         if (which === 'body') writeDone = performance.now()
       },
-      refused, // the error is already logged by queued()
+      failed, // the error is already logged by queued(); a timeout says nothing about the size limit
     )
   }
 
+  let renderAt = 0
   function schedule(delay = 120) {
-    if (renderTimer !== null) return
+    const due = performance.now() + delay
+    if (renderTimer !== null) {
+      if (due >= renderAt) return
+      clearTimeout(renderTimer) // a swipe is waiting behind a slower redraw: answer sooner
+    }
+    renderAt = due
     renderTimer = window.setTimeout(() => {
       renderTimer = null
       const all = rows()
@@ -143,9 +153,12 @@ export function createDisplay(bridge: EvenAppBridge, header: () => string, feed:
       if (!(await queued(() => rebuildPage(bridge, header(), menu)))) return
       lastText.body = ''
       lastText.head = ''
+      limit = BODY_BYTES
       follow()
     },
     /** Back to the live page (a new recording starts). */
     follow,
   }
 }
+
+export type Display = ReturnType<typeof createDisplay>

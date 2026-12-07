@@ -38,10 +38,8 @@ export function wrap(text: string, maxW: number): string[] {
  * measure 0 px, so a row of them has no length limit and would blow the write limit.
  * They become spaces; newlines are kept only where `keepNl` says so.
  */
-// oxlint-disable-next-line no-control-regex -- control characters are the point
-const CONTROL = /[\u0000-\u001F\u007F\u200B-\u200F\u2028-\u202E\u2060-\u2064\uFEFF]/g
-// oxlint-disable-next-line no-control-regex -- control characters are the point
-const CONTROL_KEEP_NL = /[\u0000-\u0009\u000B-\u001F\u007F\u200B-\u200F\u2028-\u202E\u2060-\u2064\uFEFF]/g
+const CONTROL = /[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
+const CONTROL_KEEP_NL = /(?!\n)[\p{Cc}\p{Cf}\p{Zl}\p{Zp}]/gu
 const clean = (text: string, keepNl = false) => text.replace(keepNl ? CONTROL_KEEP_NL : CONTROL, ' ')
 
 const rowsCache = new WeakMap<RelayMsg, string[]>()

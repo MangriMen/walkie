@@ -1,6 +1,6 @@
 // What the glasses' taps, menu and lifecycle events do in the app.
 import type { EvenAppBridge } from '@evenrealities/even_hub_sdk'
-import type { createDisplay } from '../glasses/display'
+import type { Display } from '../glasses/display'
 import { routeGlassesEvents } from '../glasses/events'
 import { t } from '../shared/i18n'
 import type { Ptt } from '../speech/ptt'
@@ -12,7 +12,7 @@ import type { Status } from './status'
 export interface GlassesInputDeps {
   bridge: EvenAppBridge
   status: Status
-  display: ReturnType<typeof createDisplay>
+  display: Display
   ptt: Ptt
   recognizer: Recognizer
   room: Room

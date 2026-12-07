@@ -22,6 +22,7 @@ export function startLocalStt(
   let buf = new Uint8Array(1 << 16)
   let len = 0
   let nextId = 1
+  let ignoreUpTo = 0 // replies to requests up to this id were cancelled
   let resolveReady!: () => void
   let rejectReady!: (e: Error) => void
   const ready = new Promise<void>((res, rej) => ((resolveReady = res), (rejectReady = rej)))
@@ -36,6 +37,8 @@ export function startLocalStt(
         console.log(`local STT model ready in ${Math.round(r.ms)} ms`)
         resolveReady()
       }
+    } else if (r.id <= ignoreUpTo) {
+      // cancelled: dropped
     } else if ('error' in r) {
       onError?.(new Error(r.error))
     } else {
@@ -67,10 +70,12 @@ export function startLocalStt(
     end() {
       const pcm = buf.slice(0, len & ~1) // whole 16-bit samples only; one copy, handed to the worker
       len = 0
+      if (buf.length > 1 << 20) buf = new Uint8Array(1 << 16) // do not keep the buffer of one long recording
       send({ kind: 'recognize', id: nextId++, pcm: new Int16Array(pcm.buffer) }, [pcm.buffer])
     },
     cancel() {
       len = 0
+      ignoreUpTo = nextId - 1
     },
     close() {
       worker.terminate()

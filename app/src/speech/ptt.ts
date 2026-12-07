@@ -1,5 +1,5 @@
 // Push-to-talk on the glasses: a tap starts recording, the next tap stops it and hands the audio to the
-// recognizer (on the phone, or the Whisper server); the text comes back through onText and goes to the room.
+// recognizer (on the phone); the text comes back through onText and goes to the room.
 import type { SttClient } from '../asr/stt'
 import { t } from '../shared/i18n'
 
@@ -53,6 +53,7 @@ export function createPtt(d: PttDeps): Ptt {
   let watchdog: number | undefined
   let startedAt = 0
   let recTimer: number | undefined
+  let tailTimer: number | undefined
   let limitHit = false
   // Captured when recording stops: switching rooms meanwhile must not redirect the text.
   let outbox: Outbox | null = null
@@ -66,12 +67,13 @@ export function createPtt(d: PttDeps): Ptt {
     get phase() {
       return phase
     },
-    toggle(online) {
+    toggle: function toggle(online) {
       if (phase === 'stt') return // header says "transcribing…"
       const starting = phase !== 'rec'
       if (starting && !online) return // header says offline; do not record what cannot be sent
       d.mic(starting)
       clearTimeout(recTimer)
+      clearTimeout(tailTimer)
       if (starting) {
         startedAt = performance.now()
         limitHit = false
@@ -81,13 +83,13 @@ export function createPtt(d: PttDeps): Ptt {
         recTimer = window.setTimeout(() => {
           if (phase !== 'rec') return
           limitHit = true
-          this.toggle(true)
+          toggle(true)
         }, MAX_REC_MS)
       } else if (performance.now() - startedAt < MIN_REC_MS) {
         d.recognizer()?.cancel()
         set('idle', t('tooShort'))
       } else {
-        window.setTimeout(() => d.recognizer()?.end(), TAIL_MS)
+        tailTimer = window.setTimeout(() => d.recognizer()?.end(), TAIL_MS)
         outbox = d.outbox()
         set('stt')
         watchdog = window.setTimeout(() => {
@@ -114,7 +116,9 @@ export function createPtt(d: PttDeps): Ptt {
         d.recognizer()?.cancel()
         set('idle', t('recCancelled'))
       } else if (phase === 'stt') {
-        outbox = null // the answer, when it comes, is dropped
+        outbox = null
+        clearTimeout(tailTimer)
+        d.recognizer()?.cancel() // the answer, when it comes, is dropped
         clearTimeout(watchdog)
         set('idle', t('recCancelled'))
       }
@@ -122,16 +126,18 @@ export function createPtt(d: PttDeps): Ptt {
     fail() {
       clearTimeout(recTimer)
       clearTimeout(watchdog)
+      clearTimeout(tailTimer)
       if (phase === 'rec') d.mic(false)
+      outbox = null
       phase = 'idle'
     },
     leave() {
       clearTimeout(recTimer)
-      if (phase === 'rec') {
-        d.mic(false)
-        d.recognizer()?.cancel() // the transcript of a half-said phrase is dropped
-      }
+      if (phase === 'rec') d.mic(false)
+      if (phase !== 'idle') d.recognizer()?.cancel() // a half-said phrase or a transcript in the making is dropped
       clearTimeout(watchdog)
+      clearTimeout(tailTimer)
+      outbox = null
       phase = 'idle'
     },
   }

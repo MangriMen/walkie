@@ -194,7 +194,12 @@ export function startRelay(o: RelayOpts): RelayClient {
     }
     sock.onmessage = e => {
       pingSentAt = 0
-      const m = JSON.parse(e.data as string)
+      let m: any
+      try {
+        m = JSON.parse(e.data as string)
+      } catch {
+        return // not ours
+      }
       if (m.type === 'joined') {
         joined = true
         retry = 0

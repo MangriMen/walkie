@@ -2,7 +2,7 @@
 //
 // Mic format from the G2: PCM s16le @ 16 kHz, mono.
 export interface SttClient {
-  /** Start a new utterance (opens the socket if needed). */
+  /** Start a new utterance. */
   begin(): void
   sendPcm(chunk: Uint8Array): void
   /** Finish the utterance; the transcript arrives via onText. */

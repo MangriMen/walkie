@@ -48,12 +48,18 @@ function pageOf(head: string, menu: MenuItem[]) {
 /** Creates the page with `head` on it. false = the glasses page could not be created. */
 export async function createPage(bridge: EvenAppBridge, head: string, menu: MenuItem[]): Promise<boolean> {
   const page = pageOf(head, menu)
-  const created = await bridge.createStartUpPageContainer(new CreateStartUpPageContainer(page))
+  let created: number
+  try {
+    created = await bridge.createStartUpPageContainer(new CreateStartUpPageContainer(page))
+  } catch (err) {
+    console.error('createStartUpPageContainer failed:', err)
+    return false
+  }
   if (created === 0) return true
   // The startup page can only be created once per app session; after a page reload (dev server HMR,
   // WebView restart) the host still holds it and rejects a second create. Rebuild instead.
   console.warn(`createStartUpPageContainer returned ${created}, rebuilding`)
-  const ok = await bridge.rebuildPageContainer(new RebuildPageContainer(page))
+  const ok = await bridge.rebuildPageContainer(new RebuildPageContainer(page)).catch(() => false)
   if (!ok) console.error(`Cannot create glasses page (create=${created}, rebuild failed)`)
   return !!ok
 }

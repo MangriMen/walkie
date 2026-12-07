@@ -18,7 +18,7 @@ mountUi()
 
 // The parts refer to each other (the status to the push-to-talk and the display, the push-to-talk to the room and the
 // recognizer) only inside functions that run later, so the order of creation below is free of cycles.
-const status = createStatus({ phase: () => ptt.phase, redrawGlasses: () => display.schedule() })
+const status = createStatus({ phase: () => ptt.phase, redrawGlasses: () => display?.schedule() })
 const recognizer = createRecognizer({ status, ptt: () => ptt }) // starts loading the speech model now, while the bridge connects
 let menuLang = lang() // the language the glasses menu is built in: read before any await, a change meanwhile must still be seen
 
@@ -66,7 +66,7 @@ onI18n(() => {
   void display.relabel(glassesMenu()) // the menu labels are fixed when the page is built
 })
 
-// Last, so a failing bridge call cannot leave the app without event handling (double-tap exit).
+// Last: nothing above can reject any more (createPage catches), but handlers set late is the safe order.
 setRoomHandler(room.submit, () => void room.join(''))
 setSayHandler(room.say) // typing instead of talking; offline: false, the text stays in the field
 void room.restore()

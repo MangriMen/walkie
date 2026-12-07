@@ -1,6 +1,6 @@
 // The room: joining by a secret, the relay connection, and what is kept in the bridge storage.
 import type { EvenAppBridge } from '@evenrealities/even_hub_sdk'
-import type { createDisplay } from '../glasses/display'
+import type { Display } from '../glasses/display'
 import { queued } from '../glasses/queue'
 import { deriveRoom, secretOk } from '../room/crypto'
 import { KEY_RE, checkRelayUrl, relayUrl, startRelay, type RelayClient } from '../room/relay'
@@ -16,7 +16,7 @@ export interface RoomDeps {
   status: Status
   messages: Messages
   ptt: Ptt
-  display: ReturnType<typeof createDisplay>
+  display: Display
 }
 
 export function createRoom({ bridge, status, messages, ptt, display }: RoomDeps) {
@@ -45,6 +45,11 @@ export function createRoom({ bridge, status, messages, ptt, display }: RoomDeps)
     status.set({ conn: 'connecting' })
 
     // The room id and the keys come from the secret (a second or two of key stretching). The secret never leaves the phone.
+    // The user info is asked meanwhile: it does not depend on the keys.
+    const userInfo = queued(() => bridge.getUserInfo()).catch(err => {
+      console.error('bridge getUserInfo failed:', err)
+      return { uid: 0, name: '' }
+    })
     let keys: Awaited<ReturnType<typeof deriveRoom>>
     try {
       keys = await deriveRoom(code)
@@ -60,15 +65,7 @@ export function createRoom({ bridge, status, messages, ptt, display }: RoomDeps)
     if (stale()) return
     state.roomLabel = keys.check
 
-    let uid = 0
-    let name = ''
-    try {
-      const user = await queued(() => bridge.getUserInfo())
-      uid = user.uid
-      name = user.name
-    } catch (err) {
-      console.error('bridge getUserInfo failed:', err)
-    }
+    const { uid, name } = await userInfo
     state.myUid = uid // also when getUserInfo failed: our own messages must still be recognised as ours
     if (stale()) return // a later join or Leave won: it must not be overwritten in the storage
     store('room', code)
@@ -131,7 +128,7 @@ export function createRoom({ bridge, status, messages, ptt, display }: RoomDeps)
       const key = await saved('relayKey')
       if (!getKey()) setKey(key)
       const room = await saved('room')
-      if (state.room) return // joined by hand while the storage was being read
+      if (state.room || gen !== 0) return // joined (or joined and left) by hand while the storage was being read
       if (secretOk(room)) void join(room, true)
       else if (room) store('room', '') // a code from an older format: do not rejoin it
     } catch (err) {

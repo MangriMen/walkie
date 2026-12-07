@@ -69,8 +69,9 @@ export function injectStyles() {
     .msg.cont { margin-top: 0; }
     .msg.mine { align-self: flex-end; background: rgba(254,249,145,0.14); border-radius: 16px 16px 4px 16px; }
     .who { display: flex; gap: 8px; align-items: baseline; font-size: 13px; color: var(--dim); font-weight: 500; letter-spacing: 0; }
+    .who span { unicode-bidi: isolate; }
     .who time { font-weight: 400; opacity: 0.8; }
-    .txt { white-space: pre-wrap; word-break: break-word; }
+    .txt { white-space: pre-wrap; word-break: break-word; unicode-bidi: isolate; }
     .foot { margin: 0; font-size: 13px; color: var(--dim); text-align: center; letter-spacing: 0; }
 
     .sheet { width: 100%; max-width: 640px; margin: auto auto 0; padding: 20px 20px max(20px, env(safe-area-inset-bottom)); border: 0;
