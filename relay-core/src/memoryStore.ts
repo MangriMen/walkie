@@ -1,16 +1,22 @@
 import type { StoredMsg } from './protocol.ts'
 import type { RoomStore } from './store.ts'
 
-/** Room storage in memory (Node adapter, tests). `keep` = history length. */
+/** Messages of one room today. Kept by the adapter outside the store, so a wiped room keeps its daily count. */
+export interface DayCount {
+  day: string
+  n: number
+}
+
+/** Room storage in memory (Node adapter, tests). `keep` = history length, `count` = the room's daily counter. */
 export class MemoryStore implements RoomStore {
   private msgs: StoredMsg[] = []
   private next = 1
   private e = `${Date.now()}${Math.floor(Math.random() * 1e6)}`
-  private day = ''
-  private n = 0
   private keep: number
-  constructor(keep = 100) {
+  private count: DayCount
+  constructor(keep = 100, count: DayCount = { day: '', n: 0 }) {
     this.keep = keep
+    this.count = count
   }
 
   epoch() {
@@ -29,10 +35,10 @@ export class MemoryStore implements RoomStore {
     return this.msgs.some(m => m.uid === uid && m.cid === cid)
   }
   dayCount(day: string) {
-    return this.day === day ? this.n : 0
+    return this.count.day === day ? this.count.n : 0
   }
   countDay(day: string) {
-    if (this.day !== day) [this.day, this.n] = [day, 0]
-    this.n++
+    if (this.count.day !== day) [this.count.day, this.count.n] = [day, 0]
+    this.count.n++
   }
 }

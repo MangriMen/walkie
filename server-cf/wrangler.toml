@@ -8,11 +8,15 @@ bindings = [
   { name = "GATE", class_name = "Gate" },
 ]
 
+[observability]
+enabled = true
+
 [[migrations]]
 tag = "v1"
 new_sqlite_classes = ["Room", "Gate"]
 
-# Limits (see README). All optional: the defaults in src/index.ts are the same.
+# Limits (see README). All optional: the defaults in relay-core/src/protocol.ts are the same.
+# Access key: `wrangler secret put RELAY_KEY` (16+ random characters); without it the relay is open to anyone.
 [vars]
 MAX_ROOM_USERS = "20"           # people in one room
 MAX_FRAME_BYTES = "4096"        # one WebSocket message from a client (characters)
@@ -21,3 +25,6 @@ MAX_ROOM_MSGS_DAY = "1500"      # chat messages per room per UTC day
 IP_CONNECTS_10MIN = "60"        # connections from one IP per 10 minutes
 IP_ROOMS_10MIN = "10"           # different rooms joined from one IP per 10 minutes
 DAILY_CONNECT_CAP = "20000"     # connections for the whole relay per UTC day
+# ALLOWED_ORIGINS = "https://example.com" # optional: page origins allowed to connect (comma list); unset = any
+# IDLE_MS = "45000"             # a socket silent this long is closed (the app pings every 10 s)
+# UNJOINED_MS = "15000"         # a socket not in the room this long is closed

@@ -1,7 +1,19 @@
 // The rules of one room, independent of the platform. A call takes the connection state and the room's store
 // and returns what to do: the new state, frames for the sender, frames for everybody joined (sender included),
-// and optionally a close. Timers (empty-room wipe), sockets and addressing stay in the adapters.
-import { type Att, type Limits, type StoredMsg, PING, PONG, wire, utcDay } from './protocol.ts'
+// frames for the other joined members, and optionally a close. Timers (empty-room wipe, idle sockets), sockets and
+// addressing stay in the adapters.
+import {
+  type Att,
+  type Limits,
+  type StoredMsg,
+  CLOSE_BUSY,
+  PING,
+  PONG,
+  STRIKES_MAX,
+  membersFrame,
+  wire,
+  utcDay,
+} from './protocol.ts'
 import type { RoomStore } from './store.ts'
 
 export interface Ctx {
@@ -17,6 +29,8 @@ export interface Result {
   att: Att
   self: object[]
   all: object[]
+  /** Frames for the joined members except the sender. */
+  others?: object[]
   close?: { code: number; reason: string }
   /** The sender just joined (adapters cancel their empty-room timer). */
   joined?: boolean
@@ -24,7 +38,13 @@ export interface Result {
   left?: boolean
 }
 
-export const newAtt = (limits: Limits, now: number): Att => ({ joined: false, uid: 0, tokens: limits.sayBurst, at: now })
+export const newAtt = (limits: Limits, now: number): Att => ({
+  joined: false,
+  uid: 0,
+  tokens: limits.sayBurst,
+  at: now,
+  strikes: 0,
+})
 
 const err = (att: Att, message: string): Result => ({ att, self: [{ type: 'error', message }], all: [] })
 const safeInt = (v: unknown): v is number => typeof v === 'number' && Number.isSafeInteger(v)
@@ -35,23 +55,33 @@ export function handleFrame(raw: string, att: Att, ctx: Ctx): Result {
   const nothing: Result = { att, self: [], all: [] }
   if (raw === PING) return { ...nothing, self: [JSON.parse(PONG)] }
   if (raw.length > ctx.limits.maxFrame) return { ...nothing, close: { code: 1009, reason: 'message too big' } }
+  // Every other frame costs a token (join, leave and junk too): leave + join on one socket must not refill the burst.
+  const tokens = Math.min(ctx.limits.sayBurst, att.tokens + ((ctx.now - att.at) / 1000) * ctx.limits.sayRate)
+  if (tokens < 1) {
+    const strikes = (att.strikes ?? 0) + 1
+    const slow = err({ ...att, tokens, at: ctx.now, strikes }, 'slow down')
+    return strikes >= STRIKES_MAX ? { ...slow, close: { code: CLOSE_BUSY, reason: 'too many requests' } } : slow
+  }
+  const paid: Att = { ...att, tokens: tokens - 1, at: ctx.now }
   let data: Record<string, unknown>
   try {
     const v = JSON.parse(raw)
-    if (typeof v !== 'object' || v === null || Array.isArray(v)) return nothing
+    if (typeof v !== 'object' || v === null || Array.isArray(v)) return { ...nothing, att: paid }
     data = v
   } catch {
-    return nothing
+    return { ...nothing, att: paid }
   }
   switch (data.type) {
     case 'join':
-      return att.joined ? nothing : join(att, data, ctx)
+      return paid.joined ? { ...nothing, att: paid } : join(paid, data, ctx)
     case 'leave':
-      return att.joined ? { ...nothing, att: { ...att, joined: false }, left: true } : nothing
+      return paid.joined
+        ? { ...nothing, att: { ...paid, joined: false }, left: true, others: [membersFrame(ctx.others)] }
+        : { ...nothing, att: paid }
     case 'say':
-      return att.joined ? say(att, data, ctx) : nothing
+      return paid.joined ? say(paid, data, ctx) : { ...nothing, att: paid }
     default:
-      return nothing
+      return { ...nothing, att: paid }
   }
 }
 
@@ -61,12 +91,15 @@ function join(att: Att, data: Record<string, unknown>, ctx: Ctx): Result {
   const uid = safeInt(data.uid) ? data.uid : 0
   const epoch = ctx.store.epoch()
   const last = data.epoch === epoch && safeInt(data.lastSeenId) ? data.lastSeenId : 0
-  const joinedAtt: Att = { joined: true, uid, tokens: ctx.limits.sayBurst, at: ctx.now }
+  const backlog = ctx.store.since(last, ctx.limits.history)
+  const truncated = backlog.length > 0 && backlog[0].id > last + 1 // messages between lastSeenId and the backlog are gone
+  const members = ctx.others + 1
   return {
-    att: joinedAtt,
+    att: { ...att, joined: true, uid }, // tokens are kept: a join is not a refill
     joined: true,
-    self: [{ type: 'joined', room: ctx.room, epoch, members: ctx.others + 1 }, ...ctx.store.since(last, ctx.limits.history).map(wire)],
+    self: [{ type: 'joined', room: ctx.room, epoch, members, ...(truncated ? { truncated: true } : {}) }, ...backlog.map(wire)],
     all: [],
+    others: [membersFrame(members)],
   }
 }
 
@@ -75,13 +108,11 @@ function say(att: Att, data: Record<string, unknown>, ctx: Ctx): Result {
   const c = data.c
   if (typeof c !== 'string' || c.length < MIN_CIPHER || !B64.test(c)) return err(att, 'bad message')
   if (c.length > limits.maxCipher) return err(att, 'message too long')
-  const tokens = Math.min(limits.sayBurst, att.tokens + ((now - att.at) / 1000) * limits.sayRate)
-  if (tokens < 1) return err({ ...att, tokens, at: now }, 'slow down')
   const cid = safeInt(data.cid) ? data.cid : null
   if (cid !== null && store.hasCid(att.uid, cid)) return { att, self: [], all: [] } // a resend of what the room already has
   const day = utcDay(now)
   if (store.dayCount(day) >= limits.maxRoomMsgsDay) return err(att, 'room limit reached for today')
   store.countDay(day)
   const m: StoredMsg = store.append(att.uid, c, Math.floor(now / 1000), cid)
-  return { att: { ...att, tokens: tokens - 1, at: now }, self: [], all: [wire(m)] }
+  return { att, self: [], all: [wire(m)] }
 }
