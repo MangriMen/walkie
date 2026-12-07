@@ -1,6 +1,6 @@
 // Run: bun run test from the repo root. Uses fewer PBKDF2 rounds except for the one real-parameter check.
 import { expect, test } from 'vitest'
-import { ROUNDS, deriveRoom, generateSecret, normalizeSecret, pbkdf2, secretOk } from '../src/room/crypto'
+import { ROUNDS, cryptoInfo, deriveRoom, generateSecret, normalizeSecret, pbkdf2, secretOk } from '../src/room/crypto'
 
 const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()
 
@@ -66,6 +66,33 @@ test('room crypto', async () => {
     JSON.stringify(katMsg) === JSON.stringify({ u: 1234567, n: 'Ann', t: 'привет', c: 7, s: 1700000000000 }),
     'known answer: a ciphertext made by an earlier build still decrypts',
   )
+
+  // WebCrypto that exists but fails: the same room through the slow path, and the info says which path it was
+  {
+    const fast = await deriveRoom('ABCD-EFGH-JKMN-PQRS', 1000)
+    ok(cryptoInfo()?.path === 'fast', 'the info reports WebCrypto when it was used')
+    const real = Object.getOwnPropertyDescriptor(globalThis, 'crypto')!
+    Object.defineProperty(globalThis, 'crypto', {
+      value: {
+        subtle: {
+          importKey: async () => {
+            throw new Error('not supported')
+          },
+        },
+      },
+      configurable: true,
+    })
+    const warn = console.warn
+    console.warn = () => {}
+    try {
+      const slow = await deriveRoom('ABCD-EFGH-JKMN-PQRS', 1000)
+      ok(slow.roomId === fast.roomId && slow.check === fast.check, 'a failing WebCrypto still gives the same room')
+      ok(cryptoInfo()?.path === 'slow', 'and the info says it took the slow path')
+    } finally {
+      console.warn = warn
+      Object.defineProperty(globalThis, 'crypto', real)
+    }
+  }
 
   // the WebCrypto and noble paths must agree, with the real number of rounds
   const t0 = performance.now()

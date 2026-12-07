@@ -1,6 +1,7 @@
 // Interface language (English / Russian) and the clock format. Both are per-device preferences kept in
 // localStorage, with an "auto" choice: the language follows the WebView's, the clock follows the language
 // (the phone's own 12/24 h setting cannot be read from a WebView).
+import { load, save } from './util'
 
 const EN = {
   // join screen
@@ -259,19 +260,6 @@ const RU: Record<Key, string> = {
 export type Lang = 'en' | 'ru'
 export type LangPref = 'auto' | Lang
 export type ClockPref = 'auto' | '12' | '24'
-
-const load = (k: string) => {
-  try {
-    return localStorage.getItem(k)
-  } catch {
-    return null
-  }
-}
-const save = (k: string, v: string) => {
-  try {
-    localStorage.setItem(k, v)
-  } catch {}
-}
 
 let langPref: LangPref = (['en', 'ru'] as const).find(l => l === load('uiLang')) ?? 'auto'
 let clockPref: ClockPref = (['12', '24'] as const).find(c => c === load('clock')) ?? 'auto'

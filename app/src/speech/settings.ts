@@ -14,21 +14,8 @@ import {
   type ModelInfo,
 } from '../asr/modelStore'
 import { setProgress, setSpeech, setSpeechHandler } from '../ui'
-import { errText } from '../shared/util'
+import { errText, load, save } from '../shared/util'
 import { t, onI18n } from '../shared/i18n'
-
-function load(key: string): string | null {
-  try {
-    return localStorage.getItem(key)
-  } catch {
-    return null
-  }
-}
-function save(key: string, value: string) {
-  try {
-    localStorage.setItem(key, value)
-  } catch {}
-}
 
 // null = nothing chosen yet (first run): the picker offers a recommended model per language
 let active: ModelInfo | null = findModel(load('model')) ?? null

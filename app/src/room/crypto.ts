@@ -87,13 +87,25 @@ function b64(bytes: Uint8Array): string {
 }
 const unb64 = (s: string) => Uint8Array.from(atob(s), ch => ch.charCodeAt(0))
 
-/** PBKDF2 through WebCrypto if there is any, else noble. Exported for the test that compares the two. */
+let usedPath: 'fast' | 'slow' = 'slow' // what the last pbkdf2() really used
+
+/** PBKDF2 through WebCrypto if there is any and it works (an old WebView may have it and still fail), else noble.
+ *  Exported for the test that compares the two. */
 export async function pbkdf2(secret: string, rounds: number, forceNoble = false): Promise<Uint8Array> {
   const subtle = forceNoble ? undefined : globalThis.crypto?.subtle
   if (subtle) {
-    const base = await subtle.importKey('raw', enc.encode(secret), 'PBKDF2', false, ['deriveBits'])
-    return new Uint8Array(await subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: SALT, iterations: rounds }, base, 256))
+    try {
+      const base = await subtle.importKey('raw', enc.encode(secret), 'PBKDF2', false, ['deriveBits'])
+      const bits = new Uint8Array(
+        await subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: SALT, iterations: rounds }, base, 256),
+      )
+      usedPath = 'fast'
+      return bits
+    } catch (err) {
+      console.warn('WebCrypto PBKDF2 failed, using the slow path:', err)
+    }
   }
+  usedPath = 'slow'
   return pbkdf2Async(sha256, enc.encode(secret), SALT, { c: rounds, dkLen: 32 })
 }
 
@@ -111,7 +123,7 @@ export const cryptoInfo = () => lastInfo
 export async function deriveRoom(secret: string, rounds = ROUNDS): Promise<RoomKeys> {
   const started = performance.now()
   const master = await pbkdf2(normalizeSecret(secret), rounds)
-  lastInfo = { path: globalThis.crypto?.subtle ? 'fast' : 'slow', ms: Math.round(performance.now() - started) }
+  lastInfo = { path: usedPath, ms: Math.round(performance.now() - started) }
   const roomId = base32(expand(master, 'room-id', 16), 26)
   const key = expand(master, 'msg-key', 32)
   const tagKey = expand(master, 'sender', 32)

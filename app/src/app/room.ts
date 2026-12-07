@@ -5,6 +5,7 @@ import { queued } from '../glasses/queue'
 import { deriveRoom, secretOk } from '../room/crypto'
 import { KEY_RE, checkRelayUrl, relayUrl, startRelay, type RelayClient } from '../room/relay'
 import { t, tr } from '../shared/i18n'
+import { fallbackUid } from '../shared/util'
 import type { Ptt } from '../speech/ptt'
 import { getKey, getServer, setKey, setRoomView, setServer } from '../ui'
 import type { Messages } from './messages'
@@ -66,7 +67,7 @@ export function createRoom({ bridge, status, messages, ptt, display }: RoomDeps)
     state.roomLabel = keys.check
 
     const info = await userInfo
-    const uid = Number(info.uid) || 0 // the simulator returns the id as a string: the cipher wants a number
+    const uid = Number(info.uid) || fallbackUid() // the simulator returns the id as a string: the cipher wants a number
     const name = info.name
     state.myUid = uid // also when getUserInfo failed: our own messages must still be recognised as ours
     if (stale()) return // a later join or Leave won: it must not be overwritten in the storage
