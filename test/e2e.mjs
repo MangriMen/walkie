@@ -1,7 +1,7 @@
 // End-to-end test of a relay (Node or Cloudflare) over a real WebSocket. The relay never sees text, so payloads
 // here are just opaque base64 strings.
 // Usage: node test/e2e.mjs [--url ws://127.0.0.1:8766] [--key KEY] [--only gate]
-//   --key   the relay runs with RELAY_KEY=KEY (also tests refusals without/with a wrong key)
+//   --key   the relay runs with RELAY_KEY=KEY, or set RELAY_KEY in the environment instead of the flag (also tests refusals without/with a wrong key)
 //   --only gate   run only the per-IP admission test; start the relay with IP_ROOMS_10MIN=3 for it
 //   --only idle   run only the dead-socket test; start the relay with IDLE_MS=2000 UNJOINED_MS=1000 for it
 //   --only budget run only the per-IP daily message budget test; start a fresh relay with IP_MSGS_DAY=3 for it
@@ -11,7 +11,7 @@ const arg = n => {
   return i > 0 ? process.argv[i + 1] : undefined
 }
 const base = arg('url') ?? 'ws://127.0.0.1:8766'
-const key = arg('key')
+const key = arg('key') ?? process.env.RELAY_KEY // the environment keeps the key out of the shell history
 const only = arg('only')
 let fails = 0
 const ok = (cond, what) => {
