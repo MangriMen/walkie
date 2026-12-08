@@ -135,7 +135,8 @@ const mb = (b: number) => Math.round(b / 1e6)
 const progressText = (frac: number, bytes: number) => t('downloading', { a: mb(frac * bytes), b: mb(bytes), mb: t('mb') })
 
 /** What a model row says under its title: our own wording for the built-in models, the repo's for added ones. */
-const modelNote = (r: SpeechRow) => (hasKey(`model.${r.id}`) ? `${t(`model.${r.id}` as never)} · Hugging Face` : r.note)
+const modelNote = (r: SpeechRow) =>
+  hasKey(`model.${r.id}`) ? t(`model.${r.id}` as never) : r.note.replace(/ · Hugging Face$/, '')
 
 /** First run: three big choices by language, each one a recommended model; one tap picks it and starts the download. */
 const WELCOME = [
@@ -189,7 +190,7 @@ function modelRow(r: SpeechRow, isActive: boolean): HTMLElement {
   const text = el('span', 'model-text')
   const note =
     r.progress === null
-      ? `${modelNote(r)} · ${mb(r.bytes)} ${t('mb')}${r.bytes > 150e6 ? ` · ${t('lotsRam')}` : ''}`
+      ? `${modelNote(r)} · ${mb(r.bytes)} ${t('mb')}${r.bytes > 150e6 ? ` · ${t('lotsRam')}` : ''}`
       : progressText(r.progress, r.bytes)
   text.append(el('span', 'model-title', r.title), el('span', 'model-note', note))
   body.append(el('span', 'radio'), text)
