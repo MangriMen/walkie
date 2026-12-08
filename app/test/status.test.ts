@@ -67,3 +67,24 @@ test('glasses header per state', () => {
   status.update()
   ok(lines[0] === 'paused:only you here:', 'no check code while the key is being derived')
 })
+
+test('a reached limit has a short header that fits, with the battery and "older" at the right', async () => {
+  const { getTextWidth } = await import('@evenrealities/pretext')
+  const { rightAligned } = await import('../src/glasses/display')
+  const { INNER_W } = await import('../src/glasses/rows')
+  const status = createStatus({ phase: () => 'idle', redrawGlasses() {} })
+  const today = new Date().toISOString().slice(0, 10)
+  for (const lang of ['en', 'ru'] as const) {
+    setLangPref(lang)
+    for (const limit of ['room limit reached for today', 'daily limit for your address']) {
+      Object.assign(state, { room: 'x', conn: 'ok', note: '', error: '', roomLabel: 'ABCD', limit, limitDay: today })
+      const right = lang === 'ru' ? '+100% · старые ▼' : '+100% · older ▼'
+      const line = rightAligned(status.header(), right)
+      ok(
+        line.endsWith(right) && getTextWidth(line) <= INNER_W,
+        `${lang}: "${status.header()}" + corner fit (${Math.round(getTextWidth(line))} px)`,
+      )
+    }
+  }
+  setLangPref('en')
+})

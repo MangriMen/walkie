@@ -34,6 +34,16 @@ export function rightAligned(left: string, right: string): string {
   return gap >= 2 ? `${left}${' '.repeat(gap)}${right}` : left
 }
 
+/** `left` with the first of `rights` that has room at the far end (the most wanted first); `left` alone when none has. */
+export function withRight(left: string, ...rights: string[]): string {
+  for (const r of rights) {
+    if (!r) continue
+    const line = rightAligned(left, r)
+    if (line !== left) return line
+  }
+  return left
+}
+
 export function createDisplay(
   bridge: EvenAppBridge,
   header: () => string,
@@ -125,12 +135,12 @@ export function createDisplay(
       if (top < 0) {
         // the feed reads newest first: with two messages or more the header says where the older ones are
         // the right end: the battery, then where the older messages are
-        const right = [corner(), feed.length > 1 ? t('olderBelow') : ''].filter(Boolean).join(' · ')
-        write('head', right ? rightAligned(header(), right) : header())
+        const older = feed.length > 1 ? t('olderBelow') : ''
+        write('head', withRight(header(), [corner(), older].filter(Boolean).join(' · '), older, corner()))
         write('body', all.slice(0, VIEW).join('\n') || ' ')
       } else {
         const left = `${header()} · -${top}${pending ? ` · +${pending}` : ''}`
-        write('head', corner() ? rightAligned(left, corner()) : left)
+        write('head', withRight(left, corner()))
         if (pageDirty) write('body', all.slice(top, pageEnd(all, top)).join('\n'))
       }
       pageDirty = false

@@ -1,6 +1,6 @@
 // The two status texts derived from the state: the glasses header (one line) and the phone status line.
 import { cryptoInfo } from '../room/crypto'
-import { lang, t, tr } from '../shared/i18n'
+import { type Key, lang, t, tr } from '../shared/i18n'
 import { langLabel } from '../speech/label'
 import { speech } from './speechSettings'
 import type { Phase } from '../speech/ptt'
@@ -30,7 +30,7 @@ export function createStatus(d: StatusDeps) {
     if (phase === 'rec') return `${label} ${t('gListening')}`
     if (phase === 'stt') return `${label} ${t('gTranscribing')}`
     if (conn === 'ok') {
-      if (limitNow()) return `${label} ${tr(limitNow())}`
+      if (limitNow()) return `${label} ${t(`g.${limitNow()}` as Key)}` // the short form: the full text does not fit the header
       const model = speech.model
       const hint = note || (model ? t('tapToTalk') : t('pickOnPhone'))
       const left = !note && roomLow() ? ` · ${t('gLeft', { n: roomLeftNow() })}` : '' // next to the hint, not instead of it

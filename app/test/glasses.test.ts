@@ -200,3 +200,12 @@ test('the battery sits at the right end, left of "older"', async () => {
   ok(line.endsWith('85% · старые ▼') && line.startsWith('#ABCD'), 'left status, then the corner')
   ok(getTextWidth(line) <= 556, `fits the header (${Math.round(getTextWidth(line))} px)`)
 })
+
+test('the header keeps "older" when the battery does not fit with it, and the left text when nothing does', async () => {
+  const { withRight } = await import('../src/glasses/display')
+  const left = '#ABCD choose speech model on phone · 8 msgs left'
+  const both = withRight(left, '100% · older ▼', 'older ▼', '100%')
+  ok(both.endsWith('older ▼') && !both.includes('100%'), 'only "older" fits: it wins over the battery')
+  ok(withRight('x'.repeat(70), '100%', 'older ▼') === 'x'.repeat(70), 'nothing fits: the left text stays whole')
+  ok(withRight('#ABCD EN · tap to talk', '100% · older ▼').endsWith('100% · older ▼'), 'both fit: both at the right')
+})
