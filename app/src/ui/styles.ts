@@ -30,7 +30,7 @@ export function injectStyles() {
     .adv summary::-webkit-details-marker { display: none; }
     .adv summary::before { content: ''; width: 6px; height: 6px; margin: 0 4px 0 2px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform 0.2s ease; }
     .adv[open] summary::before { transform: rotate(45deg); }
-    .adv summary + * { margin-top: 12px; }
+    .adv summary + * { margin-top: 0; padding-top: 12px; } /* padding, not margin: a margin would collapse out of the clipped content and jump at the end of the animation */
     .adv::details-content { block-size: 0; overflow: clip; transition: block-size 0.2s ease, content-visibility 0.2s allow-discrete; }
     .adv[open]::details-content { block-size: auto; }
     .adv input { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; }

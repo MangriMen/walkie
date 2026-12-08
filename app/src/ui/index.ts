@@ -146,14 +146,8 @@ export function mountUi() {
   app.querySelector<HTMLButtonElement>('#leave')!.onclick = () => leaveHandler()
   const copyBtn = app.querySelector<HTMLButtonElement>('#copyCode')!
   copyBtn.onclick = async () => {
-    try {
-      await navigator.clipboard.writeText(codeEl.textContent ?? '')
-      copyBtn.textContent = t('copied')
-      setTimeout(() => (copyBtn.textContent = t('copy')), 1500)
-    } catch {
-      // no clipboard access in this WebView: select the code so the reader can copy it by hand
-      getSelection()?.selectAllChildren(codeEl)
-    }
+    const done = await copyText(codeEl.textContent ?? '', () => getSelection()?.selectAllChildren(codeEl))
+    if (done) confirmCopied(copyBtn)
   }
   const shareBtn = app.querySelector<HTMLButtonElement>('#shareCode')!
   if (typeof navigator.share === 'function') {
@@ -198,13 +192,7 @@ export function mountUi() {
   const logCopy = app.querySelector<HTMLButtonElement>('#logCopy')!
   logCopy.onclick = async () => {
     fillLog()
-    try {
-      await navigator.clipboard.writeText(logArea.value)
-      logCopy.textContent = t('copied')
-      setTimeout(() => (logCopy.textContent = t('copy')), 1500)
-    } catch {
-      logArea.select() // no clipboard access in this WebView: the reader copies the selection by hand
-    }
+    if (await copyText(logArea.value, () => logArea.select())) confirmCopied(logCopy)
   }
   const logShare = app.querySelector<HTMLButtonElement>('#logShare')!
   if (typeof navigator.share === 'function') {
@@ -276,7 +264,7 @@ export function setRoomView(code: string) {
 
 /**
  * "Scan QR" on the join screen: scan() takes a photo and returns the room secret in it, or null (cancelled, nothing
- * found). The found secret is put in the field, the person still presses Join.
+ * found). A found secret is put in the field and the room is joined at once.
  */
 export function setScanHandler(scan: () => Promise<string | null>) {
   const btn = document.querySelector<HTMLButtonElement>('#scanQr')!
@@ -286,13 +274,37 @@ export function setScanHandler(scan: () => Promise<string | null>) {
     try {
       const secret = await scan()
       if (secret) {
-        const input = document.querySelector<HTMLInputElement>('#room')!
-        input.value = secret
+        document.querySelector<HTMLInputElement>('#room')!.value = secret
         setNotice('')
-        input.focus()
+        joinHandler(secret)
       } else setNotice(t('scanNone'))
     } finally {
       btn.disabled = false
+    }
+  }
+}
+
+/** The button says "Copied" for a moment. */
+function confirmCopied(btn: HTMLButtonElement) {
+  btn.textContent = t('copied')
+  setTimeout(() => (btn.textContent = t('copy')), 1500)
+}
+
+/**
+ * Puts the text on the clipboard. The async clipboard needs a secure context; without one (a dev server on the local
+ * network) the text is selected with select() and copied by the old way. False: nothing was copied, but the text stays
+ * selected, so the reader can copy it by hand.
+ */
+async function copyText(text: string, select: () => void): Promise<boolean> {
+  try {
+    await navigator.clipboard.writeText(text)
+    return true
+  } catch {
+    select()
+    try {
+      return document.execCommand('copy')
+    } catch {
+      return false
     }
   }
 }
