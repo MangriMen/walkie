@@ -160,6 +160,7 @@ export function mountUi() {
   const qrSheet = app.querySelector<HTMLDialogElement>('#qrSheet')!
   qrEl = app.querySelector<HTMLElement>('#qrBox')!
   app.querySelector<HTMLButtonElement>('#qrClose')!.onclick = () => qrSheet.close()
+  closeOnBackdrop(qrSheet)
   qrBtn.onclick = async () => {
     const code = codeEl.textContent ?? ''
     const { default: qrcode } = await import('qrcode-generator')
