@@ -1,9 +1,11 @@
 import { readFileSync } from 'node:fs'
 import { defineConfig } from 'vite'
+import solid from '@solidjs/vite-plugin'
 
 const { version } = JSON.parse(readFileSync(new URL('./app.json', import.meta.url), 'utf8'))
 
 export default defineConfig({
+  plugins: [solid()],
   // Dev only: the page reaches a local relay (server-node, port 8766) through this dev server at /relay.
   server: {
     host: true,

@@ -14,16 +14,19 @@
   "dependencies": {
     "@evenrealities/even_hub_sdk": "^0.0.16",
     "@evenrealities/pretext": "^0.1.4",
-    "@noble/ciphers": "^2.4.0",
+    "@noble/ciphers": "2.5.0",
     "@noble/hashes": "^2.4.0",
+    "@solidjs/web": "2.0.5",
     "jsqr": "^1.4.0",
     "qrcode-generator": "^2.0.4",
+    "solid-js": "2.0.5",
     "walkie-relay-core": "workspace:*"
   },
   "devDependencies": {
     "@evenrealities/evenhub-cli": "^0.3.1",
     "@evenrealities/evenhub-simulator": "^0.9.5",
-    "@types/node": "^26.6.11",
-    "vite": "^5.4.0"
+    "@solidjs/vite-plugin": "3.0.1",
+    "@types/node": "24",
+    "vite": "8.4.2"
   }
 }
