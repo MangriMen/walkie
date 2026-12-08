@@ -44,17 +44,14 @@ export function mountUi() {
       </header>
 
       <section id="roomCard" class="card room" hidden>
-        <div class="room-top">
-          <div id="roomCode" class="room-code"></div>
+        <div id="roomCode" class="room-code"></div>
+        <div id="status" class="status" role="status"></div>
+        <div class="room-actions">
           <div class="room-share">
             <button id="copyCode" type="button" class="ghost small" data-i18n="copy"></button>
             <button id="shareCode" type="button" class="ghost small" data-i18n="share" hidden></button>
-            <button id="qrCode" type="button" class="ghost small" aria-expanded="false" aria-controls="qrBox">QR</button>
+            <button id="qrCode" type="button" class="ghost small" aria-haspopup="dialog">QR</button>
           </div>
-        </div>
-        <div id="qrBox" class="qr" role="img" data-i18n-aria="qrAria" hidden></div>
-        <div class="room-bottom">
-          <div id="status" class="status" role="status"></div>
           <button id="leave" type="button" class="ghost small" data-i18n="leave"></button>
         </div>
       </section>
@@ -84,6 +81,15 @@ export function mountUi() {
       <p id="footer" class="foot" data-i18n="footer" hidden></p>
 
       ${SHEET_HTML}
+
+      <dialog id="qrSheet" class="sheet" aria-labelledby="qrTitle" tabindex="-1">
+        <div class="sheet-head">
+          <h2 id="qrTitle" data-i18n="qrTitle"></h2>
+          <button id="qrClose" type="button" class="ghost small" data-i18n="done"></button>
+        </div>
+        <div id="qrBox" class="qr" role="img" data-i18n-aria="qrAria"></div>
+        <p class="sub qr-code" id="qrText"></p>
+      </dialog>
 
       <dialog id="settings" class="sheet" aria-labelledby="settingsTitle" tabindex="-1">
         <div class="sheet-head">
@@ -154,17 +160,19 @@ export function mountUi() {
   // The code as a QR image for a friend standing next to you: their camera app reads it as text to paste into Join.
   // Drawn here, on the phone (the secret never goes to a QR service); the encoder loads only when the button is tapped.
   const qrBtn = app.querySelector<HTMLButtonElement>('#qrCode')!
-  const qrBox = (qrEl = app.querySelector<HTMLElement>('#qrBox')!)
+  const qrSheet = app.querySelector<HTMLDialogElement>('#qrSheet')!
+  qrEl = app.querySelector<HTMLElement>('#qrBox')!
+  app.querySelector<HTMLButtonElement>('#qrClose')!.onclick = () => qrSheet.close()
   qrBtn.onclick = async () => {
-    const open = qrBox.hidden
-    qrBtn.setAttribute('aria-expanded', String(open))
-    if (!open) return void (qrBox.hidden = true)
+    const code = codeEl.textContent ?? ''
     const { default: qrcode } = await import('qrcode-generator')
     const qr = qrcode(0, 'M')
-    qr.addData(codeEl.textContent ?? '')
+    qr.addData(code)
     qr.make()
-    qrBox.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true })
-    qrBox.hidden = false
+    qrEl.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true })
+    app.querySelector('#qrText')!.textContent = code
+    qrSheet.showModal()
+    qrSheet.focus()
   }
   const sayInput = sayEl.querySelector<HTMLInputElement>('#say')!
   sayEl.onsubmit = e => {
@@ -257,7 +265,7 @@ export function setRoomHandler(join: (code: string) => void, leave: () => void) 
 export function setRoomView(code: string) {
   const inRoom = !!code
   codeEl.textContent = code
-  qrEl.hidden = true // a code of another room must not stay on the screen
+  if (!inRoom) qrEl.closest('dialog')?.close() // the code of a room that was left must not stay on the screen
   joinEl.hidden = inRoom
   for (const e of [roomEl, feedEl, sayEl, footerEl]) e.hidden = !inRoom
   if (inRoom) joinEl.querySelector<HTMLInputElement>('#room')!.blur()

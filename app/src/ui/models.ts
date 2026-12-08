@@ -149,7 +149,7 @@ function setWelcome(rows: SpeechRow[], show: boolean) {
   box.hidden = !show
   box.replaceChildren()
   if (!show) return
-  box.append(el('h3', '', t('welcomeTitle')), el('p', 'sub', t('welcomeSub')))
+  box.append(el('h3', '', t('welcomeTitle')))
   for (const w of WELCOME) {
     const r = rows.find(x => x.id === w.id)
     if (!r) continue
@@ -212,7 +212,7 @@ function modelRow(r: SpeechRow, isActive: boolean): HTMLElement {
     bar.append(fill)
     row.append(bar)
   } else if (!r.installed) {
-    const b = el('button', 'small', t('download')) as HTMLButtonElement
+    const b = el('button', 'ghost small', t('download')) as HTMLButtonElement
     b.type = 'button'
     b.onclick = () => speechHandler.download(r.id)
     side.append(b)

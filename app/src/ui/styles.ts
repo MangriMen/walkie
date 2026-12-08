@@ -4,7 +4,7 @@ export function injectStyles() {
     /* Even Hub phone-side tokens (design-guidelines): dark palette, yellow accent, 4/8 px grid. No glasses green here. */
     :root { color-scheme: dark; --bg:#111111; --surface:#1A1A1A; --field:rgba(255,255,255,0.08); --line:rgba(255,255,255,0.12);
       --text:#FFFFFF; --dim:#9A9A9A; --accent:#FEF991; --on-accent:#232323; --red:#FF453A;
-      --r:12px; --h:48px; --h-sm:36px; }
+      --r:12px; --h:48px; --h-sm:40px; }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
       font: 400 16px/1.4 'FK Grotesk Neue', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', system-ui, sans-serif; letter-spacing: -0.01em;
@@ -19,23 +19,22 @@ export function injectStyles() {
     h1 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
     .actions { display: flex; align-items: center; gap: 8px; }
     .icon-chip { width: var(--h-sm); padding: 0; }
-    .room { gap: 10px; padding: 12px 12px 12px 16px; }
-    .room-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
+    .room-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .room-code { white-space: nowrap; font: 600 15px/1.3 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; }
     .room-share { display: flex; gap: 8px; }
-    .qr { width: min(220px, 100%); margin: 0 auto; padding: 12px; box-sizing: border-box; border-radius: var(--r); background: #fff; line-height: 0; }
+    .qr { width: min(260px, 100%); margin: 20px auto 12px; padding: 12px; box-sizing: border-box; border-radius: var(--r); background: #fff; line-height: 0; }
     .qr svg { width: 100%; height: auto; display: block; }
-    .adv summary { font-size: 13px; color: var(--dim); cursor: pointer; padding: 4px 0; }
+    .qr-code { margin: 0; text-align: center; font: 500 14px/1.4 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.06em; color: var(--text); }
+    .adv summary { display: flex; align-items: center; min-height: var(--h-sm); font-size: 13px; color: var(--dim); cursor: pointer; }
     .adv[open] summary { margin-bottom: 12px; }
     .adv input { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; }
     .adv input + label { margin-top: 12px; }
     .adv textarea { display: block; width: 100%; margin: 0 0 8px; padding: 8px 12px; border: 0; border-radius: var(--r); background: var(--field); color: var(--text); font: 12px/1.4 ui-monospace, 'SF Mono', Menlo, monospace; resize: none; }
-    .room-bottom { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .room .status { align-items: flex-start; min-width: 0; }
     .room .status::before { margin-top: 5px; }
     .say { display: flex; gap: 8px; }
 
-    .status { display: flex; align-items: center; gap: 8px; font-size: 13px; color: var(--dim); letter-spacing: 0; }
+    .status { display: flex; align-items: center; gap: 8px; text-wrap: pretty; font-size: 13px; color: var(--dim); letter-spacing: 0; }
     .status::before { content: ''; width: 8px; height: 8px; border-radius: 50%; background: var(--dim); flex: none; }
     .status-paused { color: var(--text); }
     .status-paused::before { background: var(--accent); }
@@ -65,8 +64,8 @@ export function injectStyles() {
     .join input.plain { height: var(--h); padding: 0 16px; border-radius: var(--r); border: 0; background: var(--field); color: var(--text); font: inherit; font-size: 14px; letter-spacing: 0; text-transform: none; }
     .join input.plain::placeholder { color: var(--dim); }
     .join input.plain:focus { outline: 2px solid var(--accent); outline-offset: 0; }
-    .join-row input { flex: 1; min-width: 0; height: var(--h); padding: 0 16px; border-radius: var(--r); border: 0;
-      background: var(--field); color: var(--text); font: 500 20px/1 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.16em; text-transform: uppercase; }
+    .join-row input { flex: 1; min-width: 0; height: var(--h); padding: 0 12px; border-radius: var(--r); border: 0;
+      background: var(--field); color: var(--text); font: 500 16px/1 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.04em; text-transform: uppercase; }
     .join input::placeholder { color: var(--dim); }
     .join input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
     .join-row button { min-width: 88px; }
@@ -77,11 +76,11 @@ export function injectStyles() {
     .feed { flex: 1; min-height: 0; overflow: auto; display: flex; flex-direction: column; gap: 4px; }
     .empty { margin: auto; text-align: center; color: var(--dim); white-space: pre-line; }
     .msg { align-self: flex-start; max-width: 82%; background: var(--surface); border-radius: 16px 16px 16px 4px; padding: 8px 12px; margin-top: 8px; }
-    .msg.cont { margin-top: 0; }
+    .msg.cont, .msg:first-child { margin-top: 0; }
     .msg.mine { align-self: flex-end; background: rgba(254,249,145,0.14); border-radius: 16px 16px 4px 16px; }
     .who { display: flex; gap: 8px; align-items: baseline; font-size: 13px; color: var(--dim); font-weight: 500; letter-spacing: 0; }
-    .who span { unicode-bidi: isolate; }
-    .who time { font-weight: 400; }
+    .who span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: isolate; }
+    .who time { flex: none; white-space: nowrap; font-weight: 400; }
     .txt { white-space: pre-wrap; word-break: break-word; unicode-bidi: isolate; }
     .foot { margin: 0; white-space: pre-line; font-size: 13px; color: var(--dim); text-align: center; letter-spacing: 0; }
 
@@ -99,6 +98,7 @@ export function injectStyles() {
     .model.active { border-color: var(--accent); }
     .model-pick { all: unset; flex: 1; display: flex; align-items: center; gap: 12px; min-height: var(--h); cursor: default; }
     button.model-pick { cursor: pointer; }
+    div.model-pick .radio { display: none; }
     .radio { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--dim); flex: none; }
     .model.active .radio { border-color: var(--accent); background: radial-gradient(var(--accent) 40%, transparent 45%); }
     .model-text { display: flex; flex-direction: column; min-width: 0; }
@@ -110,7 +110,7 @@ export function injectStyles() {
     button.icon.armed { background: var(--red); color: #fff; padding: 0 12px; }
     .model-state.ok { color: var(--text); }
     .bar-progress { grid-column: 1 / -1; height: 6px; margin: 0 8px 8px 0; background: var(--field); border-radius: 3px; overflow: hidden; }
-    .seg-wrap { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 16px; }
+    .seg-wrap { display: flex; flex-direction: column; gap: 8px; margin: 16px 0; }
     .seg-label { font-size: 12px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--dim); }
     .seg { display: flex; gap: 4px; padding: 4px; background: var(--field); border-radius: var(--r); }
     .seg button { flex: 1; min-height: var(--h-sm); padding: 0 8px; background: transparent; color: var(--dim); font-size: 14px; }
