@@ -3,6 +3,7 @@ import { closeOnBackdrop, keepFieldVisible, holdTooltips, trackViewport } from '
 import { logText } from '../shared/log'
 import { injectStyles } from './styles'
 import { ICON_CLOSE, SHEET_HTML, mountModels } from './models'
+import { getAlertPref, setAlertPref } from '../shared/alert'
 import { t, onI18n, getLangPref, setLangPref, getClockPref, setClockPref, type LangPref, type ClockPref } from '../shared/i18n'
 
 // The page's UI surface is this module: the feed and the speech model dialog live in their own files.
@@ -128,6 +129,13 @@ export function mountUi() {
             <button type="button" role="radio" data-v="24" data-i18n="h24"></button>
           </div>
         </div>
+        <div class="seg-wrap">
+          <span class="seg-label" data-i18n="hiddenAlert"></span>
+          <div class="seg" id="alertSeg" role="radiogroup" data-i18n-aria="hiddenAlert">
+            <button type="button" role="radio" data-v="on" data-i18n="on"></button>
+            <button type="button" role="radio" data-v="off" data-i18n="off"></button>
+          </div>
+        </div>
         <details id="logBox" class="adv">
           <summary data-i18n="logTitle"></summary>
           <p class="sub" data-i18n="logHint"></p>
@@ -242,6 +250,13 @@ export function mountUi() {
   app
     .querySelectorAll<HTMLButtonElement>('#clockSeg button')
     .forEach(b => (b.onclick = () => setClockPref(b.dataset.v as ClockPref)))
+  app.querySelectorAll<HTMLButtonElement>('#alertSeg button').forEach(
+    b =>
+      (b.onclick = () => {
+        setAlertPref(b.dataset.v === 'on')
+        applyStatic()
+      }),
+  )
   onI18n(applyStatic)
   applyStatic()
   injectStyles()
@@ -264,6 +279,7 @@ function applyStatic() {
   for (const [id, now] of [
     ['#langSeg', getLangPref()],
     ['#clockSeg', getClockPref()],
+    ['#alertSeg', getAlertPref() ? 'on' : 'off'],
   ] as const)
     document.querySelectorAll<HTMLElement>(`${id} button`).forEach(b => {
       b.classList.toggle('on', b.dataset.v === now)

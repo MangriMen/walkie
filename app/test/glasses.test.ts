@@ -209,3 +209,51 @@ test('the header keeps "older" when the battery does not fit with it, and the le
   ok(withRight('x'.repeat(70), '100%', 'older ▼') === 'x'.repeat(70), 'nothing fits: the left text stays whole')
   ok(withRight('#ABCD EN · tap to talk', '100% · older ▼').endsWith('100% · older ▼'), 'both fit: both at the right')
 })
+
+test('hidden text: blank body, the header counts the messages of others and marks a new one', async () => {
+  const feed = [msg('one'), msg('two')]
+  const d = createDisplay(
+    bridge,
+    () => 'H',
+    feed,
+    () => '',
+    { mine: m => m.name === 'Me', alert: () => true },
+  )
+  d.schedule()
+  await sleep(300)
+  d.setHidden(true)
+  await sleep(300)
+  ok(body().trim() === '' && head().endsWith('hidden'), `blank body, nothing new yet (${head()})`)
+  feed.push(msg('mine', 'Me'))
+  d.schedule()
+  await sleep(300)
+  ok(head().endsWith('hidden'), 'my own message is not counted')
+  feed.push(msg('hello'))
+  d.schedule()
+  await sleep(300)
+  ok(hint(head()).endsWith('● hidden · 1 new'), `a message of another is counted and marked (${head()})`)
+  d.edge('older')
+  await sleep(300)
+  ok(body().trim() === '', 'swipes do nothing while hidden')
+  d.setHidden(false)
+  await sleep(300)
+  ok(lines()[0].includes('hello') && !head().includes('hidden'), 'shown again: the newest rows are back, the count is gone')
+})
+
+test('hidden text: no mark when the alert is off', async () => {
+  const feed = [msg('one')]
+  const d = createDisplay(
+    bridge,
+    () => 'H',
+    feed,
+    () => '',
+    { alert: () => false },
+  )
+  d.schedule()
+  await sleep(300)
+  d.setHidden(true)
+  feed.push(msg('two'))
+  d.schedule()
+  await sleep(300)
+  ok(hint(head()).endsWith('hidden · 1 new') && !head().includes('●'), `counted, not marked (${head()})`)
+})

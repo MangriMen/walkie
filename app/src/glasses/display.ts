@@ -16,6 +16,7 @@ const OVERLAP = 3 // rows a neighbouring history page repeats, so that the reade
 // (1000 Cyrillic letters pass, 1100 do not).
 const BODY_BYTES = 1950
 const IGNORE_AFTER_WRITE = 150 // ms: the glasses send false swipe events right after a redraw
+const ALERT_MS = 3000 // how long the header marks a new message while the text is hidden
 const FLIP_PAUSE = 350 // ms between two page flips: one swipe can bounce more than once
 const RETRY_MIN = 200 // ms before a failed write is tried again; doubles up to RETRY_MAX
 const RETRY_MAX = 10_000
@@ -49,6 +50,8 @@ export function createDisplay(
   header: () => string,
   feed: readonly RelayMsg[],
   corner: () => string = () => '',
+  /** `mine`: a message of this user (not counted as new while the text is hidden); `alert`: mark a new one in the header. */
+  opts: { mine?: (m: RelayMsg) => boolean; alert?: () => boolean } = {},
 ) {
   let renderTimer: number | null = null
   const lastText = { body: '', head: '' }
@@ -57,7 +60,8 @@ export function createDisplay(
   let pending = 0 // messages that came while a history page was open
   let lastNewest: RelayMsg | undefined // the newest message at the last redraw: the history position is kept relative to it
   let hidden = false // the body is blank, the header counts the new messages
-  let unread = 0 // messages that came while the text was hidden
+  let unread = 0 // messages of others that came while the text was hidden
+  let alertUntil = 0
   let limit = BODY_BYTES
   let writeDone = 0
   let flipAt = 0
@@ -124,10 +128,19 @@ export function createDisplay(
       const all = rows()
       if (hidden) {
         const at = lastNewest ? feed.lastIndexOf(lastNewest) : -1
-        if (at >= 0) unread += feed.length - 1 - at
+        const now = performance.now()
+        if (at >= 0) {
+          for (const m of feed.slice(at + 1)) {
+            if (opts.mine?.(m)) continue
+            unread++
+            alertUntil = now + ALERT_MS
+          }
+        }
         lastNewest = feed[feed.length - 1]
-        const note = t(unread ? 'hiddenNew' : 'hiddenNone', { n: unread })
+        const marked = (opts.alert?.() ?? true) && now < alertUntil
+        const note = `${marked ? '● ' : ''}${t(unread ? 'hiddenNew' : 'hiddenNone', { n: unread })}`
         write('head', withRight(`${header()} · ${note}`, corner()))
+        if (marked) schedule(alertUntil - now + 50) // the mark goes out by itself
         write('body', ' ')
         pageDirty = false
         return
@@ -211,6 +224,8 @@ export function createDisplay(
       if (v === hidden) return
       hidden = v
       unread = 0
+      alertUntil = 0
+      if (v) lastNewest = feed[feed.length - 1] // what is on the screen now is not new
       lastText.body = '' // the body is written again whichever way
       follow()
     },
