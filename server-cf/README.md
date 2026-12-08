@@ -48,13 +48,13 @@ Free plan: 100 thousand Workers requests and 100 thousand Durable Objects row wr
 | Wrong key | 10 in 10 minutes per IP, then refusal on any attempt | Gate |
 | Connections from one IP | 60 in 10 minutes, at most 10 different rooms; 4 times more with the right key; IPv6 is counted by /64 | Gate |
 | Connections in total | 20 000 per day (one connection ≈ 3 requests of 100 000); split equally between 8 Gate shards (2 500 each). This is a quota safeguard, not flood protection: see "Flood: a WAF rule" | Gate |
-| Messages from one IP | 3 000 per day across all rooms (`IP_MSGS_DAY`), 4 times more with the right key; IPv6 by /64. Over the limit `say` is rejected (`daily limit for your address`), the socket is not closed, reading still works | Room + Gate |
+| Messages from one IP | 5 000 per day across all rooms (`IP_MSGS_DAY`), 4 times more with the right key; IPv6 by /64. Over the limit `say` is rejected (`daily limit for your address`), the socket is not closed, reading still works | Room + Gate |
 | People in a room | 20; sockets in a room (joined or not) at most 40 | Room |
 | Dead sockets | silent for 45 s (the app pings every 10 s) or has not joined a room within 15 s: closed when the room object wakes up (connection, message, alarm) | Room |
 | Size of one frame | 4096 characters (otherwise the connection is closed, code 1009) | Room |
 | Message length | 3200 characters of ciphertext (≈500 characters of text); longer is rejected, not cut (`message too long`) | Room |
 | Message rate | a burst of 5 frames, then 2 per second per connection (`slow down`); join and leave spend a token too; after 20 refusals the connection is closed (4429) | Room |
-| Messages in a room | 1500 per day (`room limit reached for today`) | Room |
+| Messages in a room | 5000 per day (`room limit reached for today`) | Room |
 | History | the last 100 messages; an empty room is deleted 5 minutes after the connection drops (at once if the last person left on their own). If a connection died without a close signal and nobody came back, the encrypted history stays until the next connection to the room: a periodic alarm would fix this, but `setAlarm()` costs one written row, and the free plan gives 100 000 per day (see "Limits"); its daily counter is deleted at the next midnight UTC (alarm), after which the object stores nothing | Room |
 
 Client pings (`{"type":"ping"}`) are answered automatically and do not wake the object, so they spend no quota.

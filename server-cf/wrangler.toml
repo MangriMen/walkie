@@ -27,10 +27,10 @@ new_sqlite_classes = ["Room", "Gate"]
 MAX_ROOM_USERS = "20"           # people in one room
 MAX_FRAME_BYTES = "4096"        # one WebSocket message from a client (characters)
 MAX_CIPHER = "3200"              # characters of one encrypted message (base64); longer is refused
-MAX_ROOM_MSGS_DAY = "1500"      # chat messages per room per UTC day
+MAX_ROOM_MSGS_DAY = "5000"      # chat messages per room per UTC day
 IP_CONNECTS_10MIN = "60"        # connections from one IP per 10 minutes
 IP_ROOMS_10MIN = "10"           # different rooms joined from one IP per 10 minutes
-IP_MSGS_DAY = "3000"            # chat messages from one IP (IPv6: /64) per UTC day, all rooms together; x4 with a valid key
+IP_MSGS_DAY = "5000"            # chat messages from one IP (IPv6: /64) per UTC day, all rooms together; x4 with a valid key
 # Backstop for the quota only, not flood protection: when it runs out the relay refuses everyone until 00:00 UTC.
 # Split over the 8 Gate shards (2500 each). The real protection is a WAF rate-limiting rule on a custom domain
 # (README, "Флуд: правило WAF"); it does not apply to *.workers.dev.

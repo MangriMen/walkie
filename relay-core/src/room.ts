@@ -100,6 +100,9 @@ export function handleFrame(raw: string, att: Att, ctx: Ctx): Result {
   }
 }
 
+/** Messages the room can still take today (the app shows it before the limit hits). */
+const roomLeft = (ctx: Ctx, day: string) => Math.max(0, ctx.limits.maxRoomMsgsDay - ctx.store.dayCount(day))
+
 function join(att: Att, data: Record<string, unknown>, ctx: Ctx): Result {
   if (String(data.room ?? '').toUpperCase() !== ctx.room) return err(att, ERR_BAD_ROOM)
   if (ctx.others >= ctx.limits.maxRoomUsers) return err(att, ERR_ROOM_FULL)
@@ -121,7 +124,16 @@ function join(att: Att, data: Record<string, unknown>, ctx: Ctx): Result {
     att: { ...att, joined: true, uid }, // tokens are kept: a join is not a refill
     joined: true,
     self: [
-      { type: 'joined', room: ctx.room, epoch, members, ...(truncated ? { truncated: true } : {}), ...(limit ? { limit } : {}) },
+      {
+        type: 'joined',
+        room: ctx.room,
+        epoch,
+        members,
+        ...(truncated ? { truncated: true } : {}),
+        ...(limit ? { limit } : {}),
+        left: roomLeft(ctx, day),
+        cap: ctx.limits.maxRoomMsgsDay,
+      },
       ...backlog.map(wire),
     ],
     all: [],
@@ -149,7 +161,7 @@ function say(att: Att, data: Record<string, unknown>, ctx: Ctx): Result {
   const m: StoredMsg = store.append(att.uid, c, Math.floor(now / 1000), cid)
   // The message that used up a budget says so, so the next one is not recorded in vain: the room's budget to everyone,
   // the sender's own address budget to the sender only.
-  const all: object[] = [wire(m)]
+  const all: object[] = [{ ...wire(m), left: roomLeft(ctx, day) }]
   if (store.dayCount(day) >= limits.maxRoomMsgsDay) all.push(limitFrame(ERR_ROOM_LIMIT))
   const self = next.left !== undefined && next.day === day && next.left <= 0 ? [limitFrame(IP_DAY_LIMIT)] : []
   return { att: next, self, all }

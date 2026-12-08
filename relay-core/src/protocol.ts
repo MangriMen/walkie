@@ -3,7 +3,9 @@
 //
 //   client -> {"type":"join","room":"<26 chars>","uid":<sender tag>,"lastSeenId":0,"epoch":"..."}
 //   server -> {"type":"joined","room":"...","epoch":"...","members":2}, then the backlog after lastSeenId, then live
-//             ("truncated":true is added when messages between lastSeenId and the backlog are no longer kept)
+//             ("truncated":true is added when messages between lastSeenId and the backlog are no longer kept;
+//             "left" = messages the room can still take today, "cap" = the room's daily limit; a live `msg` carries
+//             "left" too, the backlog does not)
 //   server -> {"type":"members","members":3}  (to the others when somebody joins, leaves or drops; clients may ignore it)
 //   client -> {"type":"say","c":"<base64>","cid":5}      client -> {"type":"leave"}    client -> {"type":"ping"}
 //   server -> {"type":"msg","id":7,"uid":<sender tag>,"c":"<base64>","ts":1700000000,"cid":5}

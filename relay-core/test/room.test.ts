@@ -231,3 +231,20 @@ test("the sender's own address budget is announced to the sender only", () => {
   )
   ok(!r.all.some(m => (m as { type: string }).type === 'limit'), 'the others do not')
 })
+
+test('joined and live messages tell how many the room can still take today', () => {
+  const store = new MemoryStore(100)
+  const L: Limits = { ...DEFAULT_LIMITS, maxRoomMsgsDay: 3, sayBurst: 100 }
+  const a = conn(store, L)
+  const j = type(a.send({ type: 'join', room: ROOM, uid: 1 }), 'joined')
+  ok(j?.left === 3 && j.cap === 3, 'joined: left = cap on a fresh day')
+  const live = (r: Result) => (r.all[0] as { left?: number }).left
+  ok(live(a.send({ type: 'say', c: C, cid: 1 })) === 2, 'a live message carries what is left')
+  ok(live(a.send({ type: 'say', c: C, cid: 2 })) === 1, '... counting down')
+  const b = conn(store, L)
+  b.others = 1
+  const bj = b.send({ type: 'join', room: ROOM, uid: 2 })
+  ok(type(bj, 'joined')?.left === 1, 'a later join sees the same count')
+  ok(!('left' in (bj.self[1] as object)), 'the backlog carries none')
+  ok(live(a.send({ type: 'say', c: C, cid: 3 })) === 0, 'the last message leaves 0')
+})
