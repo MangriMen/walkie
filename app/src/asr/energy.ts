@@ -34,3 +34,57 @@ export function energy(pcm: Uint8Array): Energy {
   const loud = frames.filter(r => r > limit).length
   return { speech: loud >= MIN_FRAMES, peak: sorted[sorted.length - 1], floor }
 }
+
+const PAUSE_FRAMES = 30 // 600 ms of quiet after speech: the speaker has finished a phrase
+const MIN_CHUNK_FRAMES = 300 // 6 s: shorter recordings are decoded whole (the model hears the whole sentence)
+
+/**
+ * Finds a pause while the audio still arrives, so a long recording can be decoded phrase by phrase while the person keeps
+ * talking (the offline models are slower than speech on a phone: GigaAM about 2x). feed() says "cut here" once the
+ * current chunk is at least 6 s long and has a 600 ms pause after some speech; the caller cuts and calls cut().
+ */
+export class PauseDetector {
+  private low = -1 // low byte of a sample whose high byte has not come yet
+  private sum = 0
+  private n = 0
+  private floor = -1 // the quiet level: falls at once, rises slowly
+  private heard = false
+  private quiet = 0
+  private frames = 0
+
+  feed(pcm: Uint8Array): boolean {
+    let ready = false
+    for (let i = 0; i < pcm.length; i++) {
+      if (this.low < 0) {
+        this.low = pcm[i]
+        continue
+      }
+      const v = (((pcm[i] << 8) | this.low) << 16) >> 16
+      this.low = -1
+      this.sum += v * v
+      if (++this.n === FRAME) {
+        ready = this.frame(Math.sqrt(this.sum / FRAME)) || ready
+        this.sum = 0
+        this.n = 0
+      }
+    }
+    return ready
+  }
+
+  private frame(rms: number): boolean {
+    this.floor = this.floor < 0 || rms < this.floor ? rms : this.floor + (rms - this.floor) * 0.002
+    this.frames++
+    if (rms > Math.max(ABS_MIN, this.floor * REL)) {
+      this.heard = true
+      this.quiet = 0
+    } else this.quiet++
+    return this.heard && this.quiet >= PAUSE_FRAMES && this.frames >= MIN_CHUNK_FRAMES
+  }
+
+  /** The chunk was cut: the next one starts empty (the quiet level is kept). */
+  cut() {
+    this.heard = false
+    this.quiet = 0
+    this.frames = 0
+  }
+}
