@@ -35,12 +35,6 @@ function takeBattery(s?: { batteryLevel?: number; isCharging?: boolean } | null)
   state.charging = s?.isCharging === true
   status.refresh()
 }
-void bridge.getDeviceInfo().then(
-  info => takeBattery(info?.status),
-  () => {},
-)
-const stopBattery = bridge.onDeviceStatusChanged(takeBattery)
-
 const messages = createMessages()
 const ptt = createPtt({
   mic: on => bridge.audioControl(on),
@@ -57,6 +51,13 @@ if (!(await createPage(bridge, t('noRoom'), glassesMenu()))) {
 }
 const display = createDisplay(bridge, status.header, messages.list, status.corner)
 const room = createRoom({ bridge, status, messages, ptt, display })
+
+// Only now: a battery report redraws the header, and `display` must exist (before, it was a ReferenceError)
+void bridge.getDeviceInfo().then(
+  info => takeBattery(info?.status),
+  () => {},
+)
+const stopBattery = bridge.onDeviceStatusChanged(takeBattery)
 recognizer.ready()
 recognizer.start()
 
