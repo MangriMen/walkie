@@ -81,7 +81,7 @@ export function injectStyles() {
     .who span { unicode-bidi: isolate; }
     .who time { font-weight: 400; }
     .txt { white-space: pre-wrap; word-break: break-word; unicode-bidi: isolate; }
-    .foot { margin: 0; text-wrap: balance; font-size: 13px; color: var(--dim); text-align: center; letter-spacing: 0; }
+    .foot { margin: 0; white-space: pre-line; font-size: 13px; color: var(--dim); text-align: center; letter-spacing: 0; }
 
     .sheet { width: 100%; max-width: 640px; margin: auto auto 0; padding: 20px 20px max(20px, env(safe-area-inset-bottom)); border: 0;
       border-radius: 24px 24px 0 0; background: var(--bg); color: var(--text); max-height: 85vh; overflow: auto; }

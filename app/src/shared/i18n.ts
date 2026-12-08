@@ -23,7 +23,7 @@ const EN = {
   accessKey: 'Access key',
   keyPh: 'only if the server asks for one',
   hint: 'Messages are encrypted: only people with this secret can read them. Share it only with your group.',
-  footer: 'Tap to record, tap again to send · swipe to scroll · double-tap to exit',
+  footer: 'Tap to record, tap again to send\nSwipe to scroll · double-tap to exit',
   // settings
   settings: 'Settings',
   language: 'Language',
@@ -166,7 +166,7 @@ const RU: Record<Key, string> = {
   accessKey: 'Ключ доступа',
   keyPh: 'только если его требует сервер',
   hint: 'Сообщения зашифрованы: их прочитает только тот, кто знает пароль комнаты. Не сообщайте его посторонним.',
-  footer: 'Касание — запись, ещё раз — отправка · свайп — прокрутка · двойное касание — выход',
+  footer: 'Касание — запись, ещё раз — отправка\nСвайп — прокрутка · двойное касание — выход',
   settings: 'Настройки',
   language: 'Язык',
   clock: 'Формат времени',
