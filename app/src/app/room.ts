@@ -7,9 +7,9 @@ import { KEY_RE, checkRelayUrl, relayUrl, startRelay, type RelayClient } from '.
 import { t, tr } from '../shared/i18n'
 import { fallbackUid } from '../shared/util'
 import type { Ptt } from '../speech/ptt'
-import { getKey, getServer, setKey, setRoomView, setServer } from '../ui'
+import { getKey, getServer, restoreTyped, setKey, setRoomView, setServer } from '../ui'
 import type { Messages } from './messages'
-import { state } from './state'
+import { limitNow, state } from './state'
 import type { Status } from './status'
 
 export interface RoomDeps {
@@ -24,6 +24,11 @@ export function createRoom({ bridge, status, messages, ptt, display }: RoomDeps)
   let relay: RelayClient | null = null
   let gen = 0 // a newer join() cancels an older one that is still awaiting the keys or the storage
 
+  let typed = { text: '', at: 0 } // the last typed message: put back in the field if the relay refuses it
+  const restoreDraft = () => {
+    if (typed.text && Date.now() - typed.at < 10000) restoreTyped(typed.text)
+    typed = { text: '', at: 0 }
+  }
   const store = (key: string, value: string) => void queued(() => bridge.setLocalStorage(key, value))
 
   /** Join a room by its secret ('' = leave). auto: rejoining the room saved in the bridge storage at startup. */
@@ -36,7 +41,7 @@ export function createRoom({ bridge, status, messages, ptt, display }: RoomDeps)
     relay?.close()
     relay = null
     messages.clear()
-    Object.assign(state, { room: code, roomLabel: '…', members: 0, joinNotice: '' })
+    Object.assign(state, { room: code, roomLabel: '…', members: 0, joinNotice: '', limit: '' })
     setRoomView(code)
     if (!code) {
       store('room', '')
@@ -84,6 +89,13 @@ export function createRoom({ bridge, status, messages, ptt, display }: RoomDeps)
       },
       onNotice(message) {
         if (!stale() && message) status.set({ note: tr(message) })
+      },
+      onLimit(message) {
+        if (stale()) return
+        state.limit = message
+        state.limitDay = new Date().toISOString().slice(0, 10)
+        if (message) restoreDraft() // a typed message the relay just refused goes back into the field
+        status.set({ note: message ? tr(message) : '' })
       },
       onUndelivered() {
         if (!stale()) status.set({ note: t('notDelivered') })
@@ -150,7 +162,12 @@ export function createRoom({ bridge, status, messages, ptt, display }: RoomDeps)
     submit,
     restore,
     /** Sends a transcript or a typed text. false = not connected right now. */
-    say: (text: string) => relay?.say(text) ?? false,
+    say: (text: string, fromField = false) => {
+      if (limitNow()) return false // the status line says why
+      const sent = relay?.say(text) ?? false
+      if (sent && fromField) typed = { text, at: Date.now() }
+      return sent
+    },
     /** The app is back in the foreground: reconnect now, or check the link. */
     wake: () => relay?.wake(),
     close: () => relay?.close(),

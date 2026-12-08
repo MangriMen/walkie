@@ -14,7 +14,7 @@ import { lang, onI18n, t } from './shared/i18n'
 import { createPtt } from './speech/ptt'
 import { mountSpeechSettings } from './app/speechSettings'
 import { scanPhoto } from './room/scan'
-import { mountUi, setRoomHandler, setSayHandler, setScanHandler } from './ui'
+import { mountUi, setRoomHandler, setSayHandler, setScanHandlers } from './ui'
 
 installLog(__APP_VERSION__)
 mountUi()
@@ -71,9 +71,15 @@ onI18n(() => {
 
 // Last: nothing above can reject any more (createPage catches), but handlers set late is the safe order.
 setRoomHandler(room.submit, () => void room.join(''))
-setScanHandler(async () => {
-  const photo = await bridge.captureImageFromCamera()
-  return photo ? scanPhoto(photo.mimeType, photo.base64) : null
-})
-setSayHandler(room.say) // typing instead of talking; offline: false, the text stays in the field
+setScanHandlers(
+  async () => {
+    const photo = await bridge.captureImageFromCamera()
+    return photo ? scanPhoto(photo.mimeType, photo.base64) : null
+  },
+  async () => {
+    const photo = await bridge.pickImageFromAlbum() // a screenshot of the QR code sent by a friend
+    return photo ? scanPhoto(photo.mimeType, photo.base64) : null
+  },
+)
+setSayHandler(text => room.say(text, true)) // typing instead of talking; offline: false, the text stays in the field
 void room.restore()

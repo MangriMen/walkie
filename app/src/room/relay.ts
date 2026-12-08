@@ -1,7 +1,15 @@
 // Walkie relay client: join a room, receive messages, reconnect with backoff,
 // catch up on missed messages via lastSeenId. Protocol: relay-core/src/protocol.ts. Messages are end-to-end
 // encrypted (crypto.ts): the relay only carries ciphertext, the decrypted text goes to onMsg.
-import { CLOSE_DENIED, ERR_BAD_ROOM, ERR_DENIED, ERR_OLD_CLIENT, KEY_RE, PROTOCOL } from 'walkie-relay-core/protocol'
+import {
+  CLOSE_DENIED,
+  ERR_BAD_ROOM,
+  ERR_DENIED,
+  ERR_OLD_CLIENT,
+  KEY_RE,
+  LIMIT_MESSAGES,
+  PROTOCOL,
+} from 'walkie-relay-core/protocol'
 import type { RelayMsg } from '../shared/types'
 import type { RoomKeys } from './crypto'
 
@@ -20,6 +28,11 @@ export interface RelayOpts {
   onMembers?(n: number): void
   /** The relay refused something while the link is fine ("slow down", a daily limit): worth telling the user. */
   onNotice?(message: string): void
+  /**
+   * A daily limit is reached ('room limit reached for today', 'daily limit for your address'): nothing more goes
+   * through until the next UTC day. '' = no limit (said at every join). Not sent again by the client, so not retried.
+   */
+  onLimit?(message: string): void
   /** Messages that could not be delivered for a minute (offline, then back): they are dropped, not resent. */
   onUndelivered?(count: number): void
   /**
@@ -222,6 +235,7 @@ export function startRelay(o: RelayOpts): RelayClient {
           o.onReset()
         }
         o.onMembers?.(Number(m.members) || 0)
+        o.onLimit?.(typeof m.limit === 'string' && LIMIT_MESSAGES.includes(m.limit) ? m.limit : '')
         console.log(`relay: joined, ${Number(m.members) || 0} in the room`)
         o.onState(true, '', false)
         const now = Date.now()
@@ -244,9 +258,15 @@ export function startRelay(o: RelayOpts): RelayClient {
         seen.add(id)
         if (seen.size > 1000) seen.delete(seen.values().next().value as string)
         o.onMsg({ id: m.id, uid: p.u, name: p.n, text: p.t, ts: Math.floor(p.s / 1000), cid: p.c })
+      } else if (m.type === 'limit') {
+        if (joined && LIMIT_MESSAGES.includes(m.message)) o.onLimit?.(m.message)
       } else if (m.type === 'error') {
         if (joined) {
           console.warn('relay:', m.message) // e.g. "slow down": the link itself is fine
+          if (LIMIT_MESSAGES.includes(m.message)) {
+            pending.clear() // refused for the rest of the day: a resend after a reconnect would only be refused again
+            return o.onLimit?.(m.message)
+          }
           o.onNotice?.(String(m.message ?? ''))
           return
         }

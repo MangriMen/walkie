@@ -42,6 +42,7 @@ const keys = await deriveRoom(generateSecret(), 1000)
 function start() {
   const undelivered: number[] = []
   const got: string[] = []
+  const limits: string[] = []
   sockets.length = 0
   const client = startRelay({
     url: 'ws://127.0.0.1:1',
@@ -52,9 +53,10 @@ function start() {
     onMsg: m => void got.push(m.text),
     onReset() {},
     onUndelivered: n => void undelivered.push(n),
+    onLimit: m => void limits.push(m),
     onState() {},
   })
-  return { client, undelivered, got }
+  return { client, undelivered, got, limits }
 }
 const joined = (ws: FakeWs, epoch = 'e1') => ws.receive({ type: 'joined', epoch, members: 1 })
 const says = (ws: FakeWs) =>
@@ -113,4 +115,15 @@ test('a message id that is not a safe integer is ignored and does not silence th
   send(1, 'first')
   send(2, 'second')
   expect(got).toEqual(['first', 'second'])
+})
+
+test('a daily limit is reported from joined, from a limit frame and from a refusal', () => {
+  const { client, limits } = start()
+  sockets[0].open()
+  sockets[0].receive({ type: 'joined', epoch: 'e1', members: 1, limit: 'room limit reached for today' })
+  sockets[0].receive({ type: 'limit', message: 'daily limit for your address' })
+  sockets[0].receive({ type: 'limit', message: 'something else' }) // not a known limit
+  expect(client.say('x')).toBe(true)
+  sockets[0].receive({ type: 'error', message: 'room limit reached for today' })
+  expect(limits).toEqual(['room limit reached for today', 'daily limit for your address', 'room limit reached for today'])
 })

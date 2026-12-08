@@ -8,7 +8,7 @@ const ICON_TRASH =
   '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4l1-2Zm-3 6h12l-1 11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L6 9Z"/></svg>'
 
 /** The speech model dialog (the markup; mountModels wires it). */
-export const SHEET_HTML = `<dialog id="sheet" class="sheet" aria-labelledby="sheetTitle" tabindex="-1">
+export const SHEET_HTML = `<dialog id="sheet" class="sheet" aria-labelledby="sheetTitle" tabindex="-1"><div class="sheet-body">
         <div class="sheet-head">
           <h2 id="sheetTitle" data-i18n="speechTitle"></h2>
           <button id="sheetClose" type="button" class="ghost small" data-i18n="done"></button>
@@ -33,7 +33,7 @@ export const SHEET_HTML = `<dialog id="sheet" class="sheet" aria-labelledby="she
           </div>
           <div id="findRows"></div>
           <p id="findNote" class="hint" data-i18n="findNote"></p>
-        </form>
+        </form></div>
       </dialog>`
 
 let sheetEl: HTMLDialogElement

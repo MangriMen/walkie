@@ -1,5 +1,5 @@
 import { MIN_SECRET, generateSecret, secretOk } from '../room/crypto'
-import { closeOnBackdrop } from './dom'
+import { closeOnBackdrop, holdTooltips, trackViewport } from './dom'
 import { logText } from '../shared/log'
 import { injectStyles } from './styles'
 import { SHEET_HTML, mountModels } from './models'
@@ -18,7 +18,6 @@ let sayEl: HTMLFormElement
 let statusEl: HTMLElement
 let feedEl: HTMLElement
 let joinEl: HTMLFormElement
-let footerEl: HTMLElement
 
 // What the form buttons do; set by the app (the forms already refuse a native submit, which would reload the page, before that).
 let joinHandler: (code: string) => void = () => {}
@@ -27,6 +26,19 @@ let sayHandler: (text: string) => boolean = () => false
 
 const ICON_MENU =
   '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M3 5h18v2H3V5Zm0 6h18v2H3v-2Zm0 6h18v2H3v-2Z"/></svg>'
+
+const svg = (d: string) =>
+  `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="${d}"/></svg>`
+const ICON_COPY = svg(
+  'M16 1H4a2 2 0 0 0-2 2v14h2V3h12V1Zm3 4H8a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h11a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2Zm0 16H8V7h11v14Z',
+)
+const ICON_CHECK = svg('M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2Z')
+const ICON_QR = svg(
+  'M3 3h8v8H3V3Zm2 2v4h4V5H5Zm8-2h8v8h-8V3Zm2 2v4h4V5h-4ZM3 13h8v8H3v-8Zm2 2v4h4v-4H5Zm8-2h3v3h-3v-3Zm5 0h3v3h-3v-3Zm-5 5h3v3h-3v-3Zm5 0h3v3h-3v-3Z',
+)
+const ICON_LEAVE = svg(
+  'M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5v-2H5V6h5V4Zm6.6 3.6L15.2 9l2 2H9v2h8.2l-2 2 1.4 1.4L21 12l-4.4-4.4Z',
+)
 
 const ICON_MIC =
   '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M12 15a3 3 0 0 0 3-3V6a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3Zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.9V22h2v-3.1A7 7 0 0 0 19 12h-2Z"/></svg>'
@@ -44,15 +56,15 @@ export function mountUi() {
       </header>
 
       <section id="roomCard" class="card room" hidden>
-        <div id="roomCode" class="room-code"></div>
-        <div id="status" class="status" role="status"></div>
-        <div class="room-actions">
-          <div class="room-share">
-            <button id="copyCode" type="button" class="ghost small" data-i18n="copy"></button>
-            <button id="qrCode" type="button" class="ghost small" aria-haspopup="dialog">QR</button>
+        <div class="room-top">
+          <div id="roomCode" class="room-code"></div>
+          <div class="room-actions">
+            <button id="copyCode" type="button" class="icon-btn" data-i18n-aria="copy">${ICON_COPY}</button>
+            <button id="qrCode" type="button" class="icon-btn" aria-haspopup="dialog" aria-label="QR">${ICON_QR}</button>
+            <button id="leave" type="button" class="icon-btn" data-i18n-aria="leave">${ICON_LEAVE}</button>
           </div>
-          <button id="leave" type="button" class="ghost small" data-i18n="leave"></button>
         </div>
+        <div id="status" class="status" role="status"></div>
       </section>
 
       <form id="joinForm" class="card join">
@@ -64,6 +76,7 @@ export function mountUi() {
         <div class="join-actions">
           <button id="newRoom" type="button" class="ghost" data-i18n="newRoom"></button>
           <button id="scanQr" type="button" class="ghost" data-i18n="scanQr" hidden></button>
+          <button id="scanAlbum" type="button" class="ghost" data-i18n="scanAlbum" hidden></button>
         </div>
         <details id="advanced" class="adv">
           <summary data-i18n="advanced"></summary>
@@ -80,20 +93,19 @@ export function mountUi() {
         <input id="say" data-i18n-ph="sayPh" data-i18n-aria="sayAria" enterkeyhint="send" autocomplete="off" maxlength="2500">
         <button type="submit" data-i18n="sayBtn"></button>
       </form>
-      <p id="footer" class="foot" data-i18n="footer" hidden></p>
 
       ${SHEET_HTML}
 
-      <dialog id="qrSheet" class="sheet" aria-labelledby="qrTitle" tabindex="-1">
+      <dialog id="qrSheet" class="sheet" aria-labelledby="qrTitle" tabindex="-1"><div class="sheet-body">
         <div class="sheet-head">
           <h2 id="qrTitle" data-i18n="qrTitle"></h2>
           <button id="qrClose" type="button" class="ghost small" data-i18n="done"></button>
         </div>
         <div id="qrBox" class="qr" role="img" data-i18n-aria="qrAria"></div>
-        <p class="sub qr-code" id="qrText"></p>
+        <p class="sub qr-code" id="qrText"></p></div>
       </dialog>
 
-      <dialog id="settings" class="sheet" aria-labelledby="settingsTitle" tabindex="-1">
+      <dialog id="settings" class="sheet" aria-labelledby="settingsTitle" tabindex="-1"><div class="sheet-body">
         <div class="sheet-head">
           <h2 id="settingsTitle" data-i18n="settings"></h2>
           <button id="settingsClose" type="button" class="ghost small" data-i18n="done"></button>
@@ -120,8 +132,9 @@ export function mountUi() {
           <textarea id="logText" readonly rows="8" spellcheck="false" data-i18n-aria="logTitle"></textarea>
           <div class="room-share">
             <button id="logCopy" type="button" class="ghost small" data-i18n="copy"></button>
+            <button id="logSelect" type="button" class="ghost small" data-i18n="selectAll"></button>
           </div>
-        </details>
+        </details></div>
       </dialog>
     </main>
   `
@@ -131,7 +144,6 @@ export function mountUi() {
   statusEl = app.querySelector('#status')!
   feedEl = app.querySelector('#feed')!
   joinEl = app.querySelector('#joinForm')!
-  footerEl = app.querySelector('#footer')!
   mountModels(app)
   joinEl.onsubmit = e => {
     e.preventDefault()
@@ -188,6 +200,12 @@ export function mountUi() {
     fillLog()
     if (await copyText(logArea.value, () => logArea.select())) confirmCopied(logCopy)
   }
+  app.querySelector<HTMLButtonElement>('#logSelect')!.onclick = () => {
+    fillLog()
+    logArea.focus()
+    logArea.select()
+    logArea.setSelectionRange(0, logArea.value.length) // iOS needs the explicit range
+  }
   app
     .querySelectorAll<HTMLButtonElement>('#langSeg button')
     .forEach(b => (b.onclick = () => setLangPref(b.dataset.v as LangPref)))
@@ -197,6 +215,8 @@ export function mountUi() {
   onI18n(applyStatic)
   applyStatic()
   injectStyles()
+  trackViewport()
+  holdTooltips(app)
 }
 
 /** Fills every element marked data-i18n / data-i18n-ph / data-i18n-aria, and the selected buttons of the settings. */
@@ -247,36 +267,52 @@ export function setRoomView(code: string) {
   codeEl.textContent = code
   if (!inRoom) qrEl.closest('dialog')?.close() // the code of a room that was left must not stay on the screen
   joinEl.hidden = inRoom
-  for (const e of [roomEl, feedEl, sayEl, footerEl]) e.hidden = !inRoom
+  for (const e of [roomEl, feedEl, sayEl]) e.hidden = !inRoom
   if (inRoom) joinEl.querySelector<HTMLInputElement>('#room')!.blur()
 }
 
 /**
- * "Scan QR" on the join screen: scan() takes a photo and returns the room secret in it, or null (cancelled, nothing
+ * "Scan QR" and "From photo" on the join screen: camera() takes a photo, album() lets the user pick one; each and returns the room secret in it, or null (cancelled, nothing
  * found). A found secret is put in the field and the room is joined at once.
  */
-export function setScanHandler(scan: () => Promise<string | null>) {
-  const btn = document.querySelector<HTMLButtonElement>('#scanQr')!
-  btn.hidden = false
-  btn.onclick = async () => {
-    btn.disabled = true
-    try {
-      const secret = await scan()
-      if (secret) {
-        document.querySelector<HTMLInputElement>('#room')!.value = secret
-        setNotice('')
-        joinHandler(secret)
-      } else setNotice(t('scanNone'))
-    } finally {
-      btn.disabled = false
+export function setScanHandlers(camera: () => Promise<string | null>, album: () => Promise<string | null>) {
+  for (const [id, scan] of [
+    ['#scanQr', camera],
+    ['#scanAlbum', album],
+  ] as const) {
+    const btn = document.querySelector<HTMLButtonElement>(id)!
+    btn.hidden = false
+    btn.onclick = async () => {
+      btn.disabled = true
+      try {
+        const secret = await scan()
+        if (secret) {
+          document.querySelector<HTMLInputElement>('#room')!.value = secret
+          setNotice('')
+          joinHandler(secret)
+        } else setNotice(t('scanNone'))
+      } catch (e) {
+        console.warn('scan failed', e)
+      } finally {
+        btn.disabled = false
+      }
     }
   }
 }
 
-/** The button says "Copied" for a moment. */
+/** The button says "Copied" for a moment (an icon button shows a check mark). */
 function confirmCopied(btn: HTMLButtonElement) {
-  btn.textContent = t('copied')
-  setTimeout(() => (btn.textContent = t('copy')), 1500)
+  const before = btn.innerHTML
+  const text = btn.classList.contains('icon-btn') ? null : btn.textContent
+  if (text === null) btn.innerHTML = ICON_CHECK
+  else btn.textContent = t('copied')
+  btn.setAttribute('aria-label', t('copied'))
+  setTimeout(() => {
+    if (text === null) btn.innerHTML = before
+    else btn.textContent = t('copy')
+    btn.removeAttribute('aria-label')
+    if (text === null) btn.setAttribute('aria-label', t('copy'))
+  }, 1500)
 }
 
 /**
@@ -291,11 +327,22 @@ async function copyText(text: string, select: () => void): Promise<boolean> {
   } catch {
     select()
     try {
-      return document.execCommand('copy')
+      const done = document.execCommand('copy')
+      if (done) {
+        getSelection()?.removeAllRanges() // copied: no need to leave the text highlighted
+        ;(document.activeElement as HTMLElement | null)?.blur()
+      }
+      return done
     } catch {
       return false
     }
   }
+}
+
+/** Puts a refused message back in the typed field, unless something new was typed meanwhile. */
+export function restoreTyped(text: string) {
+  const input = document.querySelector<HTMLInputElement>('#say')
+  if (input && !input.value) input.value = text
 }
 
 /** The typed message: say() returns false when it could not be sent (the text stays in the field). */

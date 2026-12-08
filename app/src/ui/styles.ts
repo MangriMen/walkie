@@ -9,17 +9,25 @@ export function injectStyles() {
     html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
       font: 400 16px/1.4 'FK Grotesk Neue', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', system-ui, sans-serif; letter-spacing: -0.01em;
       touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
+    html, body { overflow: hidden; }
     #app { height: 100%; }
     [hidden] { display: none !important; }
-    .app { display: flex; flex-direction: column; gap: 16px; height: 100%; max-width: 640px; margin: 0 auto;
-      padding: max(20px, env(safe-area-inset-top)) 20px max(16px, env(safe-area-inset-bottom)); }
+    /* --vvh / --vvt: the visible part of the screen (ui/dom.ts trackViewport), so the keyboard never covers the feed or the field */
+    .app { display: flex; flex-direction: column; gap: 12px; height: var(--vvh, 100%); transform: translateY(var(--vvt, 0px)); max-width: 640px; margin: 0 auto;
+      padding: 12px 16px max(12px, env(safe-area-inset-bottom)); }
 
     /* top row: the name and the two chips; in a room, a card under it holds the code, Leave and the status */
     .bar { display: flex; align-items: center; justify-content: space-between; gap: 12px; min-height: var(--h-sm); }
-    h1 { margin: 0; font-size: 24px; font-weight: 600; letter-spacing: -0.02em; }
+    h1 { margin: 0; font-size: 22px; font-weight: 600; letter-spacing: -0.02em; }
     .actions { display: flex; align-items: center; gap: 8px; }
     .icon-chip { width: var(--h-sm); padding: 0; }
-    .room-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .room .room-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+    .room-actions { display: flex; align-items: center; gap: 2px; flex: none; }
+    .room-code { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+    button.icon-btn { position: relative; -webkit-touch-callout: none; user-select: none; -webkit-user-select: none; width: 40px; min-height: 40px; padding: 0; display: inline-flex; align-items: center; justify-content: center; background: transparent; color: var(--text); }
+    .tip { position: fixed; z-index: 10; transform: translate(-50%, -100%); padding: 6px 10px; border-radius: 8px; background: #3a3a3a; color: var(--text); font-size: 13px; line-height: 1.2; white-space: nowrap; pointer-events: none; box-shadow: 0 2px 8px rgba(0,0,0,0.5); }
+    .room.card { padding: 8px 8px 12px 16px; gap: 4px; }
+    .room .status { padding-right: 8px; }
     .room-code { white-space: nowrap; font: 600 15px/1.3 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; }
     .room-share { display: flex; gap: 8px; }
     .qr { width: min(360px, 100%); margin: 20px auto 12px; padding: 12px; box-sizing: border-box; border-radius: var(--r); background: #fff; line-height: 0; }
@@ -35,7 +43,8 @@ export function injectStyles() {
     .adv[open]::details-content { block-size: auto; }
     .adv input { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; }
     .adv input + label { margin-top: 12px; }
-    .adv textarea { display: block; width: 100%; margin: 0 0 8px; padding: 8px 12px; border: 0; border-radius: var(--r); background: var(--field); color: var(--text); font: 12px/1.4 ui-monospace, 'SF Mono', Menlo, monospace; resize: none; }
+    .adv textarea { display: block; width: 100%; height: clamp(140px, 30vh, 280px); margin: 0 0 8px; padding: 8px 12px; border: 0; border-radius: var(--r); background: var(--field); color: var(--text); font: 12px/1.4 ui-monospace, 'SF Mono', Menlo, monospace; resize: none;
+      -webkit-user-select: text; user-select: text; -webkit-touch-callout: default; overscroll-behavior: contain; }
     .room .status { align-items: flex-start; min-width: 0; }
     .room .status::before { margin-top: 5px; }
     .say { display: flex; gap: 8px; }
@@ -54,7 +63,13 @@ export function injectStyles() {
     /* one button shape: 12 px corners; 48 px tall (36 px "small"); primary = accent, ghost = outline, chip = field */
     button { font: inherit; font-weight: 500; min-height: var(--h); padding: 0 20px; border-radius: var(--r); border: 0;
       background: var(--accent); color: var(--on-accent); }
-    button:active { filter: brightness(0.9); }
+    /* a tap must be seen: the accent button darkens, the others light up and shrink a little */
+    button { transition: transform 0.08s ease, background-color 0.08s ease, filter 0.08s ease; }
+    button:active { filter: brightness(0.85); transform: scale(0.97); }
+    button.ghost:active, button.icon-btn:active, button.icon:active, .seg button:active, button.welcome-card:active { filter: none; background: rgba(255,255,255,0.16); }
+    .chip:active { filter: none; background: rgba(255,255,255,0.22); }
+    .seg button.on:active { background: var(--accent); filter: brightness(0.85); }
+    button:disabled:active { transform: none; }
     button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
     button.small { min-height: var(--h-sm); padding: 0 12px; font-size: 14px; }
@@ -76,8 +91,9 @@ export function injectStyles() {
     .join input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
     .join-row button { min-width: 88px; }
     .join > button { width: 100%; }
-    .join-actions { display: flex; gap: 8px; }
-    .join-actions button { flex: 1; padding: 0 8px; }
+    .join-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+    .join-actions button { flex: 1 1 40%; padding: 0 8px; }
+    .join-actions #newRoom { flex-basis: 100%; }
     .hint { margin: 0; font-size: 13px; color: var(--dim); letter-spacing: 0; }
     .hint.err { color: var(--red); }
 
@@ -90,10 +106,11 @@ export function injectStyles() {
     .who span { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; unicode-bidi: isolate; }
     .who time { flex: none; white-space: nowrap; font-weight: 400; }
     .txt { white-space: pre-wrap; word-break: break-word; unicode-bidi: isolate; }
-    .foot { margin: 0; white-space: pre-line; font-size: 13px; color: var(--dim); text-align: center; letter-spacing: 0; }
 
-    .sheet { width: 100%; max-width: 640px; margin: auto auto 0; padding: 20px 20px max(20px, env(safe-area-inset-bottom)); border: 0;
-      border-radius: 24px 24px 0 0; background: var(--bg); color: var(--text); max-height: 85vh; overflow: auto; }
+    /* the dialog has the background and the rounded corners; the scrolling is on the body inside it. Both on one element
+       (a scrolling box with rounded corners) left the host's colour showing behind the corners in the Android WebView. */
+    .sheet { width: 100%; max-width: 640px; margin: auto auto 0; padding: 0; border: 0; border-radius: 24px 24px 0 0; background: var(--bg); color: var(--text); max-height: none; overflow: visible; }
+    .sheet-body { padding: 20px 20px max(20px, env(safe-area-inset-bottom)); max-height: 85vh; overflow: auto; overscroll-behavior: contain; }
     .sheet:focus { outline: none; }
     .sheet::backdrop { background: rgba(0,0,0,0.6); }
     /* a sheet slides up and the page dims; closing plays it backwards */

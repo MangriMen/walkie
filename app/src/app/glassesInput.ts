@@ -2,11 +2,11 @@
 import type { EvenAppBridge } from '@evenrealities/even_hub_sdk'
 import type { Display } from '../glasses/display'
 import { routeGlassesEvents } from '../glasses/events'
-import { t } from '../shared/i18n'
+import { t, tr } from '../shared/i18n'
 import type { Ptt } from '../speech/ptt'
 import type { Recognizer } from './recognizer'
 import type { Room } from './room'
-import { state } from './state'
+import { limitNow, state } from './state'
 import type { Status } from './status'
 
 export interface GlassesInputDeps {
@@ -33,6 +33,8 @@ export function listenToGlasses(d: GlassesInputDeps): () => void {
       if (recognizer.modelState === 'failed') recognizer.start()
       return status.set({ note: recognizer.modelState === 'missing' ? t('downloadOnPhone') : t('loadingModel') })
     }
+    // A recording that could not be sent is not started: the limit is told before anything is said, not after
+    if (ptt.phase === 'idle' && state.conn === 'ok' && limitNow()) return status.set({ note: tr(limitNow()) })
     ptt.toggle(state.conn === 'ok')
   }
 

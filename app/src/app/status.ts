@@ -1,11 +1,11 @@
 // The two status texts derived from the state: the glasses header (one line) and the phone status line.
 import { cryptoInfo } from '../room/crypto'
-import { lang, t } from '../shared/i18n'
+import { lang, t, tr } from '../shared/i18n'
 import { langLabel } from '../speech/label'
 import { speech } from './speechSettings'
 import type { Phase } from '../speech/ptt'
 import { setNotice, setStatus } from '../ui'
-import { msg, state, type Msg } from './state'
+import { limitNow, msg, state, type Msg } from './state'
 
 const NOTE_MS = 5000
 
@@ -29,6 +29,7 @@ export function createStatus(d: StatusDeps) {
     if (phase === 'rec') return `#${roomLabel} ${t('gListening')}`
     if (phase === 'stt') return `#${roomLabel} ${t('gTranscribing')}`
     if (conn === 'ok') {
+      if (limitNow()) return `#${roomLabel} ${tr(limitNow())}`
       const model = speech.model
       return `#${roomLabel} ${model ? `${langLabel(model)} · ` : ''}${note || (model ? t('tapToTalk') : t('pickOnPhone'))}`
     }
@@ -49,6 +50,7 @@ export function createStatus(d: StatusDeps) {
     if (phase === 'rec') setStatus('listening', t('recording'))
     else if (phase === 'stt') setStatus('connecting', t('transcribing'))
     else if (error) setStatus('error', msg(error))
+    else if (conn === 'ok' && limitNow()) setStatus('error', tr(limitNow()))
     else if (conn === 'ok')
       setStatus('paused', `${t('connected', { code: roomLabel })}${members === 1 ? t('onlyYou') : ''}${cryptoLine()}`)
     else if (conn === 'connecting') setStatus('connecting', t('connecting'))
