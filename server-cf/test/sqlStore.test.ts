@@ -51,16 +51,23 @@ test('ring buffer, restart, daily count, wipe', () => {
   ok(sql.writes === 1, `one row written per message (${sql.writes})`)
   ok(count(db, "SELECT COUNT(*) AS n FROM sqlite_master WHERE type = 'index'") === 1, 'no secondary index (only the meta key)')
 
-  const again = new SqlStore(sql as never, 5) // the object was evicted and woke up again
+  let again = new SqlStore(sql as never, 5) // the object was evicted and woke up again
   ok(again.append(1, 'y', 2001, 100).id === 14 && again.epoch() === e, 'after a restart ids continue and the epoch stays')
 
   const day = new Date().toISOString().slice(0, 10)
-  for (let i = 0; i < 3; i++) again.countDay(day)
-  ok(
-    again.dayCount(day) === 3 && new SqlStore(sql as never, 5).dayCount(day) === 25,
-    'the daily count is stored ahead in steps of 25',
-  )
-  ok(again.keptDay(Date.now()) === `${day}:3` && again.keptDay(Date.now() + 86400000) === null, 'keptDay is today only')
+  // the room counts, then appends; every wake-up (hibernation) must see the exact count
+  let woken = again
+  for (let i = 1; i <= 40; i++) {
+    woken = new SqlStore(sql as never, 5)
+    woken.countDay(day)
+    woken.append(1, 'd', Math.floor(Date.now() / 1000), 200 + i)
+  }
+  ok(new SqlStore(sql as never, 5).dayCount(day) === 40, 'the daily count survives 40 wake-ups exactly')
+  again.reset()
+  again = new SqlStore(sql as never, 5)
+  again.setMeta('day', `${day}:3`)
+  ok(again.dayCount(day) === 40, 'a count in the ring row wins over an older meta value')
+  ok(again.keptDay(Date.now()) === `${day}:40` && again.keptDay(Date.now() + 86400000) === null, 'keptDay is today only')
 
   // wipe: deleteAll drops everything
   for (const t of ['ring', 'meta']) db.exec(`DROP TABLE ${t}`)
@@ -89,4 +96,17 @@ test('move from the first version `msgs` table', () => {
     !db.prepare("SELECT name FROM sqlite_master WHERE name IN ('msgs', 'msgs_cid')").all().length,
     'the old table and index are gone',
   )
+})
+
+// a room of the previous version: `ring` without the `dn` column
+test('adds the dn column to an existing ring', () => {
+  const db = new DatabaseSync(':memory:')
+  db.exec('CREATE TABLE ring (slot INTEGER PRIMARY KEY, id INTEGER, uid INTEGER, c TEXT, ts INTEGER, cid INTEGER)')
+  db.exec('CREATE TABLE meta (k TEXT PRIMARY KEY, v TEXT)')
+  db.exec("INSERT INTO ring VALUES (1, 1, 7, 'old', 1, 1)")
+  const s = new SqlStore(fakeSql(db) as never, 5)
+  const day = new Date().toISOString().slice(0, 10)
+  s.countDay(day)
+  ok(s.append(7, 'new', Math.floor(Date.now() / 1000), 2).id === 2, 'old rows stay, ids continue')
+  ok(new SqlStore(fakeSql(db) as never, 5).dayCount(day) === 1, 'the count is kept in the new column')
 })
