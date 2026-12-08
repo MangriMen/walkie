@@ -3,7 +3,7 @@ export function injectStyles() {
   const css = `
     /* Even Hub phone-side tokens (design-guidelines): dark palette, yellow accent, 4/8 px grid. No glasses green here. */
     :root { color-scheme: dark; --bg:#111111; --surface:#1A1A1A; --field:rgba(255,255,255,0.08); --line:rgba(255,255,255,0.12);
-      --text:#FFFFFF; --dim:#8A8A8A; --accent:#FEF991; --on-accent:#232323; --red:#FF453A;
+      --text:#FFFFFF; --dim:#9A9A9A; --accent:#FEF991; --on-accent:#232323; --red:#FF453A;
       --r:12px; --h:48px; --h-sm:36px; }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
@@ -40,11 +40,13 @@ export function injectStyles() {
     .status-error { color: var(--red); }
     .status-error::before { background: var(--red); }
     @keyframes blink { 50% { opacity: 0.25; } }
+    @media (prefers-reduced-motion: reduce) { .status-listening::before { animation: none; } .bar-fill { transition: none; } }
 
     /* one button shape: 12 px corners; 48 px tall (36 px "small"); primary = accent, ghost = outline, chip = field */
     button { font: inherit; font-weight: 500; min-height: var(--h); padding: 0 20px; border-radius: var(--r); border: 0;
       background: var(--accent); color: var(--on-accent); }
     button:active { filter: brightness(0.9); }
+    button:focus-visible, summary:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
     button.ghost { background: transparent; color: var(--text); border: 1px solid var(--line); }
     button.small { min-height: var(--h-sm); padding: 0 12px; font-size: 14px; }
     .chip { display: inline-flex; align-items: center; justify-content: center; gap: 8px; background: var(--field); color: var(--text);
@@ -52,16 +54,16 @@ export function injectStyles() {
     .chip.attn::after { content: ''; position: absolute; top: -2px; right: -2px; width: 8px; height: 8px; border-radius: 50%; background: var(--red); }
 
     .card { background: var(--surface); border-radius: 16px; padding: 16px; display: flex; flex-direction: column; gap: 12px; }
-    .join label, .group h3 { font-size: 11px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--dim); }
+    .join label, .group h3 { font-size: 12px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--dim); }
     .join label { display: block; }
     .join-row { display: flex; gap: 8px; }
     .join .opt { text-transform: none; letter-spacing: 0; }
     .join input.plain { height: var(--h); padding: 0 16px; border-radius: var(--r); border: 0; background: var(--field); color: var(--text); font: inherit; font-size: 14px; letter-spacing: 0; text-transform: none; }
-    .join input.plain::placeholder { color: rgba(255,255,255,0.3); }
+    .join input.plain::placeholder { color: var(--dim); }
     .join input.plain:focus { outline: 2px solid var(--accent); outline-offset: 0; }
     .join-row input { flex: 1; min-width: 0; height: var(--h); padding: 0 16px; border-radius: var(--r); border: 0;
       background: var(--field); color: var(--text); font: 500 20px/1 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.16em; text-transform: uppercase; }
-    .join input::placeholder { color: rgba(255,255,255,0.2); }
+    .join input::placeholder { color: var(--dim); }
     .join input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
     .join-row button { min-width: 88px; }
     .join > button { width: 100%; }
@@ -75,7 +77,7 @@ export function injectStyles() {
     .msg.mine { align-self: flex-end; background: rgba(254,249,145,0.14); border-radius: 16px 16px 4px 16px; }
     .who { display: flex; gap: 8px; align-items: baseline; font-size: 13px; color: var(--dim); font-weight: 500; letter-spacing: 0; }
     .who span { unicode-bidi: isolate; }
-    .who time { font-weight: 400; opacity: 0.8; }
+    .who time { font-weight: 400; }
     .txt { white-space: pre-wrap; word-break: break-word; unicode-bidi: isolate; }
     .foot { margin: 0; font-size: 13px; color: var(--dim); text-align: center; letter-spacing: 0; }
 
@@ -105,14 +107,14 @@ export function injectStyles() {
     .model-state.ok { color: var(--text); }
     .bar-progress { grid-column: 1 / -1; height: 6px; margin: 0 8px 8px 0; background: var(--field); border-radius: 3px; overflow: hidden; }
     .seg-wrap { display: flex; flex-direction: column; gap: 8px; margin: 8px 0 16px; }
-    .seg-label { font-size: 11px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--dim); }
+    .seg-label { font-size: 12px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--dim); }
     .seg { display: flex; gap: 4px; padding: 4px; background: var(--field); border-radius: var(--r); }
     .seg button { flex: 1; min-height: var(--h-sm); padding: 0 8px; background: transparent; color: var(--dim); font-size: 14px; }
     .seg button.on { background: var(--accent); color: var(--on-accent); }
     .find { margin-top: 8px; display: flex; flex-direction: column; gap: 8px; }
-    .find h3 { margin: 0; font-size: 11px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--dim); }
+    .find h3 { margin: 0; font-size: 12px; font-weight: 500; letter-spacing: 0.04em; text-transform: uppercase; color: var(--dim); }
     .say input, .find input { flex: 1; min-width: 0; height: var(--h); padding: 0 16px; border-radius: var(--r); border: 0; background: var(--field); color: var(--text); font: inherit; letter-spacing: 0; text-transform: none; }
-    .say input::placeholder, .find input::placeholder { color: rgba(255,255,255,0.35); }
+    .say input::placeholder, .find input::placeholder { color: var(--dim); }
     .say input:focus, .find input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
     .found { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: var(--h); padding: 4px 4px 4px 16px; background: var(--surface); border-radius: var(--r); margin-bottom: 8px; }
     .welcome { margin-bottom: 16px; display: flex; flex-direction: column; gap: 8px; }
