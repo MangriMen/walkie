@@ -22,7 +22,7 @@ export function injectStyles() {
     .room-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
     .room-code { white-space: nowrap; font: 600 15px/1.3 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; }
     .room-share { display: flex; gap: 8px; }
-    .qr { width: min(260px, 100%); margin: 20px auto 12px; padding: 12px; box-sizing: border-box; border-radius: var(--r); background: #fff; line-height: 0; }
+    .qr { width: min(360px, 100%); margin: 20px auto 12px; padding: 12px; box-sizing: border-box; border-radius: var(--r); background: #fff; line-height: 0; }
     .qr svg { width: 100%; height: auto; display: block; }
     .qr-code { margin: 0; text-align: center; font: 500 14px/1.4 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.06em; color: var(--text); }
     .adv summary { display: flex; align-items: center; min-height: var(--h-sm); font-size: 13px; color: var(--dim); cursor: pointer; }

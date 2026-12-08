@@ -2,8 +2,11 @@
 // only when a photo is taken; nothing leaves the phone.
 import { secretOk } from './crypto'
 
-/** Longest side of the picture the decoder sees: a 12-megapixel photo is slow and no easier to read. */
-const MAX_SIDE = 1280
+/**
+ * Longest sides of the picture the decoder sees, tried in turn. A 12-megapixel photo is slow and no easier to read; a
+ * photo of a screen has moire that a smaller picture averages out, so a code missed at 1280 px is often found at 640.
+ */
+const SIDES = [1280, 800, 480]
 
 /** The text of the QR code in the RGBA pixels, or null. */
 export async function decodePixels(data: Uint8ClampedArray, width: number, height: number): Promise<string | null> {
@@ -22,16 +25,25 @@ export async function scanPhoto(mimeType: string, base64: string): Promise<strin
   try {
     const blob = await (await fetch(`data:${mimeType || 'image/jpeg'};base64,${base64}`)).blob()
     const bitmap = await createImageBitmap(blob)
-    const k = Math.min(1, MAX_SIDE / Math.max(bitmap.width, bitmap.height))
-    const w = Math.round(bitmap.width * k)
-    const h = Math.round(bitmap.height * k)
     const canvas = document.createElement('canvas')
-    canvas.width = w
-    canvas.height = h
     const ctx = canvas.getContext('2d', { willReadFrequently: true })!
-    ctx.drawImage(bitmap, 0, 0, w, h)
+    let found: string | null = null
+    let sawQr = false
+    for (const side of SIDES) {
+      const k = Math.min(1, side / Math.max(bitmap.width, bitmap.height))
+      canvas.width = Math.round(bitmap.width * k)
+      canvas.height = Math.round(bitmap.height * k)
+      ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
+      const text = await decodePixels(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height)
+      if (text) sawQr = true
+      found = secretFromQr(text)
+      if (found) break
+    }
+    console.log(
+      `scan: photo ${bitmap.width}x${bitmap.height} ${mimeType} ${Math.round((base64.length * 0.75) / 1024)} KB -> ${found ? 'room secret' : sawQr ? 'a QR code, but not a room secret' : 'no QR code'}`,
+    )
     bitmap.close()
-    return secretFromQr(await decodePixels(ctx.getImageData(0, 0, w, h).data, w, h))
+    return found
   } catch (e) {
     console.warn('scan: could not read the photo', e)
     return null
