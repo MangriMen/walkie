@@ -193,3 +193,10 @@ test('untrusted text', async () => {
     `tabs, carriage returns and zero-width characters cannot grow the page (${body().length} characters)`,
   )
 })
+
+test('the battery sits at the right end, left of "older"', async () => {
+  const { rightAligned } = await import('../src/glasses/display')
+  const line = rightAligned('#ABCD RU · тап — говорить · осталось 40', '85% · старые ▼')
+  ok(line.endsWith('85% · старые ▼') && line.startsWith('#ABCD'), 'left status, then the corner')
+  ok(getTextWidth(line) <= 556, `fits the header (${Math.round(getTextWidth(line))} px)`)
+})

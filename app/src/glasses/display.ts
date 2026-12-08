@@ -30,11 +30,16 @@ const RETRY_MAX = 10_000
  */
 /** `left` and `right` in one line, `right` at the far end (spaces by pixel width); dropped when there is no room for it. */
 export function rightAligned(left: string, right: string): string {
-  const gap = Math.floor((INNER_W - getTextWidth(left) - getTextWidth(right)) / getTextWidth(' '))
+  const gap = Math.floor((INNER_W - 4 - getTextWidth(left) - getTextWidth(right)) / getTextWidth(' '))
   return gap >= 2 ? `${left}${' '.repeat(gap)}${right}` : left
 }
 
-export function createDisplay(bridge: EvenAppBridge, header: () => string, feed: readonly RelayMsg[]) {
+export function createDisplay(
+  bridge: EvenAppBridge,
+  header: () => string,
+  feed: readonly RelayMsg[],
+  corner: () => string = () => '',
+) {
   let renderTimer: number | null = null
   const lastText = { body: '', head: '' }
   let top = -1 // index in the rows of the first row of the open history page; -1 = the live page
@@ -119,10 +124,13 @@ export function createDisplay(bridge: EvenAppBridge, header: () => string, feed:
       lastNewest = feed[feed.length - 1]
       if (top < 0) {
         // the feed reads newest first: with two messages or more the header says where the older ones are
-        write('head', feed.length > 1 ? rightAligned(header(), t('olderBelow')) : header())
+        // the right end: the battery, then where the older messages are
+        const right = [corner(), feed.length > 1 ? t('olderBelow') : ''].filter(Boolean).join(' · ')
+        write('head', right ? rightAligned(header(), right) : header())
         write('body', all.slice(0, VIEW).join('\n') || ' ')
       } else {
-        write('head', `${header()} · -${top}${pending ? ` · +${pending}` : ''}`)
+        const left = `${header()} · -${top}${pending ? ` · +${pending}` : ''}`
+        write('head', corner() ? rightAligned(left, corner()) : left)
         if (pageDirty) write('body', all.slice(top, pageEnd(all, top)).join('\n'))
       }
       pageDirty = false

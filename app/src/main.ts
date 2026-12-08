@@ -55,7 +55,7 @@ if (!(await createPage(bridge, t('noRoom'), glassesMenu()))) {
   state.error = pageError
   status.update()
 }
-const display = createDisplay(bridge, status.header, messages.list)
+const display = createDisplay(bridge, status.header, messages.list, status.corner)
 const room = createRoom({ bridge, status, messages, ptt, display })
 recognizer.ready()
 recognizer.start()

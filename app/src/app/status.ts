@@ -25,15 +25,16 @@ export function createStatus(d: StatusDeps) {
   function header(): string {
     const { room, roomLabel, conn, note } = state
     if (!room) return t('noRoom')
-    const label = state.battery >= 0 ? `#${roomLabel} ${state.charging ? '+' : ''}${state.battery}%` : `#${roomLabel}`
+    const label = `#${roomLabel}`
     const phase = d.phase()
     if (phase === 'rec') return `${label} ${t('gListening')}`
     if (phase === 'stt') return `${label} ${t('gTranscribing')}`
     if (conn === 'ok') {
       if (limitNow()) return `${label} ${tr(limitNow())}`
       const model = speech.model
-      const hint = note || (roomLow() ? t('gLeft', { n: roomLeftNow() }) : model ? t('tapToTalk') : t('pickOnPhone'))
-      return `${label} ${model ? `${langLabel(model)} · ` : ''}${hint}`
+      const hint = note || (model ? t('tapToTalk') : t('pickOnPhone'))
+      const left = !note && roomLow() ? ` · ${t('gLeft', { n: roomLeftNow() })}` : '' // next to the hint, not instead of it
+      return `${label} ${model ? `${langLabel(model)} · ` : ''}${hint}${left}`
     }
     return `${label} ${conn === 'connecting' ? t('gConnecting') : msg(conn)}`
   }
@@ -44,6 +45,11 @@ export function createStatus(d: StatusDeps) {
     return info && info.path !== 'fast' && info.ms >= 3000
       ? `${t('crypto', { path: t('cryptoSlow') })} (${secondsText(info.ms)})`
       : ''
+  }
+
+  /** The glasses' battery for the right end of the header ("85%", "+85%" while charging); '' = not told. */
+  function corner(): string {
+    return state.battery < 0 ? '' : `${state.charging ? '+' : ''}${state.battery}%`
   }
 
   /** "1234 messages left today" once the relay has said so. */
@@ -92,7 +98,7 @@ export function createStatus(d: StatusDeps) {
     refresh()
   }
 
-  return { header, update, refresh, set }
+  return { header, corner, update, refresh, set }
 }
 
 export type Status = ReturnType<typeof createStatus>
