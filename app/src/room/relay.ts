@@ -33,6 +33,8 @@ export interface RelayOpts {
    * through until the next UTC day. '' = no limit (said at every join). Not sent again by the client, so not retried.
    */
   onLimit?(message: string): void
+  /** Messages the room can still take today (`cap` = its daily limit, 0 = not told: said at every join, then with every live message). */
+  onQuota?(left: number, cap: number): void
   /** Messages that could not be delivered for a minute (offline, then back): they are dropped, not resent. */
   onUndelivered?(count: number): void
   /**
@@ -236,6 +238,7 @@ export function startRelay(o: RelayOpts): RelayClient {
         }
         o.onMembers?.(Number(m.members) || 0)
         o.onLimit?.(typeof m.limit === 'string' && LIMIT_MESSAGES.includes(m.limit) ? m.limit : '')
+        if (Number.isSafeInteger(m.left) && m.left >= 0) o.onQuota?.(m.left, Number.isSafeInteger(m.cap) ? m.cap : 0)
         console.log(`relay: joined, ${Number(m.members) || 0} in the room`)
         o.onState(true, '', false)
         const now = Date.now()
@@ -250,6 +253,7 @@ export function startRelay(o: RelayOpts): RelayClient {
       } else if (m.type === 'msg') {
         if (!Number.isSafeInteger(m.id) || m.id <= lastSeenId) return // an id like 1e300 would silence the room for good
         lastSeenId = m.id
+        if (Number.isSafeInteger(m.left) && m.left >= 0) o.onQuota?.(m.left, 0) // live messages only; the backlog has none
         const p = typeof m.c === 'string' ? o.keys.decrypt(m.c) : null
         if (!p) return console.warn('relay: a message that does not decrypt was dropped') // wrong key, damaged or forged
         if (p.u === o.uid) pending.delete(p.c)

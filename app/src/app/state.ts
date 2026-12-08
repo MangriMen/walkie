@@ -23,12 +23,28 @@ export const state = {
   /** A daily limit reached (the server's text, '' = none) and the UTC day it holds for. */
   limit: '',
   limitDay: '',
+  /** Messages the room can still take today (-1 = unknown), its daily limit (0 = unknown) and the UTC day they hold for. */
+  roomLeft: -1,
+  roomCap: 0,
+  roomLeftDay: '',
+  /** The glasses' battery, 0-100 (-1 = unknown), and whether they are charging. */
+  battery: -1,
+  charging: false,
   /** Our own user id on the glasses account: our messages are recognised by it. */
   myUid: -1,
 }
 
 /** The daily limit that is still in force ('' = none): it ends with the UTC day. */
 export const limitNow = () => (state.limit && state.limitDay === new Date().toISOString().slice(0, 10) ? state.limit : '')
+
+/** Messages the room can still take today, -1 when unknown (the count belongs to one UTC day). */
+export const roomLeftNow = () => (state.roomLeftDay === new Date().toISOString().slice(0, 10) ? state.roomLeft : -1)
+
+/** The room is within a tenth of its daily limit (or 50 messages): worth a word on the glasses. */
+export const roomLow = () => {
+  const left = roomLeftNow()
+  return left >= 0 && state.roomCap > 0 && left <= Math.max(50, state.roomCap / 10)
+}
 
 /** Kept by identity, so a speech model becoming ready does not clear this error (see recognizer.ts). */
 export const pageError = () => t('pageError')

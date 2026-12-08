@@ -41,7 +41,7 @@ export function createRoom({ bridge, status, messages, ptt, display }: RoomDeps)
     relay?.close()
     relay = null
     messages.clear()
-    Object.assign(state, { room: code, roomLabel: '…', members: 0, joinNotice: '', limit: '' })
+    Object.assign(state, { room: code, roomLabel: '…', members: 0, joinNotice: '', limit: '', roomLeft: -1, roomCap: 0 })
     setRoomView(code)
     if (!code) {
       store('room', '')
@@ -96,6 +96,13 @@ export function createRoom({ bridge, status, messages, ptt, display }: RoomDeps)
         state.limitDay = new Date().toISOString().slice(0, 10)
         if (message) restoreDraft() // a typed message the relay just refused goes back into the field
         status.set({ note: message ? tr(message) : '' })
+      },
+      onQuota(left, cap) {
+        if (stale()) return
+        state.roomLeft = left
+        state.roomLeftDay = new Date().toISOString().slice(0, 10)
+        if (cap) state.roomCap = cap
+        status.update() // the glasses header follows with the message itself (onMsg)
       },
       onUndelivered() {
         if (!stale()) status.set({ note: t('notDelivered') })

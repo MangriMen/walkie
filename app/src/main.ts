@@ -27,6 +27,20 @@ let menuLang = lang() // the language the glasses menu is built in: read before 
 
 const bridge = await waitForEvenAppBridge()
 
+/** The glasses' battery: read now and whenever the glasses report it (0-100; undefined = not told). */
+function takeBattery(s?: { batteryLevel?: number; isCharging?: boolean } | null) {
+  const level = s?.batteryLevel
+  if (typeof level !== 'number' || !Number.isFinite(level)) return
+  state.battery = Math.max(0, Math.min(100, Math.round(level)))
+  state.charging = s?.isCharging === true
+  status.refresh()
+}
+void bridge.getDeviceInfo().then(
+  info => takeBattery(info?.status),
+  () => {},
+)
+const stopBattery = bridge.onDeviceStatusChanged(takeBattery)
+
 const messages = createMessages()
 const ptt = createPtt({
   mic: on => bridge.audioControl(on),
@@ -51,6 +65,7 @@ function shutdown() {
   if (closed) return
   closed = true
   bridge.audioControl(false)
+  stopBattery()
   recognizer.close()
   room.close()
   stopListening()

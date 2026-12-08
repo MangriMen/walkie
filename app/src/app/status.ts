@@ -5,7 +5,7 @@ import { langLabel } from '../speech/label'
 import { speech } from './speechSettings'
 import type { Phase } from '../speech/ptt'
 import { setNotice, setStatus } from '../ui'
-import { limitNow, msg, state, type Msg } from './state'
+import { limitNow, msg, roomLeftNow, roomLow, state, type Msg } from './state'
 
 const NOTE_MS = 5000
 
@@ -25,15 +25,17 @@ export function createStatus(d: StatusDeps) {
   function header(): string {
     const { room, roomLabel, conn, note } = state
     if (!room) return t('noRoom')
+    const label = state.battery >= 0 ? `#${roomLabel} ${state.charging ? '+' : ''}${state.battery}%` : `#${roomLabel}`
     const phase = d.phase()
-    if (phase === 'rec') return `#${roomLabel} ${t('gListening')}`
-    if (phase === 'stt') return `#${roomLabel} ${t('gTranscribing')}`
+    if (phase === 'rec') return `${label} ${t('gListening')}`
+    if (phase === 'stt') return `${label} ${t('gTranscribing')}`
     if (conn === 'ok') {
-      if (limitNow()) return `#${roomLabel} ${tr(limitNow())}`
+      if (limitNow()) return `${label} ${tr(limitNow())}`
       const model = speech.model
-      return `#${roomLabel} ${model ? `${langLabel(model)} · ` : ''}${note || (model ? t('tapToTalk') : t('pickOnPhone'))}`
+      const hint = note || (roomLow() ? t('gLeft', { n: roomLeftNow() }) : model ? t('tapToTalk') : t('pickOnPhone'))
+      return `${label} ${model ? `${langLabel(model)} · ` : ''}${hint}`
     }
-    return `#${roomLabel} ${conn === 'connecting' ? t('gConnecting') : msg(conn)}`
+    return `${label} ${conn === 'connecting' ? t('gConnecting') : msg(conn)}`
   }
 
   /** " · crypto: slow (4.2 s)" only when the key derivation fell back to the slow JS path; the normal case is not worth a line. */
@@ -42,6 +44,16 @@ export function createStatus(d: StatusDeps) {
     return info && info.path !== 'fast' && info.ms >= 3000
       ? `${t('crypto', { path: t('cryptoSlow') })} (${secondsText(info.ms)})`
       : ''
+  }
+
+  /** "1234 messages left today" once the relay has said so. */
+  function quotaLine(): string {
+    const left = roomLeftNow()
+    return left >= 0 ? t('leftToday', { n: left }) : ''
+  }
+
+  function batteryLine(): string {
+    return state.battery < 0 ? '' : t(state.charging ? 'glassesCharging' : 'glassesBattery', { n: state.battery })
   }
 
   /** The phone status line (outside a room: the notice under the join form). */
@@ -56,7 +68,11 @@ export function createStatus(d: StatusDeps) {
     else if (error) setStatus('error', msg(error), check)
     else if (conn === 'ok' && limitNow()) setStatus('error', tr(limitNow()), check)
     else if (conn === 'ok')
-      setStatus('paused', [members === 1 ? t('onlyYou') : '', cryptoLine()].filter(Boolean).join(' · '), check)
+      setStatus(
+        'paused',
+        [members === 1 ? t('onlyYou') : '', quotaLine(), batteryLine(), cryptoLine()].filter(Boolean).join(' · '),
+        check,
+      )
     else if (conn === 'connecting') setStatus('connecting', t('connecting'), check)
     else setStatus('error', msg(conn) || t('reconnecting'), check)
   }
