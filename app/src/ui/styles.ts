@@ -22,6 +22,11 @@ export function injectStyles() {
     .room { gap: 10px; padding: 12px 12px 12px 16px; }
     .room-top { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
     .room-code { min-width: 0; overflow-wrap: anywhere; font: 600 15px/1.3 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; }
+    .room-share { display: flex; gap: 8px; }
+    .adv summary { font-size: 13px; color: var(--dim); cursor: pointer; padding: 4px 0; }
+    .adv[open] summary { margin-bottom: 12px; }
+    .adv input { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; }
+    .adv input + label { margin-top: 12px; }
     .room .status { align-items: flex-start; padding-right: 4px; }
     .room .status::before { margin-top: 5px; }
     .say { display: flex; gap: 8px; }

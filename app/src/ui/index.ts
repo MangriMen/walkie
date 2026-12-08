@@ -46,6 +46,10 @@ export function mountUi() {
           <div id="roomCode" class="room-code"></div>
           <button id="leave" type="button" class="ghost small" data-i18n="leave"></button>
         </div>
+        <div class="room-share">
+          <button id="copyCode" type="button" class="ghost small" data-i18n="copy"></button>
+          <button id="shareCode" type="button" class="ghost small" data-i18n="share" hidden></button>
+        </div>
         <div id="status" class="status" role="status"></div>
       </section>
 
@@ -56,10 +60,13 @@ export function mountUi() {
           <button type="submit" data-i18n="join"></button>
         </div>
         <button id="newRoom" type="button" class="ghost" data-i18n="newRoom"></button>
-        <label for="server"><span data-i18n="server"></span> <span class="opt" data-i18n="optional"></span></label>
-        <input id="server" class="plain" data-i18n-ph="serverPh" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
-        <label for="key"><span data-i18n="accessKey"></span> <span class="opt" data-i18n="optional"></span></label>
-        <input id="key" class="plain" data-i18n-ph="keyPh" maxlength="64" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
+        <details id="advanced" class="adv">
+          <summary data-i18n="advanced"></summary>
+          <label for="server"><span data-i18n="server"></span> <span class="opt" data-i18n="optional"></span></label>
+          <input id="server" class="plain" data-i18n-ph="serverPh" inputmode="url" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
+          <label for="key"><span data-i18n="accessKey"></span> <span class="opt" data-i18n="optional"></span></label>
+          <input id="key" class="plain" data-i18n-ph="keyPh" maxlength="64" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
+        </details>
         <p id="hint" class="hint"></p>
       </form>
 
@@ -113,6 +120,22 @@ export function mountUi() {
   // 16 random characters = 80 bits: the room id and the key are derived from it, so it must not be guessable
   joinEl.querySelector<HTMLButtonElement>('#newRoom')!.onclick = () => joinHandler(generateSecret())
   app.querySelector<HTMLButtonElement>('#leave')!.onclick = () => leaveHandler()
+  const copyBtn = app.querySelector<HTMLButtonElement>('#copyCode')!
+  copyBtn.onclick = async () => {
+    try {
+      await navigator.clipboard.writeText(codeEl.textContent ?? '')
+      copyBtn.textContent = t('copied')
+      setTimeout(() => (copyBtn.textContent = t('copy')), 1500)
+    } catch {
+      // no clipboard access in this WebView: select the code so the reader can copy it by hand
+      getSelection()?.selectAllChildren(codeEl)
+    }
+  }
+  const shareBtn = app.querySelector<HTMLButtonElement>('#shareCode')!
+  if (typeof navigator.share === 'function') {
+    shareBtn.hidden = false
+    shareBtn.onclick = () => void navigator.share({ text: codeEl.textContent ?? '' }).catch(() => {}) // cancelling rejects
+  }
   const sayInput = sayEl.querySelector<HTMLInputElement>('#say')!
   sayEl.onsubmit = e => {
     e.preventDefault()
