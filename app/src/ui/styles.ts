@@ -70,6 +70,8 @@ export function injectStyles() {
     .join input:focus { outline: 2px solid var(--accent); outline-offset: 0; }
     .join-row button { min-width: 88px; }
     .join > button { width: 100%; }
+    .join-actions { display: flex; gap: 8px; }
+    .join-actions button { flex: 1; padding: 0 8px; }
     .hint { margin: 0; font-size: 13px; color: var(--dim); letter-spacing: 0; }
     .hint.err { color: var(--red); }
 

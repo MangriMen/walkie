@@ -62,7 +62,10 @@ export function mountUi() {
           <input id="room" placeholder="K7M2-QX9R-ABCD-1234" required minlength="${MIN_SECRET}" maxlength="64" enterkeyhint="go" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off">
           <button type="submit" data-i18n="join"></button>
         </div>
-        <button id="newRoom" type="button" class="ghost" data-i18n="newRoom"></button>
+        <div class="join-actions">
+          <button id="newRoom" type="button" class="ghost" data-i18n="newRoom"></button>
+          <button id="scanQr" type="button" class="ghost" data-i18n="scanQr" hidden></button>
+        </div>
         <details id="advanced" class="adv">
           <summary data-i18n="advanced"></summary>
           <label for="server"><span data-i18n="server"></span> <span class="opt" data-i18n="optional"></span></label>
@@ -269,6 +272,29 @@ export function setRoomView(code: string) {
   joinEl.hidden = inRoom
   for (const e of [roomEl, feedEl, sayEl, footerEl]) e.hidden = !inRoom
   if (inRoom) joinEl.querySelector<HTMLInputElement>('#room')!.blur()
+}
+
+/**
+ * "Scan QR" on the join screen: scan() takes a photo and returns the room secret in it, or null (cancelled, nothing
+ * found). The found secret is put in the field, the person still presses Join.
+ */
+export function setScanHandler(scan: () => Promise<string | null>) {
+  const btn = document.querySelector<HTMLButtonElement>('#scanQr')!
+  btn.hidden = false
+  btn.onclick = async () => {
+    btn.disabled = true
+    try {
+      const secret = await scan()
+      if (secret) {
+        const input = document.querySelector<HTMLInputElement>('#room')!
+        input.value = secret
+        setNotice('')
+        input.focus()
+      } else setNotice(t('scanNone'))
+    } finally {
+      btn.disabled = false
+    }
+  }
 }
 
 /** The typed message: say() returns false when it could not be sent (the text stays in the field). */
