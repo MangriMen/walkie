@@ -86,7 +86,6 @@ const EN = {
   connecting: 'Connecting…',
   reconnecting: 'Reconnecting…',
   crypto: 'crypto: {path}',
-  cryptoFast: 'fast',
   cryptoSlow: 'slow',
   // glasses
   noRoom: 'Enter room secret on phone',
@@ -224,7 +223,6 @@ const RU: Record<Key, string> = {
   connecting: 'Подключение…',
   reconnecting: 'Переподключение…',
   crypto: 'шифрование: {path}',
-  cryptoFast: 'быстрое',
   cryptoSlow: 'медленное',
   noRoom: 'Введите пароль комнаты на телефоне',
   gListening: 'запись… (тап — отправить)',

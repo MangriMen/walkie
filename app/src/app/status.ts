@@ -35,12 +35,10 @@ export function createStatus(d: StatusDeps) {
     return `#${roomLabel} ${conn === 'connecting' ? t('gConnecting') : msg(conn)}`
   }
 
-  /** " · crypto: fast (0.6 s)": whether the key derivation ran on WebCrypto or on the slow JS fallback. */
+  /** " · crypto: slow (4.2 s)" only when the key derivation fell back to the slow JS path; the normal case is not worth a line. */
   function cryptoLine(): string {
     const info = cryptoInfo()
-    return info
-      ? ` · ${t('crypto', { path: t(info.path === 'fast' ? 'cryptoFast' : 'cryptoSlow') })} (${secondsText(info.ms)})`
-      : ''
+    return info && info.path !== 'fast' ? ` · ${t('crypto', { path: t('cryptoSlow') })} (${secondsText(info.ms)})` : ''
   }
 
   /** The phone status line (outside a room: the notice under the join form). */

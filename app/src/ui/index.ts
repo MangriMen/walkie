@@ -45,13 +45,15 @@ export function mountUi() {
       <section id="roomCard" class="card room" hidden>
         <div class="room-top">
           <div id="roomCode" class="room-code"></div>
+          <div class="room-share">
+            <button id="copyCode" type="button" class="ghost small" data-i18n="copy"></button>
+            <button id="shareCode" type="button" class="ghost small" data-i18n="share" hidden></button>
+          </div>
+        </div>
+        <div class="room-bottom">
+          <div id="status" class="status" role="status"></div>
           <button id="leave" type="button" class="ghost small" data-i18n="leave"></button>
         </div>
-        <div class="room-share">
-          <button id="copyCode" type="button" class="ghost small" data-i18n="copy"></button>
-          <button id="shareCode" type="button" class="ghost small" data-i18n="share" hidden></button>
-        </div>
-        <div id="status" class="status" role="status"></div>
       </section>
 
       <form id="joinForm" class="card join">
