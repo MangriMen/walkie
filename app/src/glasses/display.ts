@@ -46,7 +46,11 @@ export function createDisplay(bridge: EvenAppBridge, header: () => string, feed:
   let flipAt = 0
   let failures = 0 // writes failed in a row (reset by a success): the retry delay grows with it
 
-  const rows = () => feed.slice().reverse().flatMap(rowsOf)
+  const rows = () =>
+    feed
+      .map((m, i) => rowsOf(m, feed[i - 1]))
+      .reverse()
+      .flat() // each message knows the one before it
   /** End (exclusive) of the history page that starts at row `from`. */
   const pageEnd = (all: string[], from: number) => {
     let used = 0
@@ -108,7 +112,7 @@ export function createDisplay(bridge: EvenAppBridge, header: () => string, feed:
           top = -1 // the feed was replaced
           pending = 0
         } else {
-          for (let j = at + 1; j < feed.length; j++, pending++) top += rowsOf(feed[j]).length
+          for (let j = at + 1; j < feed.length; j++, pending++) top += rowsOf(feed[j], feed[j - 1]).length
           top = Math.min(top, all.length - 1)
         }
       }

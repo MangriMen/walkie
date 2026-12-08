@@ -8,7 +8,7 @@ Object.assign(globalThis, {
   location: { host: 'x' },
 })
 const { createDisplay } = await import('../src/glasses/display')
-const { wrap, INNER_W } = await import('../src/glasses/rows')
+const { wrap, rowsOf, INNER_W } = await import('../src/glasses/rows')
 const { getTextWidth } = await import('@evenrealities/pretext')
 
 const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()
@@ -33,6 +33,35 @@ test('wrapping by pixel width', () => {
     'wrapping loses no characters',
   )
   ok(wrap('', INNER_W).length === 1 && wrap('a\nb', INNER_W).join('|') === 'a|b', 'empty text and explicit newlines')
+})
+
+test('hanging indent: continuation rows are indented and still fit', () => {
+  const rows = wrap('слово '.repeat(60), INNER_W, 2)
+  ok(
+    rows.length > 2 && !rows[0].startsWith(' ') && rows.slice(1).every(r => r.startsWith('  ') && r[2] !== ' '),
+    'rows after the first are indented',
+  )
+  ok(
+    rows.every(r => getTextWidth(r) <= INNER_W),
+    'indented rows fit the width',
+  )
+  ok(wrap('a\n\nb', INNER_W, 2).join('|') === 'a||  b', 'an empty row stays empty, a new paragraph is indented')
+  const long = wrap('Я'.repeat(200), INNER_W, 2)
+  ok(
+    long.every(r => getTextWidth(r) <= INNER_W) && long.join('').replace(/ /g, '') === 'Я'.repeat(200),
+    'a cut word loses nothing',
+  )
+})
+
+test('the time is shown only when the minute changes', () => {
+  const at = (min: number) => ({ id: 0, uid: 1, name: 'Ann', text: 'hi', ts: Date.UTC(2026, 0, 1, 12, min, 5) })
+  const a = at(0)
+  const b = at(0)
+  const c = at(1)
+  ok(/^\d{1,2}:\d{2}( [AP]M)? Ann: hi$/.test(rowsOf(a)[0]), 'the first message has the time')
+  ok(rowsOf(b, a)[0] === 'Ann: hi', 'the same minute: no time')
+  ok(/^\d{1,2}:\d{2}( [AP]M)? Ann: hi$/.test(rowsOf(c, b)[0]), 'another minute: the time is back')
+  ok(/^\d/.test(rowsOf(b)[0]), 'the same message without a neighbour is rebuilt with the time (cache key includes it)')
 })
 
 // the display: two containers, 1 = body (messages, newest first), 2 = header
