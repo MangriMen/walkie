@@ -1,5 +1,5 @@
 // Run: bun run test from the repo root. Joining and leaving while the keys are still being derived.
-import { expect, test, vi } from 'vitest'
+import { expect, test } from 'vitest'
 const mem = new Map<string, string>()
 const sockets: string[] = []
 class FakeWs {
@@ -26,16 +26,10 @@ Object.assign(globalThis, {
   document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' },
   location: { host: 'x', protocol: 'http:' },
 })
-let server = 'ws://127.0.0.1:1'
-vi.doMock('../src/ui', () => ({
-  getServer: () => server,
-  getKey: () => '',
-  setServer: (v: string) => (server = v),
-  setKey() {},
-  setRoomView() {},
-}))
+const form = { server: 'ws://127.0.0.1:1', key: '' }
 const { createRoom } = await import('../src/app/room')
-const { state } = await import('../src/app/state')
+const { initialState } = await import('../src/state/model')
+const { createStore } = await import('../src/state/store')
 const { secretOk } = await import('../src/room/crypto')
 
 const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()
@@ -48,11 +42,12 @@ test('join / leave races', async () => {
     getLocalStorage: async (k: string) => stored.get(k) ?? '',
     getUserInfo: async () => ({ uid: 7, name: 'me' }),
   }
-  const status: any = { set() {}, update() {}, refresh() {} }
+  const store = createStore(initialState())
   const messages: any = { clear() {}, add() {}, render() {}, list: [] }
   const ptt: any = { leave() {}, phase: 'idle' }
   const display: any = { schedule() {} }
-  const room = createRoom({ bridge, status, messages, ptt, display })
+  const view = { show() {}, fill: () => form, putBack() {} }
+  const room = createRoom({ bridge, store, messages, ptt, display, view })
 
   // find a valid secret by trying the generator-compatible shape
   const SECRET = 'AAAA-BBBB-CCCC-DDDD'
@@ -61,17 +56,17 @@ test('join / leave races', async () => {
 
   // join, then leave before the keys are ready: nothing connects
   // (nothing joined yet)
-  const a = room.join(valid)
-  const b = room.join('')
-  await Promise.all([a, b])
+  const a = room.submit(valid, form)
+  room.leave()
+  await a
   await sleep(300)
   ok(sockets.length === 0, 'join then leave before the keys are ready: no connection')
   await sleep(100)
   ok(stored.get('room') === '', 'the stored room is empty after Leave')
 
   sockets.length = 0
-  const c = room.join(valid)
-  const d = room.join('BBBB-CCCC-DDDD-EEEE')
+  const c = room.submit(valid, form)
+  const d = room.submit('BBBB-CCCC-DDDD-EEEE', form)
   await Promise.all([c, d])
   await sleep(2500)
   ok(sockets.length === 1, `only the last join connects (${sockets.length})`)
@@ -79,8 +74,8 @@ test('join / leave races', async () => {
   // restore after the user joined and left by hand does not rejoin
   sockets.length = 0
   stored.set('room', valid)
-  await room.join('')
+  room.leave()
   await room.restore()
   await sleep(1500)
-  ok(sockets.length === 0 && state.room === '', 'restore after join+leave does not rejoin')
+  ok(sockets.length === 0 && store.get().room === '', 'restore after join+leave does not rejoin')
 })

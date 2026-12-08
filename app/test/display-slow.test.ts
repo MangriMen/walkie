@@ -6,9 +6,17 @@ Object.assign(globalThis, {
   location: { host: 'x' },
 })
 const { createDisplay } = await import('../src/glasses/display')
+const { framed } = await import('../src/state/status')
+type HeaderView = import('../src/state/status').HeaderView
 
 const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()
+/** The header as glassesHeader() builds it, around a fixed status text (and battery corner). */
+const header =
+  (text: () => string, corner = '') =>
+  (view: HeaderView) => ({ ...framed(text(), corner, view), wakeIn: 0 })
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+/** An empty feed (app/messages.ts: the list, its generation, the messages added in it). */
+const EMPTY = { list: [], generation: 0, added: 0 }
 
 test('a header that goes A -> B -> A while writes are slow ends on A', async () => {
   const heads: string[] = []
@@ -20,7 +28,11 @@ test('a header that goes A -> B -> A while writes are slow ends on A', async () 
     },
   }
   let head = 'A'
-  const d = createDisplay(bridge, () => head, [])
+  const d = createDisplay(
+    bridge,
+    header(() => head),
+    EMPTY,
+  )
   d.schedule()
   await sleep(200) // A is in flight
   head = 'B'
@@ -43,7 +55,11 @@ test('a failed write is retried', async () => {
       return true
     },
   }
-  const d = createDisplay(bridge, () => 'X', [])
+  const d = createDisplay(
+    bridge,
+    header(() => 'X'),
+    EMPTY,
+  )
   d.schedule()
   await sleep(800)
   ok(heads.at(-1) === 'X', 'a failed header write is retried')

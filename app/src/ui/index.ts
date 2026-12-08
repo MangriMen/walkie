@@ -5,6 +5,8 @@ import { injectStyles } from './styles'
 import { ICON_CLOSE, SHEET_HTML, mountModels } from './models'
 import { getAlertPref, setAlertPref } from '../shared/alert'
 import { t, onI18n, getLangPref, setLangPref, getClockPref, setClockPref, type LangPref, type ClockPref } from '../shared/i18n'
+import type { JoinForm } from '../shared/types'
+import type { PhoneStatus } from '../state/status'
 
 // The page's UI surface is this module: the feed and the speech model dialog live in their own files.
 export { setFeed } from './feed'
@@ -21,7 +23,7 @@ let feedEl: HTMLElement
 let joinEl: HTMLFormElement
 
 // What the form buttons do; set by the app (the forms already refuse a native submit, which would reload the page, before that).
-let joinHandler: (code: string) => void = () => {}
+let joinHandler: (code: string, form: JoinForm) => void = () => {}
 let leaveHandler = () => {}
 let sayHandler: (text: string) => boolean = () => false
 
@@ -160,7 +162,7 @@ export function mountUi() {
   joinEl.onsubmit = e => {
     e.preventDefault()
     const code = joinEl.querySelector<HTMLInputElement>('#room')!.value.trim()
-    if (secretOk(code)) joinHandler(code)
+    if (secretOk(code)) join(code)
     else setNotice(t('secretShort')) // minlength counts the characters as typed, dashes and spaces included
   }
   // A typed or pasted code gets its dashes by itself (with or without them typed); the caret stays after the same letter.
@@ -177,7 +179,7 @@ export function mountUi() {
     secretField.setSelectionRange(pos, pos)
   })
   // 16 random characters = 80 bits: the room id and the key are derived from it, so it must not be guessable
-  joinEl.querySelector<HTMLButtonElement>('#newRoom')!.onclick = () => joinHandler(generateSecret())
+  joinEl.querySelector<HTMLButtonElement>('#newRoom')!.onclick = () => join(generateSecret())
   app.querySelector<HTMLButtonElement>('#leaveSettings')!.onclick = () => {
     app.querySelector<HTMLDialogElement>('#settings')!.close()
     leaveHandler()
@@ -288,23 +290,36 @@ function applyStatic() {
 }
 
 /** The relay address typed on the join screen ('' = the default one). */
-export const getServer = () => document.querySelector<HTMLInputElement>('#server')!.value.trim()
-export const setServer = (v: string) => {
+const getServer = () => document.querySelector<HTMLInputElement>('#server')!.value.trim()
+const setServer = (v: string) => {
   document.querySelector<HTMLInputElement>('#server')!.value = v
   if (v) openAdvanced()
 }
 /** The relay access key typed on the join screen ('' = none). */
-export const getKey = () => document.querySelector<HTMLInputElement>('#key')!.value.trim()
-export const setKey = (v: string) => {
+const getKey = () => document.querySelector<HTMLInputElement>('#key')!.value.trim()
+const setKey = (v: string) => {
   document.querySelector<HTMLInputElement>('#key')!.value = v
   if (v) openAdvanced()
 }
 /** A saved server or key is part of what the user may need to fix: do not keep it folded away. */
 const openAdvanced = () => void (document.querySelector<HTMLDetailsElement>('#advanced')!.open = true)
 
-export function setRoomHandler(join: (code: string) => void, leave: () => void) {
-  joinHandler = join
-  leaveHandler = leave
+/** The join form as typed now. */
+const joinForm = (): JoinForm => ({ server: getServer(), key: getKey() })
+
+/** Joins the room `code` with the server and the key typed in the join form. */
+const join = (code: string) => joinHandler(code, joinForm())
+
+/** Fills in a saved server and key, unless the user is already typing one; returns the form as it is now. */
+export function fillJoinForm(saved: JoinForm): JoinForm {
+  if (!getServer()) setServer(saved.server)
+  if (!getKey()) setKey(saved.key)
+  return joinForm()
+}
+
+export function setRoomHandler(onJoin: (code: string, form: JoinForm) => void, onLeave: () => void) {
+  joinHandler = onJoin
+  leaveHandler = onLeave
 }
 
 /**
@@ -366,7 +381,7 @@ export function setScanHandlers(
         if (secret) {
           document.querySelector<HTMLInputElement>('#room')!.value = secret
           setNotice('')
-          joinHandler(secret)
+          join(secret)
         } else if (secret === null) setNotice(t('scanNone'))
       } catch (e) {
         console.warn('scan failed', e)
@@ -449,6 +464,12 @@ export function setStatus(kind: Status, text: string, check = '') {
   fillCheck(document.querySelector<HTMLElement>('#roomCheck')!, check)
 }
 let checkCode = ''
+
+/** The phone status line as state/status.ts words it: the notice under the join form, or the line in the room. */
+export function drawStatus(p: PhoneStatus) {
+  if (p.kind === 'notice') setNotice(p.text)
+  else setStatus(p.dot, p.text, p.check)
+}
 
 /** "check TTJN" / "код TTJN": the word quiet, the code in white mono (the wording comes from the translation). */
 function fillCheck(target: HTMLElement, code: string) {

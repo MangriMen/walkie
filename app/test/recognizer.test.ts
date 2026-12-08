@@ -1,5 +1,6 @@
-// The recognizer glue: starting the chosen model, errors that come before the page exists, a restart while
-// a recording is going, a slow model that finishes after the choice changed. Run: bun run test from the repo root.
+// The recognizer glue: starting the chosen model, errors that come before anyone listens, a model change while
+// a recording is going (app/talk.ts), a slow model that finishes after the choice changed. Run: bun run test from the
+// repo root.
 import { beforeEach, expect, test, vi } from 'vitest'
 const mem = new Map<string, string>()
 Object.assign(globalThis, {
@@ -15,11 +16,16 @@ interface Fake {
   resolve(): void
   reject(e: unknown): void
   closed: boolean
+  log: string[]
+  begin(): void
+  cancel(): void
   close(): void
   onError(e: unknown): void
 }
 const started: Fake[] = []
-const speechStub: { model: { id: string; kind: string; lang: string } | null; whisperLang: string } = {
+/** The choice in the speech settings, handed to the recognizer as main.ts does. */
+type Model = NonNullable<import('../src/app/recognizer').ModelChoice['model']>
+const choice: { model: Model | null; whisperLang: string } = {
   model: null,
   whisperLang: '',
 }
@@ -29,94 +35,117 @@ vi.doMock('../src/asr/localStt', () => ({
     let reject!: (e: unknown) => void
     const ready = new Promise<void>((res, rej) => ((resolve = res), (reject = rej)))
     ready.catch(() => {}) // the test settles it, the app handles it
-    const f: Fake = { ready, resolve, reject, closed: false, close: () => void (f.closed = true), onError }
+    const log: string[] = []
+    const f: Fake = {
+      ready,
+      resolve,
+      reject,
+      closed: false,
+      log,
+      begin: () => void log.push('begin'),
+      cancel: () => void log.push('cancel'),
+      close: () => void (f.closed = true),
+      onError,
+    }
     started.push(f)
     return f
   },
 }))
-vi.doMock('../src/app/speechSettings', () => ({ speech: speechStub }))
 const { createRecognizer } = await import('../src/app/recognizer')
-const { state, msg, pageError } = await import('../src/app/state')
+const { createTalk } = await import('../src/app/talk')
+const { initialState, msg, noteOf, topError, withError } = await import('../src/state/model')
+const { createStore } = await import('../src/state/store')
 
 const flush = () => new Promise(r => setTimeout(r, 0))
-const MODEL = { id: 'm1', kind: 'transducer', lang: 'ru' }
+const MODEL: Model = { id: 'm1', kind: 'transducer', lang: 'ru' }
 
-function rig(phase: 'idle' | 'rec' | 'stt' = 'idle') {
+const pageError = () => 'glasses page error'
+/** The store the rigs of a test write: a new one for each test. */
+let store = createStore(initialState())
+const error = () => msg(topError(store.get()))
+
+/** Every store write from now on, with the header note after it. */
+function storeWrites(): string[] {
   const calls: string[] = []
-  const status = { set: (p: { note?: string }) => void calls.push(`status ${p.note ?? ''}`.trim()), update() {} }
-  const ptt = {
-    phase,
-    leave: () => void calls.push('leave'),
-    fail: () => void calls.push('fail'),
-    onText() {},
-  }
-  const rec = createRecognizer({ status: status as never, ptt: () => ptt as never })
+  store.subscribe(s => void calls.push(`store ${s.note.text}`.trim()))
+  return calls
+}
+
+/** The recognizer alone; `listening`: a listener that logs a failure is bound (as app/talk.ts binds the push-to-talk). */
+function rig(listening = true) {
+  const rec = createRecognizer({ store, choice })
+  const calls = storeWrites() // after the creation: its own writes are not counted
+  if (listening) rec.listen({ text() {}, fail: () => void calls.push('fail') })
   return { rec, calls }
+}
+
+/** The recognizer with the real push-to-talk, bound as main.ts binds them. */
+function talking() {
+  const rec = createRecognizer({ store, choice })
+  const mic: boolean[] = []
+  const talk = createTalk({ store, recognizer: rec, mic: on => void mic.push(on) })
+  return { rec, talk, mic, calls: storeWrites() }
 }
 
 beforeEach(() => {
   started.length = 0
-  speechStub.model = null
-  state.error = ''
+  choice.model = null
+  store = createStore(initialState())
 })
 
 test('nothing chosen yet (first run): asks to pick a model, starts nothing', () => {
   const { rec } = rig()
-  rec.start()
   expect(rec.modelState).toBe('unchosen')
-  expect(msg(state.error)).toMatch(/model/i)
+  expect(error()).toMatch(/model/i)
   expect(started).toHaveLength(0)
   expect(rec.client).toBeNull()
 })
 
-test('a chosen model is loaded once and becomes ready; the old model error is cleared', async () => {
-  speechStub.model = MODEL
-  state.error = 'old error'
+test('a chosen model is loaded once, at creation, and becomes ready; the old model error is cleared', async () => {
+  choice.model = MODEL
+  store.set(withError(store.get(), 'model', 'old model error'))
+  store.set(withError(store.get(), 'stt', 'old STT error'))
   const { rec } = rig()
-  rec.start()
-  expect(started, 'the model started at creation (preloaded) and start() reuses it').toHaveLength(1)
+  expect(started, 'the model starts at creation, before the bridge connects').toHaveLength(1)
+  expect(rec.client).toBe(started[0])
   expect(rec.modelState).toBe('loading')
   started[0].resolve()
   await flush()
   expect(rec.modelState).toBe('ready')
-  expect(state.error).toBe('')
+  expect(error()).toBe('')
 })
 
 test('the glasses page error is not cleared by a model becoming ready', async () => {
-  speechStub.model = MODEL
-  const { rec } = rig()
-  state.error = pageError
-  rec.start()
+  choice.model = MODEL
+  rig()
+  store.set(withError(store.get(), 'page', pageError))
   started[0].resolve()
   await flush()
-  expect(state.error).toBe(pageError)
+  expect(store.get().errors.page).toBe(pageError)
 })
 
 test('a model that is not downloaded is "missing", any other failure is "failed"', async () => {
-  speechStub.model = MODEL
+  choice.model = MODEL
   const a = rig()
-  a.rec.start()
   started[0].reject(new Error('model m1 not downloaded'))
   await flush()
   expect(a.rec.modelState).toBe('missing')
-  expect(msg(state.error)).toMatch(/download/i)
+  expect(error()).toMatch(/download/i)
 
   started.length = 0
   const b = rig()
-  b.rec.start()
   started[0].reject(new Error('out of memory'))
   await flush()
   expect(b.rec.modelState).toBe('failed')
-  expect(msg(state.error)).toContain('out of memory')
+  expect(error()).toContain('out of memory')
 })
 
 test('a model that finishes loading after the choice changed is ignored', async () => {
-  speechStub.model = MODEL
+  choice.model = MODEL
   const { rec } = rig()
-  rec.start()
   const first = started[0]
-  speechStub.model = { ...MODEL, id: 'm2' }
-  rec.restart()
+  choice.model = { ...MODEL, id: 'm2' }
+  rec.start()
   expect(first.closed, 'the old client is closed').toBe(true)
   expect(started).toHaveLength(2)
   first.resolve()
@@ -127,46 +156,73 @@ test('a model that finishes loading after the choice changed is ignored', async 
   expect(rec.modelState).toBe('ready')
 })
 
-test('an error before the page exists is held until ready()', () => {
-  speechStub.model = MODEL
-  const { rec, calls } = rig()
-  started[0].onError(new Error('worker failed to start'))
-  expect(calls, 'nothing yet').toEqual([])
-  expect(state.error).toBe('')
-  rec.ready()
-  expect(calls).toEqual(['fail', 'status'])
-  expect(msg(state.error)).toContain('worker failed to start')
-})
-
-test('an error after the page exists stops the recording at once', () => {
-  speechStub.model = MODEL
-  const { rec, calls } = rig()
-  rec.ready()
-  started[0].onError(new Error('boom'))
-  expect(calls).toEqual(['fail', 'status'])
-})
-
-test('a restart during a recording cancels it and says why; an idle restart says nothing', () => {
-  speechStub.model = MODEL
-  const busy = rig('rec')
-  busy.rec.start()
-  busy.rec.restart()
-  expect(busy.calls).toContain('leave')
-  expect(busy.calls.at(-1)).toBe('status recording cancelled: model changed')
-
-  const idle = rig('idle')
-  idle.rec.start()
-  idle.rec.restart()
-  expect(idle.calls).not.toContain('leave')
-  expect(idle.calls.at(-1)).toBe('status')
-})
-
-test('choosing nothing after a model closes the preloaded client', () => {
-  speechStub.model = MODEL
+test('a model that fails after the choice changed is ignored', async () => {
+  choice.model = MODEL
   const { rec } = rig()
   const first = started[0]
-  speechStub.model = null
+  choice.model = { ...MODEL, id: 'm2' }
+  rec.start()
+  first.reject(new Error('out of memory'))
+  await flush()
+  expect(rec.modelState).toBe('loading')
+  expect(error()).toBe('')
+})
+
+test('a loading that ends after close() reports nothing', async () => {
+  choice.model = MODEL
+  const { rec, calls } = rig()
+  rec.close()
+  expect(started[0].closed).toBe(true)
+  started[0].resolve()
+  await flush()
+  expect(rec.modelState).toBe('loading')
+  expect(calls).toEqual([])
+})
+
+test('an error before anyone listens (the worker failed before the page exists) goes to the store at once', () => {
+  choice.model = MODEL
+  const { rec, calls } = rig(false)
+  started[0].onError(new Error('worker failed to start'))
+  expect(calls).toEqual(['store'])
+  expect(error()).toContain('worker failed to start')
+  rec.listen({ text() {}, fail: () => void calls.push('fail') })
+  expect(calls, 'a listener bound later is not failed for it').toEqual(['store'])
+})
+
+test('an error with a listener fails it first, then the store has the error', () => {
+  choice.model = MODEL
+  const { calls } = rig()
+  started[0].onError(new Error('boom'))
+  expect(calls).toEqual(['fail', 'store'])
+  expect(error()).toContain('boom')
+})
+
+test('a model change during a recording cancels it and says why; an idle change says nothing', () => {
+  choice.model = MODEL
+  const busy = talking()
+  busy.talk.ptt.toggle(true)
+  busy.talk.restartRecognizer()
+  expect(busy.talk.ptt.phase).toBe('idle')
+  expect(busy.mic).toEqual([true, false])
+  expect(started[0].log, 'the utterance is cancelled on the old model before it is closed').toEqual(['begin', 'cancel'])
+  expect(started[0].closed).toBe(true)
+  expect(busy.calls.at(-1)).toBe('store recording cancelled: model changed')
+
+  store.set({ note: noteOf('') })
+  const idle = talking()
+  idle.talk.restartRecognizer()
+  expect(idle.mic).toEqual([])
+  expect(idle.calls.at(-1)).toBe('store')
+  expect(store.get().note.text).toBe('')
+})
+
+test('choosing nothing after a model closes the loading client', () => {
+  choice.model = MODEL
+  const { rec } = rig()
+  const first = started[0]
+  choice.model = null
   rec.start()
   expect(first.closed).toBe(true)
   expect(rec.modelState).toBe('unchosen')
+  expect(rec.client).toBeNull()
 })

@@ -1,105 +1,83 @@
-// The entry point: builds the parts (see app/) and connects them. Nothing else lives here.
+// The entry point: builds the parts and connects them, top to bottom: the store, the adapters (the bridge, the glasses
+// page and display, the phone feed), the controllers in app/, then what follows the store and the glasses. No logic
+// lives here; every part is created after the parts it needs.
 import { waitForEvenAppBridge } from '@evenrealities/even_hub_sdk'
-import { installLog } from './shared/log'
-import { createMessages } from './app/messages'
+import { followBattery, openPage } from './app/glassesDevice'
 import { listenToGlasses } from './app/glassesInput'
+import { createMessages } from './app/messages'
 import { createRecognizer } from './app/recognizer'
+import { connectRedraw, followLanguage } from './app/redraw'
 import { createRoom } from './app/room'
-import { pageError, state } from './app/state'
-import { createStatus } from './app/status'
+import { photoScans } from './app/roomForm'
+import { createSpeechSettings, loadSpeechChoice } from './app/speechSettings'
+import { createTalk } from './app/talk'
 import { createDisplay } from './glasses/display'
 import { glassesMenu } from './glasses/events'
-import { createPage } from './glasses/page'
-import { lang, onI18n, t } from './shared/i18n'
 import { getAlertPref } from './shared/alert'
-import { createPtt } from './speech/ptt'
-import { mountSpeechSettings } from './app/speechSettings'
-import { scanPhoto } from './room/scan'
-import { mountUi, setRoomHandler, setSayHandler, setScanHandlers } from './ui'
+import { installLog } from './shared/log'
+import { createTeardown } from './shared/teardown'
+import { initialState } from './state/model'
+import { glassesHeader } from './state/status'
+import { createStore } from './state/store'
+import {
+  drawStatus,
+  fillJoinForm,
+  mountUi,
+  restoreTyped,
+  setRoomHandler,
+  setRoomView,
+  setSayHandler,
+  setScanHandlers,
+} from './ui'
 
 installLog(__APP_VERSION__)
 mountUi()
 
-// The parts refer to each other (the status to the push-to-talk and the display, the push-to-talk to the room and the
-// recognizer) only inside functions that run later, so the order of creation below is free of cycles.
-const status = createStatus({ phase: () => ptt.phase, redrawGlasses: () => display?.schedule() })
-const recognizer = createRecognizer({ status, ptt: () => ptt }) // starts loading the speech model now, while the bridge connects
-let menuLang = lang() // the language the glasses menu is built in: read before any await, a change meanwhile must still be seen
+// --- the store, and the speech model: it takes seconds to load, so it starts now, while the bridge connects ---
+
+const store = createStore(initialState())
+const choice = loadSpeechChoice()
+const recognizer = createRecognizer({ store, choice })
+const teardown = createTeardown()
+
+// --- adapters ---
 
 const bridge = await waitForEvenAppBridge()
-
-/** The glasses' battery: read now and whenever the glasses report it (0-100; undefined = not told). */
-function takeBattery(s?: { batteryLevel?: number; isCharging?: boolean } | null) {
-  const level = s?.batteryLevel
-  if (typeof level !== 'number' || !Number.isFinite(level)) return
-  state.battery = Math.max(0, Math.min(100, Math.round(level)))
-  state.charging = s?.isCharging === true
-  status.refresh()
-}
-const messages = createMessages()
-const ptt = createPtt({
-  mic: on => bridge.audioControl(on),
-  recognizer: () => recognizer.client,
-  outbox: () => room,
-  changed(phase, hint) {
-    if (phase === 'rec') state.error = '' // a new recording clears the last error
-    status.set({ note: hint })
-  },
-})
-if (!(await createPage(bridge, t('noRoom'), glassesMenu()))) {
-  state.error = pageError
-  status.update()
-}
-const display = createDisplay(bridge, status.header, messages.list, status.corner, {
-  mine: m => m.uid === state.myUid,
+const menuLang = await openPage(bridge, store)
+const messages = createMessages(() => store.get().myUid)
+const display = createDisplay(bridge, view => glassesHeader(store.get(), Date.now(), view), messages, {
+  mine: m => m.uid === store.get().myUid,
   alert: getAlertPref,
 })
-const room = createRoom({ bridge, status, messages, ptt, display })
 
-// Only now: a battery report redraws the header, and `display` must exist (before, it was a ReferenceError)
-void bridge.getDeviceInfo().then(
-  info => takeBattery(info?.status),
-  () => {},
-)
-const stopBattery = bridge.onDeviceStatusChanged(takeBattery)
-recognizer.ready()
-recognizer.start()
+// --- controllers ---
 
-let closed = false
-function shutdown() {
-  if (closed) return
-  closed = true
-  bridge.audioControl(false)
-  stopBattery()
-  recognizer.close()
-  room.close()
-  stopListening()
-}
-const stopListening = listenToGlasses({ bridge, status, display, ptt, recognizer, room, exit: shutdown })
-window.addEventListener('beforeunload', shutdown)
-
-mountSpeechSettings({ restart: recognizer.restart, refresh: status.refresh })
-
-// The language or the clock changed: everything already drawn is drawn again.
-onI18n(() => {
-  status.refresh()
-  messages.render()
-  if (lang() === menuLang) return // the clock changed, not the language
-  menuLang = lang()
-  void display.relabel(glassesMenu()) // the menu labels are fixed when the page is built
+const talk = createTalk({ store, recognizer, mic: on => bridge.audioControl(on) })
+const room = createRoom({
+  bridge,
+  store,
+  messages,
+  ptt: talk.ptt, // the room stops the push-to-talk when it closes
+  display,
+  view: { show: setRoomView, fill: fillJoinForm, putBack: restoreTyped },
 })
+// The one link back: transcripts go to the room, which needs the push-to-talk above, so it is handed in now.
+talk.sendTo(room)
+createSpeechSettings({ choice, restart: talk.restartRecognizer })
 
-// Last: nothing above can reject any more (createPage catches), but handlers set late is the safe order.
-setRoomHandler(room.submit, () => void room.join(''))
-setScanHandlers(
-  async () => {
-    const photo = await bridge.captureImageFromCamera()
-    return photo ? scanPhoto(photo.mimeType, photo.base64) : undefined
-  },
-  async () => {
-    const photo = await bridge.pickImageFromAlbum() // a screenshot of the QR code sent by a friend
-    return photo ? scanPhoto(photo.mimeType, photo.base64) : undefined
-  },
-)
+// --- what follows the store, the language and the glasses ---
+
+connectRedraw(store, { phone: drawStatus, glasses: () => display.schedule() })
+followLanguage({ feed: messages.render, menu: () => void display.relabel(glassesMenu()) }, menuLang)
+const stopBattery = followBattery(bridge, store)
+const stopListening = listenToGlasses({ bridge, store, display, ptt: talk.ptt, recognizer, room, exit: teardown.run })
+teardown.add(() => bridge.audioControl(false), stopBattery, recognizer.close, room.close, stopListening)
+window.addEventListener('beforeunload', teardown.run)
+
+// --- the phone's forms, last: they act on everything above ---
+
+setRoomHandler((code, form) => void room.submit(code, form), room.leave)
+const scans = photoScans(bridge)
+setScanHandlers(scans.camera, scans.album)
 setSayHandler(text => room.say(text, true)) // typing instead of talking; offline: false, the text stays in the field
 void room.restore()

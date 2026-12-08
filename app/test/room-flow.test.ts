@@ -10,15 +10,8 @@ Object.assign(globalThis, {
 const { setLangPref } = await import('../src/shared/i18n')
 setLangPref('en')
 
-// the field values of the join form
+// the field values of the join form, as the ui hands them to submit() and returns them from fill()
 const form = { server: 'wss://relay.example.com', key: '' }
-vi.doMock('../src/ui', () => ({
-  getServer: () => form.server,
-  getKey: () => form.key,
-  setServer: (v: string) => (form.server = v),
-  setKey: (v: string) => (form.key = v),
-  setRoomView() {},
-}))
 
 let deriveFails = false
 vi.doMock('../src/room/crypto', async importActual => {
@@ -50,7 +43,10 @@ vi.doMock('../src/room/relay', async importActual => {
 })
 
 const { createRoom } = await import('../src/app/room')
-const { state, msg } = await import('../src/app/state')
+const { initialState, msg } = await import('../src/state/model')
+const { createStore } = await import('../src/state/store')
+type State = import('../src/state/model').State
+type JoinForm = import('../src/shared/types').JoinForm
 
 const SECRET = 'A9S0-6BKP-6KWA-8EMJ'
 const flush = async () => {
@@ -65,47 +61,62 @@ function rig(opts: { userInfo?: () => Promise<{ uid: number | string; name: stri
     getUserInfo: opts.userInfo ?? (async () => ({ uid: '42', name: 'Ann' })),
   }
   const calls: string[] = []
-  const status = {
-    set: (p: { note?: string; conn?: unknown }) =>
-      void calls.push(p.note ? `note ${p.note}` : `conn ${String(msg((p.conn ?? '') as never))}`),
-    update: () => void calls.push('update'),
+  const write = store.set
+  store.set = (patch: Partial<State>) => {
+    calls.push(`set ${Object.keys(patch).join(',')}`) // every write into the store, by the fields it changes
+    write(patch)
   }
   const messages = { clear: () => void calls.push('clear'), add: (m: { text: string }) => void calls.push(`add ${m.text}`) }
   const display = { schedule: () => void calls.push('schedule') }
   const ptt = { leave() {}, phase: 'idle' }
+  const fills: JoinForm[] = [] // what restore() asked the join form to fill in
+  // the ui's fillJoinForm: a field the user is already typing in is kept
+  const fill = (saved: JoinForm) => {
+    fills.push(saved)
+    form.server ||= saved.server
+    form.key ||= saved.key
+    return { ...form }
+  }
   const room = createRoom({
     bridge: bridge as never,
-    status: status as never,
+    store,
     messages: messages as never,
     ptt: ptt as never,
     display: display as never,
+    view: { show() {}, fill, putBack() {} },
   })
-  return { room, stored, calls }
+  return { room, stored, calls, fills }
 }
 const last = () => relays.at(-1)!
+/** The store of the test (a new one for each), and the link text in it. */
+let store = createStore(initialState())
+const link = () => {
+  const { conn } = store.get()
+  return conn.kind === 'error' ? `${msg(conn.text)}${conn.fatal ? ' (fatal)' : ''}` : conn.kind
+}
 
 beforeEach(() => {
   relays.length = 0
   deriveFails = false
   form.server = 'wss://relay.example.com'
   form.key = ''
-  Object.assign(state, { room: '', roomLabel: '', members: 0, joinNotice: '', conn: '', error: '', note: '', myUid: -1 })
+  store = createStore(initialState())
   mem.clear()
 })
 
 test('joining: the id from the glasses account (a string in the simulator) becomes a number, the name falls back to u<id>', async () => {
   const { room, stored } = rig()
-  await room.join(SECRET)
+  await room.submit(SECRET, form)
   expect(last().opts.uid).toBe(42)
   expect(last().opts.name).toBe('Ann')
   expect(last().opts.url).toBe('wss://relay.example.com')
-  expect(state.myUid).toBe(42)
-  expect(state.roomLabel).toBe('CHK1')
+  expect(store.get().myUid).toBe(42)
+  expect(store.get().roomLabel).toBe('CHK1')
   await flush()
   expect(stored.get('room')).toBe(SECRET)
 
   const anon = rig({ userInfo: async () => ({ uid: 7, name: '' }) })
-  await anon.room.join(SECRET)
+  await anon.room.submit(SECRET, form)
   expect(last().opts.name).toBe('u7')
 })
 
@@ -115,11 +126,11 @@ test('the glasses cannot say who the user is: a stable per-install id, not 0 for
   }
   const err = vi.spyOn(console, 'error').mockImplementation(() => {})
   const a = rig({ userInfo: failing })
-  await a.room.join(SECRET)
+  await a.room.submit(SECRET, form)
   const uid = last().opts.uid
   expect(uid).toBeGreaterThan(2 ** 31)
-  expect(state.myUid).toBe(uid)
-  await a.room.join(SECRET)
+  expect(store.get().myUid).toBe(uid)
+  await a.room.submit(SECRET, form)
   expect(last().opts.uid, 'the same on the next join').toBe(uid)
   err.mockRestore()
 })
@@ -128,83 +139,97 @@ test('a device that cannot derive keys: no relay, back to the join screen with t
   deriveFails = true
   const err = vi.spyOn(console, 'error').mockImplementation(() => {})
   const { room } = rig()
-  await room.join(SECRET)
+  await room.submit(SECRET, form)
   await flush()
   expect(relays).toHaveLength(0)
-  expect(state.room).toBe('')
-  expect(msg(state.joinNotice)).toMatch(/encryption/i)
+  expect(store.get().room).toBe('')
+  expect(msg(store.get().joinNotice)).toMatch(/encryption/i)
   err.mockRestore()
 })
 
 test('a fatal error while rejoining the saved room: back to the join screen and say which room and why', async () => {
-  const { room } = rig()
-  await room.join(SECRET, true)
+  const { room, stored } = rig({ stored: { room: SECRET } })
+  await room.restore()
+  await flush()
   last().opts.onState(false, 'access denied', true)
   await flush()
-  expect(state.room, 'left the room').toBe('')
-  expect(msg(state.joinNotice)).toContain(SECRET)
-  expect(msg(state.joinNotice).toLowerCase()).toContain('access denied')
+  expect(store.get().room, 'left the room').toBe('')
+  expect(msg(store.get().joinNotice)).toContain(SECRET)
+  expect(msg(store.get().joinNotice).toLowerCase()).toContain('access denied')
+  expect(last().closed, 'its relay is closed').toBe(true)
+  await flush()
+  expect(stored.get('room'), 'not rejoined at the next start').toBe('')
 })
 
 test('a fatal error after a manual Join stays on screen; other errors retry', async () => {
   const { room, calls } = rig()
-  await room.join(SECRET)
+  await room.submit(SECRET, form)
   last().opts.onState(false, 'bad room code', true)
-  expect(state.room).toBe(SECRET)
-  expect(calls.at(-1)).toMatch(/^conn /)
+  expect(store.get().room).toBe(SECRET)
+  expect(calls.at(-1)).toBe('set conn,note')
+  expect(link()).toBe('bad room code (fatal)')
   last().opts.onState(false, 'room is full', false)
-  expect(calls.at(-1)).toMatch(/retrying|full/i)
+  expect(link()).toMatch(/retrying|full/i)
+  expect(link()).not.toContain('fatal')
   last().opts.onState(true, '', false)
-  expect(calls.at(-1)).toBe('conn ok')
+  expect(link()).toBe('ok')
 })
 
 test('messages: another person raises the member count to at least 2; notices and undelivered reach the header', async () => {
   const { room, calls } = rig()
-  await room.join(SECRET)
+  await room.submit(SECRET, form)
   const { opts } = last()
   opts.onMembers?.(1)
-  expect(state.members).toBe(1)
+  expect(store.get().members).toBe(1)
   opts.onMsg({ id: 1, uid: 42, name: 'Ann', text: 'mine', ts: 0 })
-  expect(state.members, 'my own message says nothing about others').toBe(1)
+  expect(store.get().members, 'my own message says nothing about others').toBe(1)
   opts.onMsg({ id: 2, uid: 9, name: 'Bob', text: 'hi', ts: 0 })
-  expect(state.members).toBe(2)
+  expect(store.get().members).toBe(2)
   expect(calls).toContain('add hi')
   expect(calls).toContain('schedule')
   opts.onUndelivered?.(1)
-  expect(calls.at(-1)).toMatch(/^note .*not delivered/)
+  expect(calls.at(-1)).toBe('set note')
+  expect(store.get().note.text).toMatch(/not delivered/)
+  const writes = calls.length
   opts.onNotice?.('')
-  expect(calls.at(-1), 'an empty notice is ignored').toMatch(/not delivered/)
+  expect(calls, 'an empty notice is ignored').toHaveLength(writes)
+  expect(store.get().note.text).toMatch(/not delivered/)
 })
 
-test('events of a room that was left are ignored', async () => {
-  const { room, calls } = rig()
-  await room.join(SECRET)
-  const old = last()
-  await room.join('')
-  expect(old.closed).toBe(true)
-  const before = calls.length
-  old.opts.onMsg({ id: 5, uid: 9, name: 'Bob', text: 'ghost', ts: 0 })
-  old.opts.onState(false, 'access denied', true)
-  expect(calls.length).toBe(before)
+// Events of a room that was left are not filtered here: the relay reports nothing after close() (relay-lifecycle.test.ts;
+// end to end with the real relay: room-lifecycle.test.ts). What the room must do is close it, on Leave and on a switch.
+test('leaving, or joining another room, closes the relay of the room before', async () => {
+  const { room } = rig()
+  await room.submit(SECRET, form)
+  const first = last()
+  room.leave()
+  expect(first.closed).toBe(true)
+  expect(store.get().room).toBe('')
+  await room.submit(SECRET, form)
+  const second = last()
+  expect(second).not.toBe(first)
+  await room.submit('BBBB-CCCC-DDDD-EEEE', form)
+  expect(second.closed).toBe(true)
+  expect(last().closed).toBe(false)
 })
 
 test('the Join button checks the address and the key before it joins, and keeps them for the next start', async () => {
   const a = rig()
   form.server = 'not a host'
-  a.room.submit(SECRET)
-  expect(msg(state.joinNotice)).toMatch(/address|server/i)
+  void a.room.submit(SECRET, form)
+  expect(msg(store.get().joinNotice)).toMatch(/address|server/i)
   expect(relays).toHaveLength(0)
 
   form.server = 'relay.example.com'
   form.key = 'has a space'
-  a.room.submit(SECRET)
-  expect(msg(state.joinNotice)).toMatch(/key/i)
+  void a.room.submit(SECRET, form)
+  expect(msg(store.get().joinNotice)).toMatch(/key/i)
   expect(relays).toHaveLength(0)
 
   form.key = 'abcdefghij0123456789'
-  a.room.submit(SECRET)
+  void a.room.submit(SECRET, form)
   await flush()
-  expect(state.joinNotice).toBe('')
+  expect(store.get().joinNotice).toBe('')
   expect(last().opts.url).toBe('wss://relay.example.com')
   expect(last().opts.key).toBe('abcdefghij0123456789')
   expect(a.stored.get('server')).toBe('relay.example.com')
@@ -213,25 +238,35 @@ test('the Join button checks the address and the key before it joins, and keeps 
 
 test('restore at startup: fills in the saved server and key and rejoins the saved room', async () => {
   form.server = ''
-  const { room } = rig({ stored: { server: 'saved.example.com', relayKey: 'abcdefghij0123456789', room: SECRET } })
+  const { room, fills } = rig({ stored: { server: 'saved.example.com', relayKey: 'abcdefghij0123456789', room: SECRET } })
   await room.restore()
   await flush()
+  expect(fills).toEqual([{ server: 'saved.example.com', key: 'abcdefghij0123456789', room: SECRET }])
   expect(form.server).toBe('saved.example.com')
   expect(form.key).toBe('abcdefghij0123456789')
   expect(last().opts.keys.roomId).toBe(`room-${SECRET}`)
+  expect(last().opts.url, 'joined with the form as filled in').toBe('wss://saved.example.com')
+  expect(last().opts.key).toBe('abcdefghij0123456789')
 })
 
-test('restore: what the user already typed is not overwritten, an old-format room code is forgotten, a manual join wins', async () => {
+test('restore: the room is rejoined with the form the ui returns (what the user already typed is kept by the ui)', async () => {
   form.server = 'typed.example.com'
+  const { room } = rig({ stored: { server: 'saved.example.com', room: SECRET } })
+  await room.restore()
+  await flush()
+  expect(form.server).toBe('typed.example.com')
+  expect(last().opts.url).toBe('wss://typed.example.com')
+})
+
+test('restore: an old-format room code is forgotten, a manual join wins', async () => {
   const old = rig({ stored: { server: 'saved.example.com', room: 'short' } })
   await old.room.restore()
-  expect(form.server).toBe('typed.example.com')
   expect(relays).toHaveLength(0)
   await flush()
   expect(old.stored.get('room')).toBe('')
 
   const manual = rig({ stored: { room: SECRET } })
-  state.room = 'MANUAL-ROOM-CODE'
+  store.set({ room: 'MANUAL-ROOM-CODE' })
   await manual.room.restore()
   expect(relays, 'already in a room by hand: no automatic rejoin').toHaveLength(0)
 })

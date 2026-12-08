@@ -1,10 +1,30 @@
 // Push-to-talk on the glasses: a tap starts recording, the next tap stops it and hands the audio to the
 // recognizer (on the phone); the text comes back through onText and goes to the room.
+//
+// Transitions (enter() is the only place the phase changes; leaving a phase cancels its timers, leaving rec switches
+// the mic off; "silent" = only the new phase is told (quiet()), no note: the caller tells the rest):
+//
+//   phase  event                     next  what happens
+//   idle   tap, online               rec   mic on, the recognizer begins an utterance, the 2 minute limit starts
+//   idle   tap, offline              -     ignored: nothing is recorded that could not be sent
+//   rec    tap within 300 ms         idle  a bounce: mic off, the utterance is cancelled, "too short"
+//   rec    tap, or the 2 min limit   stt   mic off, the outbox is read, the utterance ends 250 ms later, the watchdog starts
+//   rec    cancel                    idle  mic off, the utterance is cancelled, "recording cancelled"
+//   rec    leave                     idle  silent: mic off, the utterance is cancelled
+//   rec    fail                      idle  silent: mic off
+//   stt    tap                       -     ignored (the header says "transcribing…")
+//   stt    answer                    idle  sent, or a note: nothing heard, offline, the limit was hit
+//   stt    watchdog                  idle  "no answer"; the outbox is kept, a late answer still goes out
+//   stt    cancel                    idle  the outbox is dropped, the utterance is cancelled, "recording cancelled"
+//   stt    leave                     idle  silent: the outbox is dropped, the utterance is cancelled
+//   stt    fail                      idle  silent: the outbox is dropped
+//   idle   leave, fail               idle  silent: the outbox is dropped (a late answer goes nowhere)
+//   idle   a late answer             -     sent to the room of its own recording; "sent late" in the header
+//   rec    a late answer             -     sent to the room of its own recording; the recording is not disturbed
 import type { SttClient } from '../asr/stt'
 import { t } from '../shared/i18n'
-
-/** rec = the mic is on; stt = waiting for the transcript (one utterance at a time). */
-export type Phase = 'idle' | 'rec' | 'stt'
+import { createTimers } from '../shared/timers'
+import type { Phase } from '../state/model'
 
 /** Where a transcript goes. say() returns false when it could not be sent (offline). */
 export interface Outbox {
@@ -20,6 +40,8 @@ export interface PttDeps {
   outbox(): Outbox | null
   /** The phase changed (also after a tap or an answer that only brings a note for the header; '' = none). */
   changed(phase: Phase, note: string): void
+  /** The phase changed silently (leave, fail): no note, the caller tells the rest. For the store, which keeps the phase. */
+  quiet?(phase: Phase): void
 }
 
 export interface Ptt {
@@ -28,12 +50,29 @@ export interface Ptt {
   toggle(online: boolean): void
   /** The recognizer's answer. */
   onText(raw: string): void
-  /** The recognizer failed: back to idle, mic off. Silent: the caller redraws. */
+  /** The recognizer failed: back to idle, mic off. Silent (quiet()): the caller tells the rest. */
   fail(): void
   /** Drops a recording in progress or a transcript being made (the glasses menu "cancel"). Nothing is sent. */
   cancel(): void
-  /** Leaving the room: drop a recording in progress, stop waiting for a transcript. Silent: the caller redraws. */
+  /** Leaving the room: drop a recording in progress, stop waiting for a transcript. Silent (quiet()): the caller tells the rest. */
   leave(): void
+}
+
+/** One recording. */
+interface Take {
+  startedAt: number
+  /** Stopped by the 2 minute limit, not by a tap. */
+  limitHit: boolean
+}
+
+/** How a phase is entered. */
+interface Change {
+  /** A hint for the header ('' = none). */
+  note?: string
+  /** Tell only the new phase (quiet()), no note: the caller tells the rest. */
+  quiet?: boolean
+  /** The recognizer drops the utterance (after the mic is switched off). */
+  cancel?: boolean
 }
 
 // The last audio frames are still in flight over BLE when the stop tap arrives: close the utterance a bit later.
@@ -49,101 +88,103 @@ const MIN_REC_MS = 300
 // this is forgotten about (a mic left on). It is stopped and transcribed like a stop tap, not thrown away.
 const MAX_REC_MS = 120000
 
+/**
+ * What a model makes of noise: nothing but punctuation, or a single Latin / Cyrillic letter ("с", ".").
+ * A single digit ("пять" -> "5") or a single CJK character is a real answer.
+ */
+export function isNoise(raw: string): boolean {
+  const core = raw.replace(/[^\p{L}\p{N}]/gu, '')
+  return !core || /^[\p{Script=Latin}\p{Script=Cyrillic}]$/u.test(core)
+}
+
 export function createPtt(d: PttDeps): Ptt {
   let phase: Phase = 'idle'
-  let watchdog: number | undefined
-  let startedAt = 0
-  let recTimer: number | undefined
-  let tailTimer: number | undefined
-  let limitHit = false
-  // Captured when recording stops: switching rooms meanwhile must not redirect the text.
+  let take: Take = { startedAt: 0, limitHit: false }
+  // Captured when recording stops: switching rooms meanwhile must not redirect the text. Kept after the watchdog
+  // gives up, so a late answer still goes to the room of its own recording.
   let outbox: Outbox | null = null
+  // The timers of the current phase: the 2 minute limit (rec), the tail and the watchdog (stt).
+  const timers = createTimers()
 
-  const set = (p: Phase, note = '') => {
-    phase = p
-    d.changed(p, note)
+  /** The only place the phase changes. */
+  function enter(next: Phase, { note = '', quiet = false, cancel = false }: Change = {}) {
+    timers.clear()
+    if (phase === 'rec' && next !== 'rec') d.mic(false)
+    if (cancel) d.recognizer()?.cancel()
+    phase = next
+    if (quiet) d.quiet?.(next)
+    else d.changed(next, note)
   }
+
+  // --- events ---
+
+  function toggle(online: boolean) {
+    if (phase === 'rec') return stop()
+    if (phase === 'idle' && online) start()
+  }
+
+  function start() {
+    d.mic(true)
+    take = { startedAt: performance.now(), limitHit: false }
+    d.recognizer()?.begin()
+    enter('rec')
+    timers.after(MAX_REC_MS, () => stop(true))
+  }
+
+  function stop(limitHit = false) {
+    const length = performance.now() - take.startedAt
+    if (length < MIN_REC_MS) return enter('idle', { note: t('tooShort'), cancel: true })
+
+    take.limitHit = limitHit
+    outbox = d.outbox()
+    enter('stt')
+    timers.after(TAIL_MS, () => d.recognizer()?.end())
+    timers.after(Math.max(WATCHDOG_MS, length * WATCHDOG_PER_REC), () => enter('idle', { note: t('noAnswer') }))
+  }
+
+  function text(raw: string) {
+    const said = isNoise(raw) ? '' : raw.trim()
+    const sent = said ? (outbox?.say(said) ?? false) : false
+    if (phase === 'stt') return enter('idle', { note: answerNote(said, sent) })
+
+    // A late answer (after the watchdog gave up) is still sent, but must not disturb a newer recording.
+    if (sent && phase === 'idle') d.changed('idle', t('sentLate')) // the watchdog said "no result" before: correct it
+  }
+
+  function answerNote(said: string, sent: boolean): string {
+    if (!said) return t('nothingHeard')
+    if (!sent) return t('offlineNotSent')
+    return take.limitHit ? t('recLimit') : ''
+  }
+
+  /** Back to idle; nothing more is sent. */
+  function drop(change: Change) {
+    outbox = null
+    enter('idle', change)
+  }
+
+  // --- the public object ---
 
   return {
     get phase() {
       return phase
     },
-    toggle: function toggle(online) {
-      if (phase === 'stt') return // header says "transcribing…"
-      const starting = phase !== 'rec'
-      if (starting && !online) return // header says offline; do not record what cannot be sent
-      d.mic(starting)
-      clearTimeout(recTimer)
-      clearTimeout(tailTimer)
-      if (starting) {
-        startedAt = performance.now()
-        limitHit = false
-        clearTimeout(watchdog)
-        d.recognizer()?.begin()
-        set('rec')
-        recTimer = window.setTimeout(() => {
-          if (phase !== 'rec') return
-          limitHit = true
-          toggle(true)
-        }, MAX_REC_MS)
-      } else if (performance.now() - startedAt < MIN_REC_MS) {
-        d.recognizer()?.cancel()
-        set('idle', t('tooShort'))
-      } else {
-        tailTimer = window.setTimeout(() => d.recognizer()?.end(), TAIL_MS)
-        outbox = d.outbox()
-        set('stt')
-        const wait = Math.max(WATCHDOG_MS, (performance.now() - startedAt) * WATCHDOG_PER_REC)
-        watchdog = window.setTimeout(() => {
-          if (phase === 'stt') set('idle', t('noAnswer'))
-        }, wait)
-      }
-    },
-    onText(raw) {
-      // Nothing but punctuation, or a single Latin / Cyrillic letter ("с", "."), is what a model makes of noise.
-      // A single digit ("пять" -> "5") or a single CJK character is a real answer and goes through.
-      const core = raw.replace(/[^\p{L}\p{N}]/gu, '')
-      const noise = !core || /^[\p{Script=Latin}\p{Script=Cyrillic}]$/u.test(core)
-      const text = noise ? '' : raw.trim()
-      const sent = text ? outbox?.say(text) : false
-      // A late answer (after the watchdog gave up) is still sent, but must not disturb a newer recording.
-      if (phase !== 'stt') {
-        if (sent && phase === 'idle') d.changed('idle', t('sentLate')) // the watchdog said "no result" before: correct it
-        return
-      }
-      clearTimeout(watchdog)
-      set('idle', !text ? t('nothingHeard') : sent ? (limitHit ? t('recLimit') : '') : t('offlineNotSent'))
-    },
+
+    toggle,
+
+    onText: text,
+
     cancel() {
-      if (phase === 'rec') {
-        clearTimeout(recTimer)
-        d.mic(false)
-        d.recognizer()?.cancel()
-        set('idle', t('recCancelled'))
-      } else if (phase === 'stt') {
-        outbox = null
-        clearTimeout(tailTimer)
-        d.recognizer()?.cancel() // the answer, when it comes, is dropped
-        clearTimeout(watchdog)
-        set('idle', t('recCancelled'))
-      }
+      if (phase === 'idle') return
+      drop({ note: t('recCancelled'), cancel: true }) // the answer, when it comes, is dropped
     },
+
     fail() {
-      clearTimeout(recTimer)
-      clearTimeout(watchdog)
-      clearTimeout(tailTimer)
-      if (phase === 'rec') d.mic(false)
-      outbox = null
-      phase = 'idle'
+      drop({ quiet: true })
     },
+
     leave() {
-      clearTimeout(recTimer)
-      if (phase === 'rec') d.mic(false)
-      if (phase !== 'idle') d.recognizer()?.cancel() // a half-said phrase or a transcript in the making is dropped
-      clearTimeout(watchdog)
-      clearTimeout(tailTimer)
-      outbox = null
-      phase = 'idle'
+      drop({ quiet: true, cancel: phase !== 'idle' }) // a half-said phrase or a transcript in the making is dropped
     },
   }
 }

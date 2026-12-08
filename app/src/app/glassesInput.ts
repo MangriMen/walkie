@@ -2,16 +2,15 @@
 import type { EvenAppBridge } from '@evenrealities/even_hub_sdk'
 import type { Display } from '../glasses/display'
 import { routeGlassesEvents } from '../glasses/events'
-import { t, tr } from '../shared/i18n'
+import { type Key, t, tr } from '../shared/i18n'
 import type { Ptt } from '../speech/ptt'
-import type { Recognizer } from './recognizer'
+import { type AppStore, limitNow, noteOf } from '../state/model'
+import type { ModelState, Recognizer } from './recognizer'
 import type { Room } from './room'
-import { limitNow, state } from './state'
-import type { Status } from './status'
 
 export interface GlassesInputDeps {
   bridge: EvenAppBridge
-  status: Status
+  store: AppStore
   display: Display
   ptt: Ptt
   recognizer: Recognizer
@@ -20,48 +19,74 @@ export interface GlassesInputDeps {
   exit(): void
 }
 
+/** What a tap says in the header while the speech model cannot record. */
+const NOT_READY: Record<Exclude<ModelState, 'ready'>, Key> = {
+  unchosen: 'pickOnPhone',
+  loading: 'loadingModel',
+  failed: 'loadingModel', // tried again on the tap
+  missing: 'downloadOnPhone', // the phone has the Download button
+}
+
 /** Starts listening to the glasses; returns the function that stops it. */
 export function listenToGlasses(d: GlassesInputDeps): () => void {
-  const { status, display, ptt, recognizer, room } = d
+  const { store, display, ptt, recognizer, room } = d
+
+  /** A hint in the glasses header. */
+  function hint(text: string) {
+    store.set({ note: noteOf(text) })
+  }
 
   function tap() {
     display.follow() // a tap starts or stops talking: show the newest lines again
-    if (!state.room) return
-    if (!recognizer.client) return status.set({ note: t('pickOnPhone') })
-    if (recognizer.modelState !== 'ready') {
-      // loading; failed (try again on tap); or not downloaded yet (the phone has the Download button)
-      if (recognizer.modelState === 'failed') recognizer.start()
-      return status.set({ note: recognizer.modelState === 'missing' ? t('downloadOnPhone') : t('loadingModel') })
-    }
+    const s = store.get()
+    if (!s.room) return
+
+    const model = recognizer.modelState
+    if (model !== 'ready') return modelNotReady(model)
+
     // A recording that could not be sent is not started: the limit is told before anything is said, not after
-    if (ptt.phase === 'idle' && state.conn === 'ok' && limitNow()) return status.set({ note: tr(limitNow()) })
-    ptt.toggle(state.conn === 'ok')
+    const online = s.conn.kind === 'ok'
+    const limit = limitNow(s)
+    if (ptt.phase === 'idle' && online && limit) return hint(tr(limit))
+    ptt.toggle(online)
+  }
+
+  function modelNotReady(model: Exclude<ModelState, 'ready'>) {
+    if (model === 'failed') recognizer.start()
+    hint(t(NOT_READY[model]))
+  }
+
+  /** Menu: back to the newest messages. */
+  function live() {
+    display.setHidden(false)
+    display.follow()
+  }
+
+  /**
+   * In the background the stop tap may never come, so a recording is cancelled like leaving a room does (mic off,
+   * idle). A transcript already being made still goes out.
+   */
+  function background() {
+    store.set({ foreground: false })
+    if (ptt.phase !== 'rec') return
+    ptt.leave()
+    hint(t('recCancelled'))
+  }
+
+  function foreground() {
+    room.wake() // the link may have died while in the background: reconnect or check it now
+    store.set({ foreground: true }) // the clock moved on meanwhile (the daily limit ends with the UTC day): redrawn
   }
 
   return routeGlassesEvents(d.bridge, {
     pcm: data => recognizer.client?.sendPcm(data),
     tap,
-    live() {
-      display.setHidden(false)
-      display.follow()
-    },
+    live,
     toggleText: () => display.setHidden(!display.hidden()),
-    cancelRecording() {
-      ptt.cancel()
-      status.set({ note: t('recCancelled') })
-    },
+    cancelRecording: () => ptt.cancel(), // ptt says "recording cancelled" itself, and nothing when there was nothing to cancel
     edge: dir => display.edge(dir),
-    // In the background the stop tap may never come, so a recording is cancelled like leaving a room does (mic off,
-    // idle). A transcript already being made still goes out.
-    background() {
-      if (ptt.phase !== 'rec') return
-      ptt.leave()
-      status.set({ note: t('recCancelled') })
-    },
-    foreground() {
-      room.wake() // the link may have died while in the background: reconnect or check it now
-      status.refresh()
-    },
+    background,
+    foreground,
     exit: d.exit,
   })
 }

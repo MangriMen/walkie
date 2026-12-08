@@ -68,6 +68,7 @@ const says = (ws: FakeWs) =>
 test('a message resent after a reconnect keeps the time it was said', () => {
   vi.useFakeTimers()
   vi.setSystemTime(1_700_000_000_000)
+  const random = vi.spyOn(Math, 'random').mockReturnValue(0.5) // no jitter: the attempt alive at 40 s is known
   const { client } = start()
   sockets[0].open()
   joined(sockets[0])
@@ -76,12 +77,16 @@ test('a message resent after a reconnect keeps the time it was said', () => {
   expect(first.s).toBe(1_700_000_000_000)
 
   sockets[0].onclose?.({ code: 1006 }) // the link drops before the echo
-  vi.advanceTimersByTime(40_000) // reconnect timer (below the 60 s limit)
-  sockets[1].open()
-  joined(sockets[1])
-  const again = says(sockets[1])
+  // Below the 60 s limit. The attempts that never opened were given up after 8 s each (1 s, 11 s, 23 s); the one
+  // started at 39 s is the one the client is waiting for: a socket given up on is ignored, as a browser never opens it.
+  vi.advanceTimersByTime(40_000)
+  const last = sockets.at(-1)!
+  last.open()
+  joined(last)
+  const again = says(last)
   expect(again.length, 'resent').toBe(1)
   expect([again[0].t, again[0].c, again[0].s], 'same text, same id, same time').toEqual([first.t, first.c, first.s])
+  random.mockRestore()
   vi.useRealTimers()
 })
 

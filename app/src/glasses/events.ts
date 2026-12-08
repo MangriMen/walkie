@@ -1,15 +1,8 @@
-import { OsEventTypeList, type EvenAppBridge } from '@evenrealities/even_hub_sdk'
+// What the glasses report (taps, the menu, swipes at the edge of the text, the lifecycle, the mic) routed to the app.
+import { type EvenAppBridge, type EvenHubEvent, OsEventTypeList } from '@evenrealities/even_hub_sdk'
 import { t } from '../shared/i18n'
 
-const MENU_LIVE = 1
-const MENU_CANCEL = 2
-const MENU_HIDE = 3
-/** The glasses menu (tap, then long press), labelled in the current language. */
-export const glassesMenu = () => [
-  { id: MENU_LIVE, name: t('menuLive') },
-  { id: MENU_CANCEL, name: t('menuCancel') },
-  { id: MENU_HIDE, name: t('menuHide') },
-]
+// --- types ---
 
 /** What the app does for each thing the glasses report. */
 interface GlassesActions {
@@ -30,18 +23,20 @@ interface GlassesActions {
   exit(): void
 }
 
-// Reads the event type out of one envelope.
-//
-// CLICK_EVENT is 0, and protobuf omits zero-value fields on the wire, so a
-// single tap arrives as an envelope whose `eventType` is `undefined`. The
-// default has to be resolved INSIDE the envelope check. Writing
-// `event.sysEvent?.eventType ?? OsEventTypeList.CLICK_EVENT` instead would
-// read CLICK on events that carry no `sysEvent` at all — and here that
-// means every incoming audio frame would fire the tap handler.
-function eventTypeOf(envelope?: { eventType?: OsEventTypeList }): OsEventTypeList | null {
-  if (!envelope) return null
-  return envelope.eventType ?? OsEventTypeList.CLICK_EVENT
-}
+// --- constants ---
+
+const MENU_LIVE = 1
+const MENU_CANCEL = 2
+const MENU_HIDE = 3
+
+/** The glasses menu (tap, then long press), labelled in the current language. */
+export const glassesMenu = () => [
+  { id: MENU_LIVE, name: t('menuLive') },
+  { id: MENU_CANCEL, name: t('menuCancel') },
+  { id: MENU_HIDE, name: t('menuHide') },
+]
+
+// --- routing ---
 
 /**
  * Routes the glasses' events to `a`; returns the unsubscribe function. Critical details:
@@ -57,32 +52,47 @@ export function routeGlassesEvents(bridge: EvenAppBridge, a: GlassesActions): ()
   return bridge.onEvenHubEvent(event => {
     const pcm = event.audioEvent?.audioPcm
     if (pcm) a.pcm(pcm)
-
-    const sysType = eventTypeOf(event.sysEvent)
-    const textType = eventTypeOf(event.textEvent)
-
-    const menuId = event.menuItemClickEvent?.itemID
-    if (menuId === MENU_LIVE) return a.live()
-    if (menuId === MENU_CANCEL) return a.cancelRecording()
-    if (menuId === MENU_HIDE) return a.toggleText()
-
-    if (sysType === OsEventTypeList.DOUBLE_CLICK_EVENT || textType === OsEventTypeList.DOUBLE_CLICK_EVENT) {
-      bridge.shutDownPageContainer(1)
-      return
-    }
-    // Press and hold on the right temple (the left one belongs to Even AI): hide or show the text. Only the start of the press counts, the release is not needed.
-    if (sysType === OsEventTypeList.LONG_PRESS_EVENT || textType === OsEventTypeList.LONG_PRESS_EVENT) return a.toggleText()
-    if (sysType === OsEventTypeList.CLICK_EVENT || textType === OsEventTypeList.CLICK_EVENT) return a.tap()
-
-    // Swipe on the temple: the firmware scrolls the page itself and sends these events only when the reader hits the
-    // edge of the text (checked on the glasses). The rows run newest first, so SCROLL_BOTTOM_EVENT (the bottom edge)
-    // means "older". Confirmed on the glasses: swipe down at the end of a page opens older rows.
-    if (textType === OsEventTypeList.SCROLL_TOP_EVENT || textType === OsEventTypeList.SCROLL_BOTTOM_EVENT) {
-      return a.edge(textType === OsEventTypeList.SCROLL_BOTTOM_EVENT ? 'older' : 'newer')
-    }
-
-    if (sysType === OsEventTypeList.FOREGROUND_EXIT_EVENT) return a.background()
-    if (sysType === OsEventTypeList.FOREGROUND_ENTER_EVENT) return a.foreground()
-    if (sysType === OsEventTypeList.SYSTEM_EXIT_EVENT || sysType === OsEventTypeList.ABNORMAL_EXIT_EVENT) a.exit()
+    route(event, bridge, a)
   })
+}
+
+/** Everything but the mic: the first thing the event is decides what happens. */
+function route(event: EvenHubEvent, bridge: EvenAppBridge, a: GlassesActions) {
+  const sysType = eventTypeOf(event.sysEvent)
+  const textType = eventTypeOf(event.textEvent)
+  const either = (type: OsEventTypeList) => sysType === type || textType === type
+
+  const menuId = event.menuItemClickEvent?.itemID
+  if (menuId === MENU_LIVE) return a.live()
+  if (menuId === MENU_CANCEL) return a.cancelRecording()
+  if (menuId === MENU_HIDE) return a.toggleText()
+
+  if (either(OsEventTypeList.DOUBLE_CLICK_EVENT)) return void bridge.shutDownPageContainer(1)
+  // Press and hold on the right temple (the left one belongs to Even AI): hide or show the text. Only the start of the
+  // press counts, the release is not needed.
+  if (either(OsEventTypeList.LONG_PRESS_EVENT)) return a.toggleText()
+  if (either(OsEventTypeList.CLICK_EVENT)) return a.tap()
+
+  // Swipe on the temple: the firmware scrolls the page itself and sends these events only when the reader hits the
+  // edge of the text (checked on the glasses). The rows run newest first, so SCROLL_BOTTOM_EVENT (the bottom edge)
+  // means "older". Confirmed on the glasses: swipe down at the end of a page opens older rows.
+  if (textType === OsEventTypeList.SCROLL_BOTTOM_EVENT) return a.edge('older')
+  if (textType === OsEventTypeList.SCROLL_TOP_EVENT) return a.edge('newer')
+
+  if (sysType === OsEventTypeList.FOREGROUND_EXIT_EVENT) return a.background()
+  if (sysType === OsEventTypeList.FOREGROUND_ENTER_EVENT) return a.foreground()
+  if (sysType === OsEventTypeList.SYSTEM_EXIT_EVENT || sysType === OsEventTypeList.ABNORMAL_EXIT_EVENT) a.exit()
+}
+
+// Reads the event type out of one envelope.
+//
+// CLICK_EVENT is 0, and protobuf omits zero-value fields on the wire, so a
+// single tap arrives as an envelope whose `eventType` is `undefined`. The
+// default has to be resolved INSIDE the envelope check. Writing
+// `event.sysEvent?.eventType ?? OsEventTypeList.CLICK_EVENT` instead would
+// read CLICK on events that carry no `sysEvent` at all — and here that
+// means every incoming audio frame would fire the tap handler.
+function eventTypeOf(envelope?: { eventType?: OsEventTypeList }): OsEventTypeList | null {
+  if (!envelope) return null
+  return envelope.eventType ?? OsEventTypeList.CLICK_EVENT
 }

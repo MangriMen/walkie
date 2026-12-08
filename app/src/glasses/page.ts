@@ -9,12 +9,20 @@ import {
 } from '@evenrealities/even_hub_sdk'
 import { PAD } from './rows'
 
+// --- types ---
+
+export type MenuItem = { id: number; name: string }
+
+// --- constants ---
+
 // Two text containers (checked on the glasses: a write into the header does not move the scrolled body):
 //   2 "head": 576x36, one line, never scrolls, shows the status and where in the history the reader is;
 //   1 "transcript": 576x252 below it, takes the swipes, shows the messages.
+export const BODY = { containerID: 1, containerName: 'transcript' } as const
+export const HEAD = { containerID: 2, containerName: 'head' } as const
 const HEAD_H = 36
 
-export type MenuItem = { id: number; name: string }
+// --- the page ---
 
 /** The two containers and the menu the glasses raise on tap then long press (SDK 0.0.14+; older Even apps ignore it). */
 function pageOf(head: string, menu: MenuItem[]) {
@@ -22,24 +30,8 @@ function pageOf(head: string, menu: MenuItem[]) {
   return {
     containerTotalNum: 2,
     textObject: [
-      new TextContainerProperty({
-        ...box,
-        yPosition: HEAD_H,
-        height: 288 - HEAD_H,
-        containerID: 1,
-        containerName: 'transcript',
-        content: ' ',
-        isEventCapture: 1,
-      }),
-      new TextContainerProperty({
-        ...box,
-        yPosition: 0,
-        height: HEAD_H,
-        containerID: 2,
-        containerName: 'head',
-        content: head,
-        isEventCapture: 0,
-      }),
+      new TextContainerProperty({ ...box, ...BODY, yPosition: HEAD_H, height: 288 - HEAD_H, content: ' ', isEventCapture: 1 }),
+      new TextContainerProperty({ ...box, ...HEAD, yPosition: 0, height: HEAD_H, content: head, isEventCapture: 0 }),
     ],
     menuObject: new MenuContainerProperty({ menuItems: menu.map(m => new MenuItemProperty({ itemID: m.id, itemName: m.name })) }),
   }
@@ -56,6 +48,7 @@ export async function createPage(bridge: EvenAppBridge, head: string, menu: Menu
     return false
   }
   if (created === 0) return true
+
   // The startup page can only be created once per app session; after a page reload (dev server HMR,
   // WebView restart) the host still holds it and rejects a second create. Rebuild instead.
   console.warn(`createStartUpPageContainer returned ${created}, rebuilding`)

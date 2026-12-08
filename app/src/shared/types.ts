@@ -7,3 +7,9 @@ export interface RelayMsg {
   ts: number
   cid?: number
 }
+
+/** The join form on the phone: the relay address ('' = the default one) and its access key ('' = none), as typed. */
+export interface JoinForm {
+  server: string
+  key: string
+}

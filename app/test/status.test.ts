@@ -1,5 +1,5 @@
 // Run: bun run test from the repo root. What the glasses header says for each state.
-import { expect, test, vi } from 'vitest'
+import { expect, test } from 'vitest'
 const mem = new Map<string, string>()
 Object.defineProperty(globalThis, 'navigator', { value: { language: 'en' }, configurable: true })
 Object.assign(globalThis, {
@@ -7,82 +7,64 @@ Object.assign(globalThis, {
   localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
   document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' },
 })
-const lines: string[] = []
-vi.doMock('../src/ui', () => ({
-  setSpeech() {},
-  setProgress() {},
-  setSpeechHandler() {},
-  setNotice: (s: string) => lines.push(`notice:${s}`),
-  setStatus: (k: string, s: string, c = '') => lines.push(`${k}:${s}:${c}`),
-}))
-const { createStatus } = await import('../src/app/status')
-const { state } = await import('../src/app/state')
+const { glassesHeader, phoneStatus } = await import('../src/state/status')
+const { initialState, noteOf } = await import('../src/state/model')
+type State = import('../src/state/model').State
+type PhoneStatus = import('../src/state/status').PhoneStatus
 const { setLangPref } = await import('../src/shared/i18n')
 setLangPref('en')
 
 const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()
+/** The phone status line as the ui mock used to record it. */
+const fmt = (p: PhoneStatus) => (p.kind === 'notice' ? `notice:${p.text}` : `${p.dot}:${p.text}:${p.check}`)
 
 test('glasses header per state', () => {
-  let phase: 'idle' | 'rec' | 'stt' = 'idle'
-  const status = createStatus({ phase: () => phase, redrawGlasses() {} })
+  let s: State = { ...initialState(), roomLabel: 'ABCD' }
+  const header = () => glassesHeader(s, Date.now()).left
+  const phone = () => fmt(phoneStatus(s, Date.now()))
 
-  Object.assign(state, { room: '', conn: '', note: '', error: '', joinNotice: '', roomLabel: 'ABCD' })
-  ok(status.header().length > 0 && !status.header().includes('#'), 'no room: the "no room" header')
+  ok(header().length > 0 && !header().includes('#'), 'no room: the "no room" header')
 
-  state.room = 'X'
-  state.conn = 'ok'
-  ok(status.header().startsWith('#ABCD'), 'connected: room label first')
-  state.note = 'hello'
-  ok(status.header().includes('hello'), 'the note shows when connected')
-  state.conn = 'connecting'
-  ok(!status.header().includes('hello'), 'the note is hidden while not connected')
-  phase = 'rec'
-  state.conn = 'ok'
-  ok(/listening/i.test(status.header()), 'recording overrides everything')
-  phase = 'stt'
-  ok(/transcrib/i.test(status.header()), 'transcribing is shown')
-  phase = 'idle'
-  state.conn = () => 'offline, retrying'
-  ok(status.header().includes('offline, retrying'), 'a message function is resolved')
+  s = { ...s, room: 'X', conn: { kind: 'ok' } }
+  ok(header().startsWith('#ABCD'), 'connected: room label first')
+  s = { ...s, note: noteOf('hello') }
+  ok(header().includes('hello'), 'the note shows when connected')
+  s = { ...s, conn: { kind: 'connecting' } }
+  ok(!header().includes('hello'), 'the note is hidden while not connected')
+  s = { ...s, phase: 'rec', conn: { kind: 'ok' } }
+  ok(/listening/i.test(header()), 'recording overrides everything')
+  s = { ...s, phase: 'stt' }
+  ok(/transcrib/i.test(header()), 'transcribing is shown')
+  s = { ...s, phase: 'idle', conn: { kind: 'error', text: () => 'offline, retrying', fatal: false } }
+  ok(header().includes('offline, retrying'), 'a message function is resolved')
 
-  lines.length = 0
-  state.error = 'boom'
-  phase = 'rec'
-  status.update()
-  ok(lines[0]?.startsWith('listening'), 'a recording overrides an error on the phone')
-  phase = 'idle'
-  status.update()
-  ok(lines[1] === 'error:boom:ABCD', 'an error is shown when idle')
+  s = { ...s, errors: { page: '', model: '', stt: 'boom' }, phase: 'rec' }
+  ok(phone().startsWith('listening'), 'a recording overrides an error on the phone')
+  s = { ...s, phase: 'idle' }
+  ok(phone() === 'error:boom:ABCD', 'an error is shown when idle')
 
-  Object.assign(state, { error: '', conn: 'ok', members: 2 })
-  lines.length = 0
-  status.update()
-  ok(lines[0] === 'paused::ABCD', 'connected: the dot says it, the line has only the check code')
-  state.members = 1
-  lines.length = 0
-  status.update()
-  ok(lines[0] === 'paused:only you here:ABCD', 'alone: the line says so')
-  state.roomLabel = '…'
-  lines.length = 0
-  status.update()
-  ok(lines[0] === 'paused:only you here:', 'no check code while the key is being derived')
+  s = { ...s, errors: { page: '', model: '', stt: '' }, conn: { kind: 'ok' }, members: 2 }
+  ok(phone() === 'paused::ABCD', 'connected: the dot says it, the line has only the check code')
+  s = { ...s, members: 1 }
+  ok(phone() === 'paused:only you here:ABCD', 'alone: the line says so')
+  s = { ...s, roomLabel: '…' }
+  ok(phone() === 'paused:only you here:', 'no check code while the key is being derived')
 })
 
 test('a reached limit has a short header that fits, with the battery and "older" at the right', async () => {
   const { getTextWidth } = await import('@evenrealities/pretext')
-  const { rightAligned } = await import('../src/glasses/display')
-  const { INNER_W } = await import('../src/glasses/rows')
-  const status = createStatus({ phase: () => 'idle', redrawGlasses() {} })
+  const { rightAligned, INNER_W } = await import('../src/glasses/rows')
   const today = new Date().toISOString().slice(0, 10)
   for (const lang of ['en', 'ru'] as const) {
     setLangPref(lang)
     for (const limit of ['room limit reached for today', 'daily limit for your address']) {
-      Object.assign(state, { room: 'x', conn: 'ok', note: '', error: '', roomLabel: 'ABCD', limit, limitDay: today })
+      const s: State = { ...initialState(), room: 'x', conn: { kind: 'ok' }, roomLabel: 'ABCD', limit, limitDay: today }
+      const header = glassesHeader(s, Date.now()).left
       const right = lang === 'ru' ? '+100% · старые ▼' : '+100% · older ▼'
-      const line = rightAligned(status.header(), right)
+      const line = rightAligned(header, right)
       ok(
         line.endsWith(right) && getTextWidth(line) <= INNER_W,
-        `${lang}: "${status.header()}" + corner fit (${Math.round(getTextWidth(line))} px)`,
+        `${lang}: "${header}" + corner fit (${Math.round(getTextWidth(line))} px)`,
       )
     }
   }
