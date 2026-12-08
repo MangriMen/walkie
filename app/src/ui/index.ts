@@ -1,5 +1,6 @@
 import { MIN_SECRET, generateSecret, secretOk } from '../room/crypto'
 import { closeOnBackdrop } from './dom'
+import { logText } from '../shared/log'
 import { injectStyles } from './styles'
 import { SHEET_HTML, mountModels } from './models'
 import { t, onI18n, getLangPref, setLangPref, getClockPref, setClockPref, type LangPref, type ClockPref } from '../shared/i18n'
@@ -100,6 +101,15 @@ export function mountUi() {
             <button type="button" role="radio" data-v="24" data-i18n="h24"></button>
           </div>
         </div>
+        <details id="logBox" class="adv">
+          <summary data-i18n="logTitle"></summary>
+          <p class="sub" data-i18n="logHint"></p>
+          <textarea id="logText" readonly rows="8" spellcheck="false" data-i18n-aria="logTitle"></textarea>
+          <div class="room-share">
+            <button id="logCopy" type="button" class="ghost small" data-i18n="copy"></button>
+            <button id="logShare" type="button" class="ghost small" data-i18n="share" hidden></button>
+          </div>
+        </details>
       </dialog>
     </main>
   `
@@ -147,6 +157,29 @@ export function mountUi() {
   app.querySelector<HTMLButtonElement>('#settingsBtn')!.onclick = () => (settingsEl.showModal(), settingsEl.focus())
   app.querySelector<HTMLButtonElement>('#settingsClose')!.onclick = () => settingsEl.close()
   closeOnBackdrop(settingsEl)
+  const logBox = app.querySelector<HTMLDetailsElement>('#logBox')!
+  const logArea = app.querySelector<HTMLTextAreaElement>('#logText')!
+  const fillLog = () => {
+    logArea.value = logText()
+    logArea.scrollTop = logArea.scrollHeight // the newest lines
+  }
+  logBox.ontoggle = () => logBox.open && fillLog()
+  const logCopy = app.querySelector<HTMLButtonElement>('#logCopy')!
+  logCopy.onclick = async () => {
+    fillLog()
+    try {
+      await navigator.clipboard.writeText(logArea.value)
+      logCopy.textContent = t('copied')
+      setTimeout(() => (logCopy.textContent = t('copy')), 1500)
+    } catch {
+      logArea.select() // no clipboard access in this WebView: the reader copies the selection by hand
+    }
+  }
+  const logShare = app.querySelector<HTMLButtonElement>('#logShare')!
+  if (typeof navigator.share === 'function') {
+    logShare.hidden = false
+    logShare.onclick = () => void navigator.share({ text: logText() }).catch(() => {})
+  }
   app
     .querySelectorAll<HTMLButtonElement>('#langSeg button')
     .forEach(b => (b.onclick = () => setLangPref(b.dataset.v as LangPref)))
@@ -182,10 +215,18 @@ function applyStatic() {
 
 /** The relay address typed on the join screen ('' = the default one). */
 export const getServer = () => document.querySelector<HTMLInputElement>('#server')!.value.trim()
-export const setServer = (v: string) => (document.querySelector<HTMLInputElement>('#server')!.value = v)
+export const setServer = (v: string) => {
+  document.querySelector<HTMLInputElement>('#server')!.value = v
+  if (v) openAdvanced()
+}
 /** The relay access key typed on the join screen ('' = none). */
 export const getKey = () => document.querySelector<HTMLInputElement>('#key')!.value.trim()
-export const setKey = (v: string) => (document.querySelector<HTMLInputElement>('#key')!.value = v)
+export const setKey = (v: string) => {
+  document.querySelector<HTMLInputElement>('#key')!.value = v
+  if (v) openAdvanced()
+}
+/** A saved server or key is part of what the user may need to fix: do not keep it folded away. */
+const openAdvanced = () => void (document.querySelector<HTMLDetailsElement>('#advanced')!.open = true)
 
 export function setRoomHandler(join: (code: string) => void, leave: () => void) {
   joinHandler = join
@@ -211,6 +252,7 @@ export function setNotice(text: string) {
   const h = document.querySelector<HTMLElement>('#hint')!
   h.textContent = text || t('hint')
   h.classList.toggle('err', !!text)
+  if (text && (getServer() || getKey())) openAdvanced() // the problem may be the server or the key typed there
 }
 
 export function setStatus(kind: Status, text: string) {

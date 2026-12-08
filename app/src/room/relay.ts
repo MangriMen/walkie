@@ -186,14 +186,17 @@ export function startRelay(o: RelayOpts): RelayClient {
       return fail(null, 'invalid server address') // e.g. a bad port: the URL parser let it through
     }
     ws = sock
+    console.log(`relay: connecting to ${parsed!.host}${retry ? ` (attempt ${retry + 1})` : ''}`) // never the room id (it is in the query)
     // A socket stuck in CONNECTING (network just came back, stale route) never fires onclose for minutes.
     const connectTimer = window.setTimeout(() => {
       if (sock.readyState === WebSocket.CONNECTING) {
+        console.warn('relay: no answer in 8 s (blocked or unreachable)')
         lost(sock)
         sock.close()
       }
     }, 8000)
     sock.onopen = () => {
+      console.log('relay: socket open')
       clearTimeout(connectTimer)
       joined = false
       pingSentAt = 0
@@ -219,6 +222,7 @@ export function startRelay(o: RelayOpts): RelayClient {
           o.onReset()
         }
         o.onMembers?.(Number(m.members) || 0)
+        console.log(`relay: joined, ${Number(m.members) || 0} in the room`)
         o.onState(true, '', false)
         const now = Date.now()
         let dropped = 0
@@ -254,6 +258,7 @@ export function startRelay(o: RelayOpts): RelayClient {
       }
     }
     sock.onclose = e => {
+      console.warn(`relay: socket closed, code ${e.code}${e.reason ? ` (${e.reason})` : ''}${joined ? '' : ', before joining'}`)
       clearTimeout(connectTimer)
       if (e.code === CLOSE_DENIED && ws === sock && !closed) return fail(null, ERR_DENIED)
       lost(sock)

@@ -12,6 +12,8 @@ const EN = {
   join: 'Join',
   newRoom: 'Create a new room',
   advanced: 'Advanced',
+  logTitle: 'Log',
+  logHint: 'The last lines of what the app did, for a bug report. It can contain your messages. Nothing is sent by itself.',
   copy: 'Copy',
   copied: 'Copied',
   share: 'Share',
@@ -153,6 +155,9 @@ const RU: Record<Key, string> = {
   join: 'Войти',
   newRoom: 'Создать комнату',
   advanced: 'Дополнительно',
+  logTitle: 'Журнал',
+  logHint:
+    'Последние строки работы приложения, для сообщения об ошибке. В нём могут быть твои сообщения. Само ничего не отправляется.',
   copy: 'Скопировать',
   copied: 'Скопировано',
   share: 'Поделиться',

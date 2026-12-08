@@ -27,6 +27,7 @@ export function injectStyles() {
     .adv[open] summary { margin-bottom: 12px; }
     .adv input { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; }
     .adv input + label { margin-top: 12px; }
+    .adv textarea { display: block; width: 100%; margin: 0 0 8px; padding: 8px 12px; border: 0; border-radius: var(--r); background: var(--field); color: var(--text); font: 12px/1.4 ui-monospace, 'SF Mono', Menlo, monospace; resize: none; }
     .room .status { align-items: flex-start; padding-right: 4px; }
     .room .status::before { margin-top: 5px; }
     .say { display: flex; gap: 8px; }

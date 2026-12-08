@@ -1,5 +1,6 @@
 // The entry point: builds the parts (see app/) and connects them. Nothing else lives here.
 import { waitForEvenAppBridge } from '@evenrealities/even_hub_sdk'
+import { installLog } from './shared/log'
 import { createMessages } from './app/messages'
 import { listenToGlasses } from './app/glassesInput'
 import { createRecognizer } from './app/recognizer'
@@ -14,6 +15,7 @@ import { createPtt } from './speech/ptt'
 import { mountSpeechSettings } from './app/speechSettings'
 import { mountUi, setRoomHandler, setSayHandler } from './ui'
 
+installLog(__APP_VERSION__)
 mountUi()
 
 // The parts refer to each other (the status to the push-to-talk and the display, the push-to-talk to the room and the
