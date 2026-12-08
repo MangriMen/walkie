@@ -42,10 +42,9 @@ const TAIL_MS = 250
 // on a phone needs more than the length of the audio for a long one (the wasm runs on one thread).
 const WATCHDOG_MS = 20000
 const WATCHDOG_PER_REC = 2 // x the length of the recording
-// A recording shorter than this is an accidental tap pair (about a second in practice), not speech: it is dropped
-// without recognizing it, because silence makes the models invent words ("Okay."). Tune here if real one-word
-// answers get lost.
-const MIN_REC_MS = 1200
+// A recording shorter than this is a double tap that bounced, not speech: it is dropped without recognizing it. Silence
+// in a longer one is caught by the recognizer (asr/energy.ts), so a real "да" of half a second goes through.
+const MIN_REC_MS = 300
 // Slow speech takes a minute or two (a long transcript goes out as several messages). A recording still running after
 // this is forgotten about (a mic left on). It is stopped and transcribed like a stop tap, not thrown away.
 const MAX_REC_MS = 120000

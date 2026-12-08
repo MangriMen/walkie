@@ -1,5 +1,6 @@
 // On-phone speech recognition: same SttClient interface as stt.ts, but the audio never leaves the device.
 // A sherpa-onnx model (see modelStore.ts) runs in a Web Worker; see worker.ts.
+import { energy } from './energy'
 import type { SttClient } from './stt'
 import type { Reply, Request } from './worker'
 import type { ModelInfo } from './modelStore'
@@ -71,6 +72,11 @@ export function startLocalStt(
       const pcm = buf.slice(0, len & ~1) // whole 16-bit samples only; one copy, handed to the worker
       len = 0
       if (buf.length > 1 << 20) buf = new Uint8Array(1 << 16) // do not keep the buffer of one long recording
+      const e = energy(pcm)
+      console.log(
+        `local STT: ${(pcm.length / 32000).toFixed(1)} s, loudest ${Math.round(e.peak)}, quiet ${Math.round(e.floor)} (of 32768) -> ${e.speech ? 'speech' : 'silence'}`,
+      )
+      if (!e.speech) return onText('') // silence: "nothing heard" at once, no decoding
       send({ kind: 'recognize', id: nextId++, pcm: new Int16Array(pcm.buffer) }, [pcm.buffer])
     },
     cancel() {
