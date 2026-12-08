@@ -119,7 +119,7 @@ node test/e2e.mjs --url ws://127.0.0.1:8766
 
 ```sh
 cd app
-bun run build                       # VITE_RELAY_URL sets the default relay
+bun run build                       # the default relay is VITE_RELAY_URL from app/.env.production (a build without it joins the WebView host, not the relay)
 bunx evenhub pack app.json dist -o walkie.ehpk --sdk-ver 0.0.16
 bunx evenhub upload walkie.ehpk -m "what changed"   # bump the version in app.json first
 ```
