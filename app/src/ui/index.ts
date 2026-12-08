@@ -49,7 +49,6 @@ export function mountUi() {
         <div class="room-actions">
           <div class="room-share">
             <button id="copyCode" type="button" class="ghost small" data-i18n="copy"></button>
-            <button id="shareCode" type="button" class="ghost small" data-i18n="share" hidden></button>
             <button id="qrCode" type="button" class="ghost small" aria-haspopup="dialog">QR</button>
           </div>
           <button id="leave" type="button" class="ghost small" data-i18n="leave"></button>
@@ -121,7 +120,6 @@ export function mountUi() {
           <textarea id="logText" readonly rows="8" spellcheck="false" data-i18n-aria="logTitle"></textarea>
           <div class="room-share">
             <button id="logCopy" type="button" class="ghost small" data-i18n="copy"></button>
-            <button id="logShare" type="button" class="ghost small" data-i18n="share" hidden></button>
           </div>
         </details>
       </dialog>
@@ -148,11 +146,6 @@ export function mountUi() {
   copyBtn.onclick = async () => {
     const done = await copyText(codeEl.textContent ?? '', () => getSelection()?.selectAllChildren(codeEl))
     if (done) confirmCopied(copyBtn)
-  }
-  const shareBtn = app.querySelector<HTMLButtonElement>('#shareCode')!
-  if (typeof navigator.share === 'function') {
-    shareBtn.hidden = false
-    shareBtn.onclick = () => void navigator.share({ text: codeEl.textContent ?? '' }).catch(() => {}) // cancelling rejects
   }
   // The code as a QR image for a friend standing next to you: their camera app reads it as text to paste into Join.
   // Drawn here, on the phone (the secret never goes to a QR service); the encoder loads only when the button is tapped.
@@ -194,11 +187,6 @@ export function mountUi() {
   logCopy.onclick = async () => {
     fillLog()
     if (await copyText(logArea.value, () => logArea.select())) confirmCopied(logCopy)
-  }
-  const logShare = app.querySelector<HTMLButtonElement>('#logShare')!
-  if (typeof navigator.share === 'function') {
-    logShare.hidden = false
-    logShare.onclick = () => void navigator.share({ text: logText() }).catch(() => {})
   }
   app
     .querySelectorAll<HTMLButtonElement>('#langSeg button')
