@@ -104,8 +104,8 @@ test('glasses menu labels fit 32 bytes', () => {
 
 test('language and clock', async () => {
   setLangPref('ru')
-  ok(lang() === 'ru' && t('leave') === 'Выйти', 'Russian is picked')
-  ok(t('connected', { code: '71WY' }) === 'Подключено · код 71WY', 'placeholders are filled')
+  ok(lang() === 'ru' && t('leaveRoom') === 'Выйти из комнаты', 'Russian is picked')
+  ok(t('check', { code: '71WY' }) === 'код 71WY', 'placeholders are filled')
   ok(
     tr('room is full') === 'комната заполнена' && tr('something new') === 'something new',
     'known server messages are translated, unknown ones pass through',

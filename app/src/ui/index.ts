@@ -1,8 +1,8 @@
-import { MIN_SECRET, generateSecret, secretOk } from '../room/crypto'
-import { closeOnBackdrop, holdTooltips, trackViewport } from './dom'
+import { MIN_SECRET, formatSecret, generateSecret, secretOk } from '../room/crypto'
+import { closeOnBackdrop, keepFieldVisible, holdTooltips, trackViewport } from './dom'
 import { logText } from '../shared/log'
 import { injectStyles } from './styles'
-import { SHEET_HTML, mountModels } from './models'
+import { ICON_CLOSE, SHEET_HTML, mountModels } from './models'
 import { t, onI18n, getLangPref, setLangPref, getClockPref, setClockPref, type LangPref, type ClockPref } from '../shared/i18n'
 
 // The page's UI surface is this module: the feed and the speech model dialog live in their own files.
@@ -11,7 +11,7 @@ export { setSpeech, setProgress, setSpeechHandler } from './models'
 
 type Status = 'connecting' | 'listening' | 'paused' | 'error'
 
-let roomEl: HTMLElement
+let barEl: HTMLElement
 let codeEl: HTMLElement
 let qrEl: HTMLElement
 let sayEl: HTMLFormElement
@@ -25,7 +25,7 @@ let leaveHandler = () => {}
 let sayHandler: (text: string) => boolean = () => false
 
 const ICON_MENU =
-  '<svg viewBox="0 0 24 24" width="16" height="16" aria-hidden="true"><path fill="currentColor" d="M3 5h18v2H3V5Zm0 6h18v2H3v-2Zm0 6h18v2H3v-2Z"/></svg>'
+  '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="M3 5h18v2H3V5Zm0 6h18v2H3v-2Zm0 6h18v2H3v-2Z"/></svg>'
 
 const svg = (d: string) =>
   `<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="${d}"/></svg>`
@@ -36,8 +36,13 @@ const ICON_CHECK = svg('M9 16.2 4.8 12l-1.4 1.4L9 19 21 7l-1.4-1.4L9 16.2Z')
 const ICON_QR = svg(
   'M3 3h8v8H3V3Zm2 2v4h4V5H5Zm8-2h8v8h-8V3Zm2 2v4h4V5h-4ZM3 13h8v8H3v-8Zm2 2v4h4v-4H5Zm8-2h3v3h-3v-3Zm5 0h3v3h-3v-3Zm-5 5h3v3h-3v-3Zm5 0h3v3h-3v-3Z',
 )
-const ICON_LEAVE = svg(
-  'M10 4H5a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h5v-2H5V6h5V4Zm6.6 3.6L15.2 9l2 2H9v2h8.2l-2 2 1.4 1.4L21 12l-4.4-4.4Z',
+
+const ICON_SEND = svg('M11 20V7.8l-5.6 5.6L4 12l8-8 8 8-1.4 1.4L13 7.8V20h-2Z')
+const ICON_CAM = svg(
+  'M9 3 7.2 5H4a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-3.2L15 3H9Zm3 15a5 5 0 1 1 0-10 5 5 0 0 1 0 10Zm0-2a3 3 0 1 0 0-6 3 3 0 0 0 0 6Z',
+)
+const ICON_IMG = svg(
+  'M5 3h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2Zm0 2v14h14V5H5Zm2 12 3.5-4.5 2.5 3 3.5-4.5L19 17H7Z',
 )
 
 const ICON_MIC =
@@ -47,37 +52,33 @@ export function mountUi() {
   const app = document.querySelector<HTMLDivElement>('#app')!
   app.innerHTML = `
     <main class="app">
-      <header class="bar">
+      <header id="bar" class="bar">
         <h1>Walkie</h1>
+        <button id="copyCode" type="button" class="code-btn" hidden>
+          <span id="roomCode" class="room-code"></span><span class="sr" data-i18n="copyCode"></span>
+          <span class="code-ico">${ICON_COPY}</span>
+        </button>
         <div class="actions">
-          <button id="speechBtn" type="button" class="chip" aria-haspopup="dialog" data-i18n-aria="speechAria">${ICON_MIC}<span id="speechChip">…</span></button>
-          <button id="settingsBtn" type="button" class="chip icon-chip" aria-haspopup="dialog" data-i18n-aria="settingsAria">${ICON_MENU}</button>
+          <button id="qrCode" type="button" class="tool" aria-haspopup="dialog" data-i18n-aria="showQr" hidden>${ICON_QR}</button>
+          <button id="speechBtn" type="button" class="tool" aria-haspopup="dialog" data-i18n-aria="speechAria">${ICON_MIC}<span id="speechChip">…</span></button>
+          <button id="settingsBtn" type="button" class="tool" aria-haspopup="dialog" data-i18n-aria="settingsAria">${ICON_MENU}</button>
         </div>
+        <div id="roomStatus" class="status" hidden><i id="roomDot" class="dot"></i><span id="statusLine"><span id="status" role="status"></span><span id="roomCheck" class="check"></span></span></div>
       </header>
 
-      <section id="roomCard" class="card room" hidden>
-        <div class="room-top">
-          <div id="roomCode" class="room-code"></div>
-          <div class="room-actions">
-            <button id="copyCode" type="button" class="icon-btn" data-i18n-aria="copy">${ICON_COPY}</button>
-            <button id="qrCode" type="button" class="icon-btn" aria-haspopup="dialog" aria-label="QR">${ICON_QR}</button>
-            <button id="leave" type="button" class="icon-btn" data-i18n-aria="leave">${ICON_LEAVE}</button>
-          </div>
-        </div>
-        <div id="status" class="status" role="status"></div>
-      </section>
-
-      <form id="joinForm" class="card join">
+      <form id="joinForm" class="join">
         <label for="room" data-i18n="roomSecret"></label>
-        <div class="join-row">
+        <div class="combo code">
           <input id="room" placeholder="K7M2-QX9R-ABCD-1234" required minlength="${MIN_SECRET}" maxlength="64" enterkeyhint="go" autocapitalize="characters" autocorrect="off" spellcheck="false" autocomplete="off">
           <button type="submit" data-i18n="join"></button>
         </div>
-        <div class="join-actions">
-          <button id="newRoom" type="button" class="ghost" data-i18n="newRoom"></button>
-          <button id="scanQr" type="button" class="ghost" data-i18n="scanQr" hidden></button>
-          <button id="scanAlbum" type="button" class="ghost" data-i18n="scanAlbum" hidden></button>
+        <div class="scan">
+          <button id="scanQr" type="button" hidden>${ICON_CAM}<span data-i18n="scanQr"></span></button>
+          <button id="scanAlbum" type="button" hidden>${ICON_IMG}<span data-i18n="scanAlbum"></span></button>
         </div>
+        <div class="or"><span data-i18n="or"></span></div>
+        <button id="newRoom" type="button" class="new" data-i18n="newRoom"></button>
+        <p id="hint" class="hint"></p>
         <details id="advanced" class="adv">
           <summary data-i18n="advanced"></summary>
           <label for="server"><span data-i18n="server"></span> <span class="opt" data-i18n="optional"></span></label>
@@ -85,13 +86,12 @@ export function mountUi() {
           <label for="key"><span data-i18n="accessKey"></span> <span class="opt" data-i18n="optional"></span></label>
           <input id="key" class="plain" data-i18n-ph="keyPh" maxlength="64" autocapitalize="off" autocorrect="off" spellcheck="false" autocomplete="off">
         </details>
-        <p id="hint" class="hint"></p>
       </form>
 
       <section id="feed" class="feed" hidden></section>
-      <form id="sayForm" class="say" hidden>
+      <form id="sayForm" class="combo" hidden>
         <input id="say" data-i18n-ph="sayPh" data-i18n-aria="sayAria" enterkeyhint="send" autocomplete="off" maxlength="2500">
-        <button type="submit" data-i18n="sayBtn"></button>
+        <button type="submit" class="sq" data-i18n-aria="sayBtn">${ICON_SEND}</button>
       </form>
 
       ${SHEET_HTML}
@@ -99,16 +99,18 @@ export function mountUi() {
       <dialog id="qrSheet" class="sheet" aria-labelledby="qrTitle" tabindex="-1"><div class="sheet-body">
         <div class="sheet-head">
           <h2 id="qrTitle" data-i18n="qrTitle"></h2>
-          <button id="qrClose" type="button" class="ghost small" data-i18n="done"></button>
+          <button id="qrClose" type="button" class="tool" data-i18n-aria="close">${ICON_CLOSE}</button>
         </div>
         <div id="qrBox" class="qr" role="img" data-i18n-aria="qrAria"></div>
-        <p class="sub qr-code" id="qrText"></p></div>
+        <p class="qr-code" id="qrText"></p>
+        <p class="sub qr-check"><span id="qrCheck"></span> <span data-i18n="checkExplain"></span></p>
+      </div>
       </dialog>
 
       <dialog id="settings" class="sheet" aria-labelledby="settingsTitle" tabindex="-1"><div class="sheet-body">
         <div class="sheet-head">
           <h2 id="settingsTitle" data-i18n="settings"></h2>
-          <button id="settingsClose" type="button" class="ghost small" data-i18n="done"></button>
+          <button id="settingsClose" type="button" class="tool" data-i18n-aria="close">${ICON_CLOSE}</button>
         </div>
         <div class="seg-wrap">
           <span class="seg-label" data-i18n="language"></span>
@@ -134,31 +136,50 @@ export function mountUi() {
             <button id="logCopy" type="button" class="ghost small" data-i18n="copy"></button>
             <button id="logSelect" type="button" class="ghost small" data-i18n="selectAll"></button>
           </div>
-        </details></div>
+        </details>
+        <button id="leaveSettings" type="button" class="danger-row" data-i18n="leaveRoom" hidden></button></div>
       </dialog>
     </main>
   `
-  roomEl = app.querySelector('#roomCard')!
+  barEl = app.querySelector('#bar')!
   codeEl = app.querySelector('#roomCode')!
   sayEl = app.querySelector('#sayForm')!
   statusEl = app.querySelector('#status')!
   feedEl = app.querySelector('#feed')!
   joinEl = app.querySelector('#joinForm')!
   mountModels(app)
+  keepFieldVisible(joinEl)
   joinEl.onsubmit = e => {
     e.preventDefault()
     const code = joinEl.querySelector<HTMLInputElement>('#room')!.value.trim()
     if (secretOk(code)) joinHandler(code)
     else setNotice(t('secretShort')) // minlength counts the characters as typed, dashes and spaces included
   }
+  // A typed or pasted code gets its dashes by itself (with or without them typed); the caret stays after the same letter.
+  const secretField = joinEl.querySelector<HTMLInputElement>('#room')!
+  secretField.addEventListener('input', () => {
+    const v = secretField.value
+    const f = formatSecret(v)
+    if (f === v) return
+    const before = v.slice(0, secretField.selectionStart ?? v.length).replace(/-/g, '').length
+    secretField.value = f
+    let n = 0
+    let pos = 0
+    while (pos < f.length && n < before) if (f[pos++] !== '-') n++
+    secretField.setSelectionRange(pos, pos)
+  })
   // 16 random characters = 80 bits: the room id and the key are derived from it, so it must not be guessable
   joinEl.querySelector<HTMLButtonElement>('#newRoom')!.onclick = () => joinHandler(generateSecret())
-  app.querySelector<HTMLButtonElement>('#leave')!.onclick = () => leaveHandler()
-  const copyBtn = app.querySelector<HTMLButtonElement>('#copyCode')!
-  copyBtn.onclick = async () => {
-    const done = await copyText(codeEl.textContent ?? '', () => getSelection()?.selectAllChildren(codeEl))
-    if (done) confirmCopied(copyBtn)
+  app.querySelector<HTMLButtonElement>('#leaveSettings')!.onclick = () => {
+    app.querySelector<HTMLDialogElement>('#settings')!.close()
+    leaveHandler()
   }
+  const copyCode = async (btn: HTMLButtonElement) => {
+    const done = await copyText(codeEl.textContent ?? '', () => getSelection()?.selectAllChildren(codeEl))
+    if (done) confirmCopied(btn)
+  }
+  const copyBtn = app.querySelector<HTMLButtonElement>('#copyCode')!
+  copyBtn.onclick = () => void copyCode(copyBtn)
   // The code as a QR image for a friend standing next to you: their camera app reads it as text to paste into Join.
   // Drawn here, on the phone (the secret never goes to a QR service); the encoder loads only when the button is tapped.
   const qrBtn = app.querySelector<HTMLButtonElement>('#qrCode')!
@@ -174,14 +195,23 @@ export function mountUi() {
     qr.make()
     qrEl.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true })
     app.querySelector('#qrText')!.textContent = code
+    fillCheck(app.querySelector<HTMLElement>('#qrCheck')!, checkCode)
+    app.querySelector('#qrCheck')!.append(':')
     qrSheet.showModal()
     qrSheet.focus()
   }
   const sayInput = sayEl.querySelector<HTMLInputElement>('#say')!
+  // Send is quiet while there is nothing but spaces (:placeholder-shown would count them as text)
+  const markEmpty = () => sayEl.classList.toggle('blank', !sayInput.value.trim())
+  sayInput.addEventListener('input', markEmpty)
+  markEmpty()
   sayEl.onsubmit = e => {
     e.preventDefault()
     const text = sayInput.value.trim()
-    if (text && sayHandler(text)) sayInput.value = ''
+    if (text && sayHandler(text)) {
+      sayInput.value = ''
+      markEmpty()
+    }
     sayInput.focus() // keeps the keyboard up for the next message
   }
   const settingsEl = app.querySelector<HTMLDialogElement>('#settings')!
@@ -261,21 +291,52 @@ export function setRoomHandler(join: (code: string) => void, leave: () => void) 
   leaveHandler = leave
 }
 
-/** Outside a room (code = '') only the join form is shown; inside, the room header and feed. */
-export function setRoomView(code: string) {
-  const inRoom = !!code
-  codeEl.textContent = code
-  if (!inRoom) qrEl.closest('dialog')?.close() // the code of a room that was left must not stay on the screen
-  joinEl.hidden = inRoom
-  for (const e of [roomEl, feedEl, sayEl]) e.hidden = !inRoom
-  if (inRoom) joinEl.querySelector<HTMLInputElement>('#room')!.blur()
+/**
+ * The code in the header: a generated secret is four groups on one line; the dashes stay in the text but take no room
+ * (copying and the QR still get the whole secret). Any other secret just wraps.
+ */
+let lastCode = ''
+function showCode(code: string) {
+  if (code) lastCode = code
+  codeEl.replaceChildren()
+  const groups = /^[^-\s]+(-[^-\s]+){3}$/.test(code) ? code.split('-') : null
+  codeEl.classList.toggle('plain', !groups)
+  if (!groups) return void (codeEl.textContent = code)
+  for (const [i, g] of groups.entries()) {
+    if (i) {
+      const sep = Object.assign(document.createElement('span'), { className: 'sep', textContent: '-' })
+      sep.setAttribute('aria-hidden', 'true')
+      codeEl.append(sep)
+    }
+    codeEl.append(Object.assign(document.createElement('span'), { className: 'g', textContent: g }))
+  }
 }
 
+/** Outside a room (code = '') the name and the join form are shown; inside, the room code and the status in the bar, and the feed. */
+export function setRoomView(code: string) {
+  const inRoom = !!code
+  showCode(formatSecret(code))
+  if (!inRoom) qrEl.closest('dialog')?.close() // the code of a room that was left must not stay on the screen
+  barEl.classList.toggle('in-room', inRoom)
+  joinEl.hidden = inRoom
+  barEl.querySelector<HTMLElement>('h1')!.hidden = inRoom
+  for (const id of ['#copyCode', '#qrCode', '#roomStatus']) barEl.querySelector<HTMLElement>(id)!.hidden = !inRoom
+  for (const e of [feedEl, sayEl]) e.hidden = !inRoom
+  app().querySelector<HTMLElement>('#leaveSettings')!.hidden = !inRoom
+  const field = joinEl.querySelector<HTMLInputElement>('#room')!
+  if (inRoom) field.blur()
+  else if (lastCode) field.value = lastCode // left by mistake before sharing it: the secret is not lost
+}
+const app = () => document.querySelector<HTMLElement>('#app')!
+
 /**
- * "Scan QR" and "From photo" on the join screen: camera() takes a photo, album() lets the user pick one; each and returns the room secret in it, or null (cancelled, nothing
- * found). A found secret is put in the field and the room is joined at once.
+ * "Scan QR" and "From photo" on the join screen: camera() takes a photo, album() lets the user pick one; each returns the room secret in the picture, null (no secret found: the notice says so) or
+ * undefined (the user cancelled: nothing is said). A found secret is put in the field and the room is joined at once.
  */
-export function setScanHandlers(camera: () => Promise<string | null>, album: () => Promise<string | null>) {
+export function setScanHandlers(
+  camera: () => Promise<string | null | undefined>,
+  album: () => Promise<string | null | undefined>,
+) {
   for (const [id, scan] of [
     ['#scanQr', camera],
     ['#scanAlbum', album],
@@ -290,7 +351,7 @@ export function setScanHandlers(camera: () => Promise<string | null>, album: () 
           document.querySelector<HTMLInputElement>('#room')!.value = secret
           setNotice('')
           joinHandler(secret)
-        } else setNotice(t('scanNone'))
+        } else if (secret === null) setNotice(t('scanNone'))
       } catch (e) {
         console.warn('scan failed', e)
       } finally {
@@ -300,18 +361,17 @@ export function setScanHandlers(camera: () => Promise<string | null>, album: () 
   }
 }
 
-/** The button says "Copied" for a moment (an icon button shows a check mark). */
+/** The button says "Copied" for a moment (the code button shows a check mark instead of its icon). */
 function confirmCopied(btn: HTMLButtonElement) {
-  const before = btn.innerHTML
-  const text = btn.classList.contains('icon-btn') ? null : btn.textContent
-  if (text === null) btn.innerHTML = ICON_CHECK
+  if (btn.dataset.copied) return // a second tap while "copied" shows must not save the swapped content as the original
+  btn.dataset.copied = '1'
+  const icon = btn.querySelector<HTMLElement>('.code-ico')
+  const before = (icon ?? btn).innerHTML
+  if (icon) icon.innerHTML = ICON_CHECK
   else btn.textContent = t('copied')
-  btn.setAttribute('aria-label', t('copied'))
   setTimeout(() => {
-    if (text === null) btn.innerHTML = before
-    else btn.textContent = t('copy')
-    btn.removeAttribute('aria-label')
-    if (text === null) btn.setAttribute('aria-label', t('copy'))
+    ;(icon ?? btn).innerHTML = before
+    delete btn.dataset.copied
   }, 1500)
 }
 
@@ -326,6 +386,12 @@ async function copyText(text: string, select: () => void): Promise<boolean> {
     return true
   } catch {
     select()
+    // the selection is not always the text as it is (the room code is drawn in two lines): the clipboard gets the text itself
+    const own = (e: ClipboardEvent) => {
+      e.clipboardData?.setData('text/plain', text)
+      e.preventDefault()
+    }
+    document.addEventListener('copy', own, { once: true })
     try {
       const done = document.execCommand('copy')
       if (done) {
@@ -334,6 +400,7 @@ async function copyText(text: string, select: () => void): Promise<boolean> {
       }
       return done
     } catch {
+      document.removeEventListener('copy', own)
       return false
     }
   }
@@ -358,7 +425,19 @@ export function setNotice(text: string) {
   if (text && (getServer() || getKey())) openAdvanced() // the problem may be the server or the key typed there
 }
 
-export function setStatus(kind: Status, text: string) {
-  statusEl.className = `status status-${kind}`
-  statusEl.textContent = text
+/** The dot shows the state (kind); the line under the bar: why (text), then the check code. */
+export function setStatus(kind: Status, text: string, check = '') {
+  barEl.dataset.kind = kind
+  checkCode = check
+  if (statusEl.textContent !== text) statusEl.textContent = text
+  fillCheck(document.querySelector<HTMLElement>('#roomCheck')!, check)
+}
+let checkCode = ''
+
+/** "check TTJN" / "код TTJN": the word quiet, the code in white mono (the wording comes from the translation). */
+function fillCheck(target: HTMLElement, code: string) {
+  target.replaceChildren()
+  if (!code) return
+  const [before, after] = t('check', { code: '\u0001' }).split('\u0001')
+  target.append(before, Object.assign(document.createElement('b'), { textContent: code }), after ?? '')
 }

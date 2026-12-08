@@ -1,6 +1,15 @@
 // Run: bun run test from the repo root. Uses fewer PBKDF2 rounds except for the one real-parameter check.
 import { expect, test } from 'vitest'
-import { ROUNDS, cryptoInfo, deriveRoom, generateSecret, normalizeSecret, pbkdf2, secretOk } from '../src/room/crypto'
+import {
+  ROUNDS,
+  cryptoInfo,
+  deriveRoom,
+  formatSecret,
+  generateSecret,
+  normalizeSecret,
+  pbkdf2,
+  secretOk,
+} from '../src/room/crypto'
 
 const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()
 
@@ -13,6 +22,16 @@ test('room crypto', async () => {
   ok(
     normalizeSecret('Мой  ОБЩИЙ пароль 2026') === 'мой общий пароль 2026',
     'a phrase with other characters: case and spacing do not matter',
+  )
+  ok(
+    formatSecret('k7m2qx9rabcd1234') === 'K7M2-QX9R-ABCD-1234' && formatSecret(s) === s,
+    'a code gets its dashes, with or without them typed',
+  )
+  ok(formatSecret('k7m2-qx') === 'K7M2-QX' && formatSecret('') === '', 'a part of a code stays a part')
+  ok(formatSecret('my phrase 123') === 'my phrase 123' && formatSecret('Мой пароль') === 'Мой пароль', 'a phrase stays as typed')
+  ok(
+    normalizeSecret(formatSecret('k7m2qx9rabcd1234')) === normalizeSecret('k7m2qx9rabcd1234'),
+    'the grouping does not change the secret',
   )
   ok(!secretOk('short') && secretOk('a longer phrase'), 'minimum length')
 

@@ -54,7 +54,7 @@ export function holdTooltips(root: HTMLElement, holdMs = 400) {
     tip = null
   }
   root.addEventListener('pointerdown', e => {
-    const btn = (e.target as Element).closest<HTMLElement>('.icon-btn')
+    const btn = (e.target as Element).closest<HTMLElement>('.tool')
     if (!btn) return
     shown = false
     timer = window.setTimeout(() => {
@@ -67,20 +67,36 @@ export function holdTooltips(root: HTMLElement, holdMs = 400) {
       const r = btn.getBoundingClientRect()
       const half = 60 // keeps a long label inside the screen
       tip.style.left = `${Math.min(Math.max(r.left + r.width / 2, half), window.innerWidth - half)}px`
-      tip.style.top = `${r.top - 6}px`
+      // the page starts right under the host's header: a button at the top has no room above it for the bubble
+      const below = r.top < 48
+      tip.classList.toggle('below', below)
+      tip.style.top = `${below ? r.bottom + 6 : r.top - 6}px`
       document.body.append(tip)
     }, holdMs)
   })
   for (const type of ['pointerup', 'pointercancel', 'pointerleave']) root.addEventListener(type, hide, true)
-  root.addEventListener('contextmenu', e => (e.target as Element).closest('.icon-btn') && e.preventDefault())
+  root.addEventListener('contextmenu', e => (e.target as Element).closest('.tool') && e.preventDefault())
   root.addEventListener(
     'click',
     e => {
-      if (!shown || !(e.target as Element).closest('.icon-btn')) return
+      if (!shown || !(e.target as Element).closest('.tool')) return
       shown = false
       e.stopPropagation()
       e.preventDefault()
     },
     true,
   )
+}
+
+/**
+ * A field in a scrolling form must stay in view when the keyboard opens: it covers the lower part, and the form
+ * is then shorter than its content. The field is scrolled to the middle once the viewport has its new size.
+ */
+export function keepFieldVisible(form: HTMLElement) {
+  const show = () => {
+    const a = document.activeElement
+    if (a instanceof HTMLInputElement && form.contains(a)) a.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  }
+  form.addEventListener('focusin', () => setTimeout(show, 300))
+  window.visualViewport?.addEventListener('resize', show)
 }

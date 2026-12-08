@@ -7,11 +7,15 @@ import { closeOnBackdrop, el } from './dom'
 const ICON_TRASH =
   '<svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M9 3h6l1 2h4v2H4V5h4l1-2Zm-3 6h12l-1 11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L6 9Z"/></svg>'
 
+/** The X of a dialog header (a 48 px touch target, like the tools in the bar). */
+export const ICON_CLOSE =
+  '<svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true"><path fill="currentColor" d="m6.4 5 5.6 5.6L17.6 5 19 6.4 13.4 12l5.6 5.6-1.4 1.4-5.6-5.6L6.4 19 5 17.6l5.6-5.6L5 6.4 6.4 5Z"/></svg>'
+
 /** The speech model dialog (the markup; mountModels wires it). */
 export const SHEET_HTML = `<dialog id="sheet" class="sheet" aria-labelledby="sheetTitle" tabindex="-1"><div class="sheet-body">
         <div class="sheet-head">
           <h2 id="sheetTitle" data-i18n="speechTitle"></h2>
-          <button id="sheetClose" type="button" class="ghost small" data-i18n="done"></button>
+          <button id="sheetClose" type="button" class="tool" data-i18n-aria="close">${ICON_CLOSE}</button>
         </div>
         <p class="sub" data-i18n="speechSub"></p>
         <div id="welcome" class="welcome" hidden></div>

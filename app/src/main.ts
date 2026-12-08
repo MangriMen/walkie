@@ -74,11 +74,11 @@ setRoomHandler(room.submit, () => void room.join(''))
 setScanHandlers(
   async () => {
     const photo = await bridge.captureImageFromCamera()
-    return photo ? scanPhoto(photo.mimeType, photo.base64) : null
+    return photo ? scanPhoto(photo.mimeType, photo.base64) : undefined
   },
   async () => {
     const photo = await bridge.pickImageFromAlbum() // a screenshot of the QR code sent by a friend
-    return photo ? scanPhoto(photo.mimeType, photo.base64) : null
+    return photo ? scanPhoto(photo.mimeType, photo.base64) : undefined
   },
 )
 setSayHandler(text => room.say(text, true)) // typing instead of talking; offline: false, the text stays in the field

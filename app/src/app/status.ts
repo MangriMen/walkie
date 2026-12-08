@@ -39,7 +39,9 @@ export function createStatus(d: StatusDeps) {
   /** " · crypto: slow (4.2 s)" only when the key derivation fell back to the slow JS path; the normal case is not worth a line. */
   function cryptoLine(): string {
     const info = cryptoInfo()
-    return info && info.path !== 'fast' ? ` · ${t('crypto', { path: t('cryptoSlow') })} (${secondsText(info.ms)})` : ''
+    return info && info.path !== 'fast' && info.ms >= 3000
+      ? `${t('crypto', { path: t('cryptoSlow') })} (${secondsText(info.ms)})`
+      : ''
   }
 
   /** The phone status line (outside a room: the notice under the join form). */
@@ -47,14 +49,16 @@ export function createStatus(d: StatusDeps) {
     const { room, conn, error, joinNotice, roomLabel, members } = state
     if (!room) return setNotice(msg(joinNotice || error))
     const phase = d.phase()
-    if (phase === 'rec') setStatus('listening', t('recording'))
-    else if (phase === 'stt') setStatus('connecting', t('transcribing'))
-    else if (error) setStatus('error', msg(error))
-    else if (conn === 'ok' && limitNow()) setStatus('error', tr(limitNow()))
+    const check = roomLabel === '…' ? '' : roomLabel // '…' = the key is still being derived
+    // The dot says the state; the line under the code says why, when there is something to say.
+    if (phase === 'rec') setStatus('listening', t('recording'), check)
+    else if (phase === 'stt') setStatus('connecting', t('transcribing'), check)
+    else if (error) setStatus('error', msg(error), check)
+    else if (conn === 'ok' && limitNow()) setStatus('error', tr(limitNow()), check)
     else if (conn === 'ok')
-      setStatus('paused', `${t('connected', { code: roomLabel })}${members === 1 ? t('onlyYou') : ''}${cryptoLine()}`)
-    else if (conn === 'connecting') setStatus('connecting', t('connecting'))
-    else setStatus('error', msg(conn) || t('reconnecting'))
+      setStatus('paused', [members === 1 ? t('onlyYou') : '', cryptoLine()].filter(Boolean).join(' · '), check)
+    else if (conn === 'connecting') setStatus('connecting', t('connecting'), check)
+    else setStatus('error', msg(conn) || t('reconnecting'), check)
   }
 
   /** Redraws the phone status and the glasses header, keeping the header note. */

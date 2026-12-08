@@ -8,7 +8,11 @@ export function setFeed(msgs: { uid: number; name: string; text: string; ts: num
   feedEl ??= document.querySelector<HTMLElement>('#feed')!
   const stick = feedEl.scrollHeight - feedEl.scrollTop - feedEl.clientHeight < 40
   feedEl.replaceChildren()
-  if (!msgs.length) feedEl.append(el('div', 'empty', t('emptyFeed')))
+  if (!msgs.length) {
+    const empty = el('div', 'empty')
+    empty.append(el('p', '', t('emptyFeed')))
+    feedEl.append(empty)
+  }
   let prev: (typeof msgs)[number] | undefined
   for (const m of msgs) {
     const mine = m.uid === myUid

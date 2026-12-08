@@ -55,6 +55,17 @@ export function normalizeSecret(input: string): string {
 
 export const secretOk = (input: string) => Array.from(normalizeSecret(input)).length >= MIN_SECRET
 
+/** The secret as it is shown and typed: a code (letters, digits, dashes, no spaces) is upper-cased and grouped by four
+ *  with dashes, with or without dashes typed; the same secret to normalizeSecret. A phrase or an empty text stays as is. */
+export function formatSecret(input: string): string {
+  const s = input.trim()
+  if (!/^[A-Za-z0-9-]+$/.test(s)) return input
+  return s
+    .toUpperCase()
+    .replace(/-/g, '')
+    .replace(/(.{4})(?=.)/g, '$1-')
+}
+
 /** A new random secret: 16 Crockford base32 characters (80 bits), shown as XXXX-XXXX-XXXX-XXXX. */
 export function generateSecret(): string {
   const b = randomBytes(16)

@@ -13,7 +13,7 @@ vi.doMock('../src/ui', () => ({
   setProgress() {},
   setSpeechHandler() {},
   setNotice: (s: string) => lines.push(`notice:${s}`),
-  setStatus: (k: string, s: string) => lines.push(`${k}:${s}`),
+  setStatus: (k: string, s: string, c = '') => lines.push(`${k}:${s}:${c}`),
 }))
 const { createStatus } = await import('../src/app/status')
 const { state } = await import('../src/app/state')
@@ -52,5 +52,18 @@ test('glasses header per state', () => {
   ok(lines[0]?.startsWith('listening'), 'a recording overrides an error on the phone')
   phase = 'idle'
   status.update()
-  ok(lines[1] === 'error:boom', 'an error is shown when idle')
+  ok(lines[1] === 'error:boom:ABCD', 'an error is shown when idle')
+
+  Object.assign(state, { error: '', conn: 'ok', members: 2 })
+  lines.length = 0
+  status.update()
+  ok(lines[0] === 'paused::ABCD', 'connected: the dot says it, the line has only the check code')
+  state.members = 1
+  lines.length = 0
+  status.update()
+  ok(lines[0] === 'paused:only you here:ABCD', 'alone: the line says so')
+  state.roomLabel = '…'
+  lines.length = 0
+  status.update()
+  ok(lines[0] === 'paused:only you here:', 'no check code while the key is being derived')
 })
