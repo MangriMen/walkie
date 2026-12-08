@@ -56,6 +56,8 @@ export function createDisplay(
   let pageDirty = false // the body must be written although a history page is open (a page flip)
   let pending = 0 // messages that came while a history page was open
   let lastNewest: RelayMsg | undefined // the newest message at the last redraw: the history position is kept relative to it
+  let hidden = false // the body is blank, the header counts the new messages
+  let unread = 0 // messages that came while the text was hidden
   let limit = BODY_BYTES
   let writeDone = 0
   let flipAt = 0
@@ -120,6 +122,16 @@ export function createDisplay(
     renderTimer = window.setTimeout(() => {
       renderTimer = null
       const all = rows()
+      if (hidden) {
+        const at = lastNewest ? feed.lastIndexOf(lastNewest) : -1
+        if (at >= 0) unread += feed.length - 1 - at
+        lastNewest = feed[feed.length - 1]
+        const note = t(unread ? 'hiddenNew' : 'hiddenNone', { n: unread })
+        write('head', withRight(`${header()} · ${note}`, corner()))
+        write('body', ' ')
+        pageDirty = false
+        return
+      }
       if (top >= 0) {
         // A new message pushes everything older down by its rows: keep the page where the reader left it.
         const at = lastNewest ? feed.lastIndexOf(lastNewest) : -1
@@ -160,6 +172,7 @@ export function createDisplay(
      * `newer`. On the live page every swipe is such an event, there is nothing to scroll there.
      */
     edge(dir: 'older' | 'newer') {
+      if (hidden) return
       const now = performance.now()
       if (now - writeDone < IGNORE_AFTER_WRITE || now - flipAt < FLIP_PAUSE) return
       const all = rows()
@@ -192,6 +205,15 @@ export function createDisplay(
     },
     /** Back to the live page (a new recording starts). */
     follow,
+    hidden: () => hidden,
+    /** Hides the text (the header stays and counts the new messages) or shows the live page again. */
+    setHidden(v: boolean) {
+      if (v === hidden) return
+      hidden = v
+      unread = 0
+      lastText.body = '' // the body is written again whichever way
+      follow()
+    },
   }
 }
 

@@ -26,6 +26,7 @@ function rig() {
     tap: () => void log.push('tap'),
     live: () => void log.push('live'),
     cancelRecording: () => void log.push('cancel'),
+    toggleText: () => void log.push('toggle'),
     edge: d => void log.push(`edge ${d}`),
     background: () => void log.push('background'),
     foreground: () => void log.push('foreground'),
@@ -51,6 +52,19 @@ test('a tap arrives with an empty eventType (zero is not sent): sysEvent or text
   const c = rig()
   c.send({ sysEvent: { eventType: T.CLICK_EVENT } })
   expect(c.log).toEqual(['tap'])
+})
+
+test('the hide menu item toggles the text', () => {
+  const { send, log } = rig()
+  send({ menuItemClickEvent: { itemID: 3 } })
+  expect(log).toEqual(['toggle'])
+})
+
+test('a long press toggles the text, its release does nothing', () => {
+  const { send, log } = rig()
+  send({ sysEvent: { eventType: T.LONG_PRESS_EVENT } })
+  send({ sysEvent: { eventType: T.LONG_PRESS_RELEASE_EVENT } })
+  expect(log).toEqual(['toggle'])
 })
 
 test('an event with no envelope at all does nothing', () => {

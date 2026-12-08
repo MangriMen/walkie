@@ -3,10 +3,12 @@ import { t } from '../shared/i18n'
 
 const MENU_LIVE = 1
 const MENU_CANCEL = 2
+const MENU_HIDE = 3
 /** The glasses menu (tap, then long press), labelled in the current language. */
 export const glassesMenu = () => [
   { id: MENU_LIVE, name: t('menuLive') },
   { id: MENU_CANCEL, name: t('menuCancel') },
+  { id: MENU_HIDE, name: t('menuHide') },
 ]
 
 /** What the app does for each thing the glasses report. */
@@ -18,6 +20,8 @@ interface GlassesActions {
   live(): void
   /** Menu: drop the recording. */
   cancelRecording(): void
+  /** Menu or long press: hide the text (the header stays and counts new messages) or show it again. */
+  toggleText(): void
   /** The reader hit the end of the text: `older` = down the rows (newest first), `newer` = up. */
   edge(dir: 'older' | 'newer'): void
   background(): void
@@ -60,11 +64,14 @@ export function routeGlassesEvents(bridge: EvenAppBridge, a: GlassesActions): ()
     const menuId = event.menuItemClickEvent?.itemID
     if (menuId === MENU_LIVE) return a.live()
     if (menuId === MENU_CANCEL) return a.cancelRecording()
+    if (menuId === MENU_HIDE) return a.toggleText()
 
     if (sysType === OsEventTypeList.DOUBLE_CLICK_EVENT || textType === OsEventTypeList.DOUBLE_CLICK_EVENT) {
       bridge.shutDownPageContainer(1)
       return
     }
+    // Press and hold on the right temple (the left one belongs to Even AI): hide or show the text. Only the start of the press counts, the release is not needed.
+    if (sysType === OsEventTypeList.LONG_PRESS_EVENT || textType === OsEventTypeList.LONG_PRESS_EVENT) return a.toggleText()
     if (sysType === OsEventTypeList.CLICK_EVENT || textType === OsEventTypeList.CLICK_EVENT) return a.tap()
 
     // Swipe on the temple: the firmware scrolls the page itself and sends these events only when the reader hits the

@@ -39,7 +39,8 @@ You need G2 glasses, the Even app on your phone and a network connection.
 |---|---|
 | Tap | start recording; tap again to send (at most 2 minutes) |
 | Swipe | scroll through older messages |
-| Tap, then long press | menu: *Latest messages*, *Cancel recording* |
+| Tap, then long press | menu: *Latest messages*, *Cancel recording*, *Hide / show text* |
+| Long press (right temple) | hide the text, leaving the header with a count of new messages; again to show it |
 | Double tap | exit |
 
 Long text goes out as several messages of at most 500 characters. Interface language (English, Russian) and 12/24-hour time are in the phone menu.

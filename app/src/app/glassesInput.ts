@@ -41,7 +41,11 @@ export function listenToGlasses(d: GlassesInputDeps): () => void {
   return routeGlassesEvents(d.bridge, {
     pcm: data => recognizer.client?.sendPcm(data),
     tap,
-    live: () => display.follow(),
+    live() {
+      display.setHidden(false)
+      display.follow()
+    },
+    toggleText: () => display.setHidden(!display.hidden()),
     cancelRecording() {
       ptt.cancel()
       status.set({ note: t('recCancelled') })
