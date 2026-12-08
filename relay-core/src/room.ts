@@ -17,6 +17,7 @@ import {
   PING,
   PONG,
   errorFrame,
+  limitFrame,
   membersFrame,
   wire,
 } from './protocol.ts'
@@ -108,10 +109,21 @@ function join(att: Att, data: Record<string, unknown>, ctx: Ctx): Result {
   const backlog = ctx.store.since(last, ctx.limits.history)
   const truncated = backlog.length > 0 && backlog[0].id > last + 1 // messages between lastSeenId and the backlog are gone
   const members = ctx.others + 1
+  // A limit already reached is told at once, so the app can warn before anyone records or types a message.
+  const day = utcDay(ctx.now)
+  const limit =
+    ctx.store.dayCount(day) >= ctx.limits.maxRoomMsgsDay
+      ? ERR_ROOM_LIMIT
+      : att.left !== undefined && att.day === day && att.left <= 0
+        ? IP_DAY_LIMIT
+        : ''
   return {
     att: { ...att, joined: true, uid }, // tokens are kept: a join is not a refill
     joined: true,
-    self: [{ type: 'joined', room: ctx.room, epoch, members, ...(truncated ? { truncated: true } : {}) }, ...backlog.map(wire)],
+    self: [
+      { type: 'joined', room: ctx.room, epoch, members, ...(truncated ? { truncated: true } : {}), ...(limit ? { limit } : {}) },
+      ...backlog.map(wire),
+    ],
     all: [],
     others: [membersFrame(members)],
   }
@@ -135,5 +147,10 @@ function say(att: Att, data: Record<string, unknown>, ctx: Ctx): Result {
   }
   store.countDay(day)
   const m: StoredMsg = store.append(att.uid, c, Math.floor(now / 1000), cid)
-  return { att: next, self: [], all: [wire(m)] }
+  // The message that used up a budget says so, so the next one is not recorded in vain: the room's budget to everyone,
+  // the sender's own address budget to the sender only.
+  const all: object[] = [wire(m)]
+  if (store.dayCount(day) >= limits.maxRoomMsgsDay) all.push(limitFrame(ERR_ROOM_LIMIT))
+  const self = next.left !== undefined && next.day === day && next.left <= 0 ? [limitFrame(IP_DAY_LIMIT)] : []
+  return { att: next, self, all }
 }

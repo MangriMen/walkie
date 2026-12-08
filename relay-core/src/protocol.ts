@@ -103,3 +103,7 @@ export const wire = (m: StoredMsg) => ({
 export const membersFrame = (members: number) => ({ type: 'members', members })
 
 export const errorFrame = (message: string) => ({ type: 'error', message })
+/** A daily budget is used up (sent after the last message it allowed; `joined` carries it as `limit`): nothing more goes through today. */
+export const limitFrame = (message: string) => ({ type: 'limit', message })
+/** The refusals that last until the UTC day ends. */
+export const LIMIT_MESSAGES: readonly string[] = [ERR_ROOM_LIMIT, IP_DAY_LIMIT]

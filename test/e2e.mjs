@@ -149,14 +149,20 @@ if (only === 'budget') {
   await B.next()
   let sent = 0
   let why
+  let sawLimit = false
   for (let i = 1; i <= want && !why; i++) {
     B.send({ type: 'say', c: payload(40 + i), cid: i })
-    const m = await B.next()
+    let m = await B.next()
+    while (m?.type === 'limit') {
+      sawLimit = m.message === LIMIT // told with the last message the budget allowed
+      m = await B.next()
+    }
     if (m?.type === 'msg') sent++
     else why = m?.message
     await sleep(550) // under the per-connection rate (2/s)
   }
   ok(sent === want - 2 && why === LIMIT, `budget shared across rooms and sockets: ${sent} + 2 of ${want}, then "${why}"`)
+  ok(sawLimit, 'the last allowed message is followed by a limit frame')
   B.send('{"type":"ping"}')
   ok((await B.next())?.type === 'pong', 'the refused socket stays open')
   const C = await open(room())

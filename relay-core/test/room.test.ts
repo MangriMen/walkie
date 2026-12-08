@@ -198,3 +198,36 @@ test('per-IP budget: the core spends `left` and counts `pend`; the adapter syncs
   }
   ok(sent >= 50 && sent <= 50 + 2 * BUDGET_SYNC, `two sockets of one IP: ${sent} sent of a budget of 50 (+ at most a batch each)`)
 })
+
+test('a reached limit is announced: with the last message, and in joined', () => {
+  const limits: Limits = { ...DEFAULT_LIMITS, maxRoomMsgsDay: 2, sayBurst: 100 }
+  const store = new MemoryStore(100)
+  const a = conn(store, limits)
+  a.send({ type: 'join', room: ROOM, uid: 1 })
+  ok(
+    !a.send({ type: 'say', c: C }).all.some(m => (m as { type: string }).type === 'limit'),
+    'no limit frame before the budget is used up',
+  )
+  const last = a.send({ type: 'say', c: C })
+  const frame = last.all.find(m => (m as { type: string }).type === 'limit') as { message?: string } | undefined
+  ok(frame?.message === 'room limit reached for today', 'the message that used the budget up says so, to everyone')
+  const late = conn(store, limits)
+  ok(
+    type(late.send({ type: 'join', room: ROOM, uid: 2 }), 'joined')?.limit === 'room limit reached for today',
+    'joined carries the limit',
+  )
+  const fresh = conn(new MemoryStore(100), limits)
+  ok(type(fresh.send({ type: 'join', room: ROOM, uid: 3 }), 'joined')?.limit === undefined, 'no limit, no field')
+})
+
+test("the sender's own address budget is announced to the sender only", () => {
+  const limits: Limits = { ...DEFAULT_LIMITS, sayBurst: 100 }
+  const a = conn(new MemoryStore(100), limits, T0, { left: 1, day: utcDay(T0) })
+  a.send({ type: 'join', room: ROOM, uid: 1 })
+  const r = a.send({ type: 'say', c: C })
+  ok(
+    r.self.some(m => (m as { type: string }).type === 'limit'),
+    'self gets the limit frame',
+  )
+  ok(!r.all.some(m => (m as { type: string }).type === 'limit'), 'the others do not')
+})
