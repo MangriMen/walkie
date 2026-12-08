@@ -2,13 +2,13 @@
 export function injectStyles() {
   const css = `
     /* Even Hub phone-side tokens (design-guidelines): dark palette, yellow accent, 4/8 px grid. No glasses green here. */
-    :root { color-scheme: dark; --bg:#111111; --surface:#1A1A1A; --field:rgba(255,255,255,0.08); --line:rgba(255,255,255,0.12);
+    :root { color-scheme: dark; interpolate-size: allow-keywords; --bg:#111111; --surface:#1A1A1A; --field:rgba(255,255,255,0.08); --line:rgba(255,255,255,0.12);
       --text:#FFFFFF; --dim:#9A9A9A; --accent:#FEF991; --on-accent:#232323; --red:#FF453A;
       --r:12px; --h:48px; --h-sm:40px; }
     * { box-sizing: border-box; }
     html, body { margin: 0; height: 100%; background: var(--bg); color: var(--text);
       font: 400 16px/1.4 'FK Grotesk Neue', -apple-system, BlinkMacSystemFont, 'Helvetica Neue', system-ui, sans-serif; letter-spacing: -0.01em;
-      touch-action: manipulation; -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
+      touch-action: manipulation; -webkit-tap-highlight-color: transparent; -webkit-text-size-adjust: 100%; overscroll-behavior: none; }
     #app { height: 100%; }
     [hidden] { display: none !important; }
     .app { display: flex; flex-direction: column; gap: 16px; height: 100%; max-width: 640px; margin: 0 auto;
@@ -26,7 +26,13 @@ export function injectStyles() {
     .qr svg { width: 100%; height: auto; display: block; }
     .qr-code { margin: 0; text-align: center; font: 500 14px/1.4 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.06em; color: var(--text); }
     .adv summary { display: flex; align-items: center; min-height: var(--h-sm); font-size: 13px; color: var(--dim); cursor: pointer; }
-    .adv[open] summary { margin-bottom: 12px; }
+    .adv summary { gap: 8px; list-style: none; user-select: none; }
+    .adv summary::-webkit-details-marker { display: none; }
+    .adv summary::before { content: ''; width: 6px; height: 6px; margin: 0 4px 0 2px; border-right: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg); transition: transform 0.2s ease; }
+    .adv[open] summary::before { transform: rotate(45deg); }
+    .adv summary + * { margin-top: 12px; }
+    .adv::details-content { block-size: 0; overflow: clip; transition: block-size 0.2s ease, content-visibility 0.2s allow-discrete; }
+    .adv[open]::details-content { block-size: auto; }
     .adv input { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; }
     .adv input + label { margin-top: 12px; }
     .adv textarea { display: block; width: 100%; margin: 0 0 8px; padding: 8px 12px; border: 0; border-radius: var(--r); background: var(--field); color: var(--text); font: 12px/1.4 ui-monospace, 'SF Mono', Menlo, monospace; resize: none; }
@@ -43,7 +49,7 @@ export function injectStyles() {
     .status-error { color: var(--red); }
     .status-error::before { background: var(--red); }
     @keyframes blink { 50% { opacity: 0.25; } }
-    @media (prefers-reduced-motion: reduce) { .status-listening::before { animation: none; } .bar-fill { transition: none; } }
+    @media (prefers-reduced-motion: reduce) { .status-listening::before { animation: none; } .bar-fill, .sheet, .sheet::backdrop, .adv summary::before, .adv::details-content { transition: none; } }
 
     /* one button shape: 12 px corners; 48 px tall (36 px "small"); primary = accent, ghost = outline, chip = field */
     button { font: inherit; font-weight: 500; min-height: var(--h); padding: 0 20px; border-radius: var(--r); border: 0;
@@ -90,6 +96,12 @@ export function injectStyles() {
       border-radius: 24px 24px 0 0; background: var(--bg); color: var(--text); max-height: 85vh; overflow: auto; }
     .sheet:focus { outline: none; }
     .sheet::backdrop { background: rgba(0,0,0,0.6); }
+    /* a sheet slides up and the page dims; closing plays it backwards */
+    .sheet { transform: translateY(100%); transition: transform 0.25s ease, overlay 0.25s allow-discrete, display 0.25s allow-discrete; }
+    .sheet[open] { transform: none; }
+    .sheet::backdrop { background: transparent; transition: background-color 0.25s ease, overlay 0.25s allow-discrete, display 0.25s allow-discrete; }
+    .sheet[open]::backdrop { background: rgba(0,0,0,0.6); }
+    @starting-style { .sheet[open] { transform: translateY(100%); } .sheet[open]::backdrop { background: transparent; } }
     .sheet-head { display: flex; align-items: center; justify-content: space-between; }
     .sheet h2 { margin: 0; font-size: 18px; font-weight: 500; letter-spacing: -0.01em; }
     .sub { margin: 4px 0 16px; font-size: 13px; color: var(--dim); letter-spacing: 0; }
