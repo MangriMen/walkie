@@ -13,6 +13,7 @@ type Status = 'connecting' | 'listening' | 'paused' | 'error'
 
 let roomEl: HTMLElement
 let codeEl: HTMLElement
+let qrEl: HTMLElement
 let sayEl: HTMLFormElement
 let statusEl: HTMLElement
 let feedEl: HTMLElement
@@ -48,8 +49,10 @@ export function mountUi() {
           <div class="room-share">
             <button id="copyCode" type="button" class="ghost small" data-i18n="copy"></button>
             <button id="shareCode" type="button" class="ghost small" data-i18n="share" hidden></button>
+            <button id="qrCode" type="button" class="ghost small" aria-expanded="false" aria-controls="qrBox">QR</button>
           </div>
         </div>
+        <div id="qrBox" class="qr" role="img" data-i18n-aria="qrAria" hidden></div>
         <div class="room-bottom">
           <div id="status" class="status" role="status"></div>
           <button id="leave" type="button" class="ghost small" data-i18n="leave"></button>
@@ -148,6 +151,21 @@ export function mountUi() {
     shareBtn.hidden = false
     shareBtn.onclick = () => void navigator.share({ text: codeEl.textContent ?? '' }).catch(() => {}) // cancelling rejects
   }
+  // The code as a QR image for a friend standing next to you: their camera app reads it as text to paste into Join.
+  // Drawn here, on the phone (the secret never goes to a QR service); the encoder loads only when the button is tapped.
+  const qrBtn = app.querySelector<HTMLButtonElement>('#qrCode')!
+  const qrBox = (qrEl = app.querySelector<HTMLElement>('#qrBox')!)
+  qrBtn.onclick = async () => {
+    const open = qrBox.hidden
+    qrBtn.setAttribute('aria-expanded', String(open))
+    if (!open) return void (qrBox.hidden = true)
+    const { default: qrcode } = await import('qrcode-generator')
+    const qr = qrcode(0, 'M')
+    qr.addData(codeEl.textContent ?? '')
+    qr.make()
+    qrBox.innerHTML = qr.createSvgTag({ cellSize: 4, margin: 0, scalable: true })
+    qrBox.hidden = false
+  }
   const sayInput = sayEl.querySelector<HTMLInputElement>('#say')!
   sayEl.onsubmit = e => {
     e.preventDefault()
@@ -239,6 +257,7 @@ export function setRoomHandler(join: (code: string) => void, leave: () => void) 
 export function setRoomView(code: string) {
   const inRoom = !!code
   codeEl.textContent = code
+  qrEl.hidden = true // a code of another room must not stay on the screen
   joinEl.hidden = inRoom
   for (const e of [roomEl, feedEl, sayEl, footerEl]) e.hidden = !inRoom
   if (inRoom) joinEl.querySelector<HTMLInputElement>('#room')!.blur()

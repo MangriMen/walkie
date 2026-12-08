@@ -23,6 +23,8 @@ export function injectStyles() {
     .room-top { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px 12px; }
     .room-code { white-space: nowrap; font: 600 15px/1.3 ui-monospace, 'SF Mono', Menlo, monospace; letter-spacing: 0.06em; font-variant-numeric: tabular-nums; }
     .room-share { display: flex; gap: 8px; }
+    .qr { width: min(220px, 100%); margin: 0 auto; padding: 12px; box-sizing: border-box; border-radius: var(--r); background: #fff; line-height: 0; }
+    .qr svg { width: 100%; height: auto; display: block; }
     .adv summary { font-size: 13px; color: var(--dim); cursor: pointer; padding: 4px 0; }
     .adv[open] summary { margin-bottom: 12px; }
     .adv input { display: block; width: 100%; box-sizing: border-box; margin-top: 8px; }
