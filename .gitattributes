@@ -1,0 +1,8 @@
+# Text files are LF in the repo and in the working tree on every OS, so the formatter
+# (oxfmt expects LF) and shell scripts behave the same on Windows, macOS and Linux.
+* text=auto eol=lf
+
+*.png binary
+*.webp binary
+*.wasm binary
+*.ehpk binary
