@@ -69,7 +69,7 @@ vi.doMock('@/features/speech/lib/localStt', () => ({
 }))
 
 type Model = NonNullable<import('@/features/speech/lib/recognizer').ModelChoice['model']>
-/** The choice in the speech settings, handed to the recognizer as main.ts does. */
+/** The choice in the speech settings, handed to the recognizer as app/bootstrap.ts does. */
 const speech: { model: Model | null; whisperLang: string } = { model: null, whisperLang: '' }
 const { createRecognizer } = await import('@/features/speech/lib/recognizer')
 const { NOT_DOWNLOADED } = await import('@/features/speech/api/modelStore')

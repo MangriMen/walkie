@@ -29,7 +29,7 @@ interface Fake {
   onError(e: unknown, crashed?: boolean): void
 }
 const started: Fake[] = []
-/** The choice in the speech settings, handed to the recognizer as main.ts does. */
+/** The choice in the speech settings, handed to the recognizer as app/bootstrap.ts does. */
 type Model = NonNullable<import('./recognizer').ModelChoice['model']>
 const choice: { model: Model | null; whisperLang: string } = {
   model: null,

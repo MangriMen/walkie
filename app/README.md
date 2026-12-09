@@ -9,7 +9,7 @@ bun run build    # tsc --noEmit + vite build into dist/
 bun run check    # tsc (tests, oxlint and oxfmt run from the repo root: bun run check there covers everything)
 ```
 
-The wasm files (`src/platform/sherpa/asr.js|wasm`, not in git) are built as described in [wasm/README.md](../wasm/README.md). Tests (vitest) run from the repo root: `bunx vitest run app` (`features/room/test/relay-server.test.ts` starts server-node itself; `src/architecture.test.ts` enforces the import rules of `src/` below); the phone screen alone, in happy-dom: `bunx vitest run --project ui` (`src/app/ui/test/*.test.ts`, helpers in `src/app/ui/test/dom.ts`). Tests sit next to the code (`x.ts` + `x.test.ts`; two for one file get a suffix: `localStt.pcm.test.ts`); a test across several files of a module is in that module's `test/` folder, one across modules is in `app/test/`.
+The wasm files (`src/platform/sherpa/asr.js|wasm`, not in git) are built as described in [wasm/README.md](../wasm/README.md). Tests (vitest) run from the repo root: `bunx vitest run app` (`features/room/test/relay-server.test.ts` starts server-node itself; `src/architecture.test.ts` enforces the import rules of `src/` below); the phone screen alone, in happy-dom: `bunx vitest run --project ui` (`src/app/ui/test/*.test.ts`, helpers in `src/app/ui/test/dom.ts`). Tests sit next to the code (`x.ts` + `x.test.ts`; two for one file get a suffix: `localStt.pcm.test.ts`); a test across several files of a module is in that module's `test/` folder, one across modules is in `src/app/test/`.
 
 ## `src/`
 
