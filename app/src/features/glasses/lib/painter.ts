@@ -51,8 +51,10 @@ export function createPainter(
   /** How the feed changed since it was last seen; it is seen now. */
   function takeChange(): FeedChange {
     const { generation, added, list } = feed
-    const replaced = generation !== seen.generation || seen.added === 0
-    const fresh = replaced ? 0 : Math.min(added - seen.added, list.length)
+    const grew = added - seen.added
+    // An empty feed filled by a burst (2+) is a backlog; one message into an empty feed is a new message.
+    const replaced = generation !== seen.generation || (seen.added === 0 && grew > 1)
+    const fresh = replaced ? 0 : Math.min(grew, list.length)
     seen = { generation, added }
 
     return { replaced, fresh }

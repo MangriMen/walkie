@@ -250,6 +250,24 @@ describe('hidden text', () => {
     expect(head()).toBe('H · ● hidden · 1 new')
   })
 
+  test('the first message of a room counts as new like the rest (an empty feed is not a backlog)', async () => {
+    const feed = feedOf([])
+    const { d, head } = rig(feed)
+    d.schedule()
+    await settle()
+    d.setHidden(true)
+    await settle()
+    expect(head()).toBe('H · hidden')
+    feed.push(msg('first'))
+    d.schedule()
+    await settle(200)
+    expect(head()).toBe('H · ● hidden · 1 new')
+    feed.push(msg('second'))
+    d.schedule()
+    await settle(200)
+    expect(head()).toBe('H · ● hidden · 2 new')
+  })
+
   test('a new menu language (relabel) while hidden: everything is written again, the text stays hidden', async () => {
     const feed = feedOf([msg('one')])
     const { d, writes, body, head } = rig(feed)
