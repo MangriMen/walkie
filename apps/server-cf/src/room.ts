@@ -6,6 +6,7 @@ import { offeredProtocols } from 'walkie-relay-core/entry'
 import { budgetAtt, needsSync } from 'walkie-relay-core/gate'
 import {
   EMPTY_TTL_MS,
+  LIVE_SWEEP_MS,
   type Limits,
   isStale,
   maxSockets,
@@ -106,8 +107,8 @@ export class Room extends DurableObject<Env> {
       await sync(this.env, ws, next)
     }
 
-    if (res.joined && (await this.ctx.storage.getAlarm())) {
-      await this.ctx.storage.deleteAlarm() // somebody is here: no wipe
+    if (res.joined && ((await this.ctx.storage.getAlarm()) ?? Infinity) > now + LIVE_SWEEP_MS) {
+      await this.ctx.storage.setAlarm(now + LIVE_SWEEP_MS) // somebody is here: check for dead links, no wipe
     }
 
     if (res.left) {
@@ -219,6 +220,10 @@ export class Room extends DurableObject<Env> {
     const now = Date.now()
     await this.sweep(now)
     await this.settle(now)
+
+    if (this.joined().length) {
+      await this.ctx.storage.setAlarm(now + LIVE_SWEEP_MS) // a joined socket may be a ghost: look again
+    }
   }
 
   /** Deletes the room. Today's message count is kept for the daily limit, and deleted at the next UTC midnight so

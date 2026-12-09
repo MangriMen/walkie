@@ -75,7 +75,7 @@ Other members of the room do see your Even account name, as the sender of your m
 
 - when the last member leaves, the room is deleted at once (if a connection dropped in the last 5 minutes, then 5 minutes after the drop);
 - after a dropped connection with nobody left, 5 minutes later;
-- if a phone vanishes without closing its connection and nobody comes back, the encrypted history can stay on the Cloudflare relay until someone next joins that room.
+- if a phone vanishes without closing its connection, the relay notices within about 6 minutes and then deletes the room like any other empty one.
 
 A secret made by *New room* has 80 bits of randomness. Your own phrase of 12+ characters also works if it is not an obvious one (repeats, runs, keyboard rows and common passwords are refused), but it is weaker: the relay sees the room id and the ciphertext, so it could try guesses offline, and a common phrase falls in hours. Details: [`apps/app/src/features/room/model/crypto.ts`](apps/app/src/features/room/model/crypto.ts), wire protocol: [`packages/relay-core/src/protocol.ts`](packages/relay-core/src/protocol.ts).
 

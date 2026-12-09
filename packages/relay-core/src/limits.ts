@@ -35,6 +35,7 @@ export const DEFAULT_LIMITS: Limits = {
 
 export const STRIKES_MAX = 20 // 'slow down' refusals before the connection is closed
 export const EMPTY_TTL_MS = 5 * 60 * 1000 // a room nobody is in is kept this long after a drop (they may come back)
+export const LIVE_SWEEP_MS = 5 * 60 * 1000 // while someone is joined, a platform that sleeps between frames wakes this often to drop dead links
 
 /** Sockets in one room, joined or not: the cap that keeps unjoined ghosts from crowding a room. */
 export const maxSockets = (limits: Limits) => 2 * limits.maxRoomUsers
