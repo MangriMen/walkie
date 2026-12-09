@@ -6,7 +6,7 @@ import { type AppStore, type Conn, NO_NOTE, noteOf } from '@/features/status'
 import { t, tr } from '@/shared/i18n'
 import { utcDay } from '@/shared/utils'
 
-import type { RelayEvents } from '../api/relay'
+import type { RelayEvents } from '../model/frames'
 import type { Draft } from '../model/roomForm'
 
 export interface RoomEventsDeps {
@@ -56,13 +56,17 @@ export function createRoomEvents({
     }
   }
 
-  function onLimit(message: string) {
-    const refused = message ? draft.take() : '' // a typed message the relay just refused goes back into the field
+  /** A say the relay refused: if it was the typed message (or a part of it), the text goes back into the field. */
+  function onRefused(text: string) {
+    const typed = draft.take(text)
 
-    if (refused) {
-      putBack(refused)
+    if (typed) {
+      putBack(typed)
     }
+  }
 
+  /** A daily limit: told at the join, after the message that used it up, or with a refusal (onRefused then). */
+  function onLimit(message: string) {
     store.set({ limit: message, limitDay: utcDay(), note: noteOf(message ? tr(message) : '') })
   }
 
@@ -93,5 +97,15 @@ export function createRoomEvents({
     store.set(linkPatch(linkState(ok, err, fatal)))
   }
 
-  return { onReset, onNotice, onLimit, onQuota, onUndelivered, onMembers, onMsg, onState }
+  return {
+    onReset,
+    onNotice,
+    onLimit,
+    onRefused,
+    onQuota,
+    onUndelivered,
+    onMembers,
+    onMsg,
+    onState,
+  }
 }

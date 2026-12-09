@@ -1,6 +1,6 @@
 // Reads the room secret from a photo of a QR code (the phone camera, through the Even bridge). The decoder (jsQR) loads
 // only when a photo is taken; nothing leaves the phone.
-import { secretOk } from '../model/crypto'
+import { MAX_SECRET, secretOk } from '../model/crypto'
 
 /**
  * Longest sides of the picture the decoder sees, tried in turn. A 12-megapixel photo is slow and no easier to read; a
@@ -23,7 +23,7 @@ export async function decodePixels(
 export function secretFromQr(text: string | null): string | null {
   const s = text?.trim().toUpperCase() ?? ''
 
-  return s && s.length <= 64 && secretOk(s) ? s : null
+  return s && s.length <= MAX_SECRET && secretOk(s) ? s : null
 }
 
 /** What a scan found, for the log. */

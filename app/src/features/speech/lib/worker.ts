@@ -2,7 +2,7 @@
 // create: read the downloaded model files (modelStore) and build the recognizer. recognize: 16 kHz mono 16-bit PCM -> text.
 import createSherpaModule from '@/platform/sherpa/asr.js'
 
-import { getFile, rolesOf, type Kind } from '../api/modelStore'
+import { getFile, NOT_DOWNLOADED, rolesOf, type Kind } from '../api/modelStore'
 
 export type Request =
   | { kind: 'create'; model: { id: string; kind: Kind }; hint: string }
@@ -36,7 +36,7 @@ async function load(model: { id: string; kind: Kind }, hint: string) {
         const data = await getFile(model.id, f)
 
         if (data === undefined) {
-          throw new Error('model not downloaded')
+          throw new Error(NOT_DOWNLOADED)
         }
 
         // stored as a Blob; older installs hold an ArrayBuffer (or a string)

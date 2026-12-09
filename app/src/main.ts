@@ -71,7 +71,7 @@ const speech = createSpeechSettings({ choice, restart: talk.restartRecognizer, v
 // --- what follows the store, the language and the glasses ---
 
 connectRedraw(store, { glasses: () => display.schedule() })
-followLanguage({ menu: () => void display.relabel(glassesMenu()) }, menuLang)
+followLanguage({ menu: () => display.relabel(glassesMenu()) }, menuLang)
 const stopBattery = followBattery(bridge, store)
 const stopListening = listenToGlasses({
   bridge,

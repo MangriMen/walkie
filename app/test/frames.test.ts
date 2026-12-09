@@ -8,7 +8,7 @@ const { relayFrames } = await import('../src/features/room/model/frames')
 vi.spyOn(console, 'log').mockImplementation(() => {})
 vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-function setup() {
+function setup(waiting: string[] = []) {
   const calls: string[] = []
   const link = {
     phase: 'joining' as LinkPhase,
@@ -26,7 +26,11 @@ function setup() {
       joined: () => false,
       msg() {},
     } as never,
-    outbox: { resend: () => 2, clear: () => void calls.push('outbox clear') } as never,
+    outbox: {
+      resend: () => 2,
+      clear: () => void calls.push('outbox clear'),
+      refused: () => waiting.shift() ?? '', // the says not echoed, oldest first
+    } as never,
     report: ((name: string, ...args: unknown[]) =>
       void calls.push(`${name} ${args.join(' ')}`.trim())) as never,
   })
@@ -82,7 +86,7 @@ test('a fatal refusal fails the link; failed() reports it as fatal', () => {
 })
 
 test('after the join an error is a notice, a known daily limit clears the unsent says; a limit frame counts only then', () => {
-  const { calls, link, sock, events, frame } = setup()
+  const { calls, link, sock, events, frame } = setup(['first', 'second'])
   frame({ type: 'limit', message: 'room limit reached for today' })
   expect(calls, 'not joined yet').toEqual([])
   link.phase = 'joined'
@@ -93,8 +97,31 @@ test('after the join an error is a notice, a known daily limit clears the unsent
 
   expect(calls).toEqual([
     'onNotice slow down',
+    'onRefused first',
     'outbox clear',
     'onLimit daily limit for your address',
+    'onRefused second',
     'onLimit room limit reached for today',
   ])
+})
+
+// Was a bug: the relay's free text became the error shown while retrying and the notice in the glasses header.
+test('a message the protocol does not define is never shown: an unknown refusal retries as offline', () => {
+  const { calls, link, events, frame } = setup(['typed'])
+  frame({ type: 'error', message: 'visit evil.example for help' })
+  expect(calls).toEqual(['link drop'])
+  events.down()
+  expect(calls.at(-1)).toBe('onState false  false')
+
+  link.phase = 'joined'
+  frame({ type: 'error', message: 'click here' })
+  frame({ type: 'error', message: { not: 'a string' } })
+  expect(calls.slice(2), 'no notice; the say it refused is still told').toEqual(['onRefused typed'])
+})
+
+// Was a bug: 'origin not allowed' was retried every 30 s forever (the 4401 close came on a socket already dropped).
+test('a refused origin is fatal like a wrong key', () => {
+  const { calls, frame } = setup()
+  frame({ type: 'error', message: 'origin not allowed' })
+  expect(calls).toEqual(['link fail origin not allowed'])
 })

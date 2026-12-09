@@ -21,6 +21,9 @@ setLangPref('en')
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 
+/** The number of the last recording begun: the recognizer gives it back with the text. */
+let utt = 0
+
 /** A push-to-talk with every call to its dependencies written to one log, in order. */
 /** How the log shows the note of a phase change: nothing for none, the text, or a mark for "keep the note". */
 function describeNote(note: string | null): string {
@@ -37,7 +40,7 @@ function rig() {
   let online = true
   let room = 'A'
   const recognizer = {
-    begin: () => void log.push('begin'),
+    begin: (n: number) => void ((utt = n), log.push('begin')),
     end: () => void log.push('end'),
     cancel: () => void log.push('cancel'),
     sendPcm() {},
@@ -147,7 +150,7 @@ describe('rec', () => {
     expect(log).toEqual(['mic off', 'changed stt'])
     vi.advanceTimersByTime(250)
     expect(log.at(-1)).toBe('end')
-    ptt.onText('a long story')
+    ptt.onText('a long story', utt)
     expect(said.map(s => s.text)).toEqual(['a long story'])
     expect(log.at(-1)).toBe(`changed idle ${t('recLimit')}`)
   })
@@ -156,10 +159,10 @@ describe('rec', () => {
     const { ptt, log, record } = rig()
     ptt.toggle(true)
     vi.advanceTimersByTime(120_000)
-    ptt.onText('...')
+    ptt.onText('...', utt)
     expect(log.at(-1)).toBe(`changed idle ${t('nothingHeard')}`)
     record()
-    ptt.onText('next one')
+    ptt.onText('next one', utt)
     expect(log.at(-1), 'a normal recording after the limit: no note').toBe('changed idle')
   })
 
@@ -190,7 +193,7 @@ describe('stt', () => {
   test('the answer: sent, back to idle with no note', () => {
     const { ptt, log, said, record } = rig()
     record()
-    ptt.onText('  hello there  ')
+    ptt.onText('  hello there  ', utt)
 
     expect(
       said.map(s => s.text),
@@ -208,7 +211,7 @@ describe('stt', () => {
   ] as const)('an answer %j: nothing sent, back to idle with "%s"', (text, note) => {
     const { ptt, log, said, record } = rig()
     record()
-    ptt.onText(text)
+    ptt.onText(text, utt)
     expect(said).toEqual([])
     expect(ptt.phase).toBe('idle')
     expect(log.at(-1)).toBe(`changed idle ${t(note)}`)
@@ -218,7 +221,7 @@ describe('stt', () => {
     const { ptt, log, said, record, setOnline } = rig()
     record()
     setOnline(false)
-    ptt.onText('hello')
+    ptt.onText('hello', utt)
     expect(said).toEqual([])
     expect(log.at(-1)).toBe(`changed idle ${t('offlineNotSent')}`)
   })
@@ -227,14 +230,20 @@ describe('stt', () => {
     const log: string[] = []
     const ptt = createPtt({
       mic() {},
-      recognizer: () => null,
+      recognizer: () => ({
+        begin: (n: number) => void (utt = n),
+        end() {},
+        cancel() {},
+        sendPcm() {},
+        close() {},
+      }),
       outbox: () => null,
       changed: (_, note) => void log.push(note ?? ''),
     })
     ptt.toggle(true)
     vi.advanceTimersByTime(1000)
     ptt.toggle(true)
-    ptt.onText('hello')
+    ptt.onText('hello', utt)
     expect(ptt.phase).toBe('idle')
     expect(log.at(-1)).toBe(t('offlineNotSent'))
   })
@@ -247,7 +256,7 @@ describe('stt', () => {
     expect(ptt.phase).toBe('idle')
     expect(log).toEqual(['cancel', `changed idle ${t('recCancelled')}`])
     vi.advanceTimersByTime(200_000)
-    ptt.onText('the answer comes anyway')
+    ptt.onText('the answer comes anyway', utt)
     expect(said).toEqual([])
     expect(log, 'no end, no watchdog note, no "sent late"').toHaveLength(2)
   })
@@ -258,9 +267,9 @@ describe('stt', () => {
     vi.advanceTimersByTime(20_000)
     expect(log.at(-1)).toBe(`changed idle ${t('noAnswer')}`)
     const before = log.length
-    ptt.onText('.')
+    ptt.onText('.', utt)
     setOnline(false)
-    ptt.onText('hello')
+    ptt.onText('hello', utt)
     expect(said).toEqual([])
     expect(log).toHaveLength(before)
   })
@@ -287,7 +296,7 @@ describe('leave and fail keep the note of the header', () => {
     expect(ptt.phase).toBe('idle')
     expect(log).toEqual(['cancel', 'changed idle (note kept)'])
     vi.advanceTimersByTime(200_000)
-    ptt.onText('from the old room')
+    ptt.onText('from the old room', utt)
     expect(said).toEqual([])
     expect(log).toEqual(['cancel', 'changed idle (note kept)'])
   })
@@ -310,7 +319,7 @@ describe('leave and fail keep the note of the header', () => {
     ptt.fail()
     expect(ptt.phase).toBe('idle')
     vi.advanceTimersByTime(200_000)
-    ptt.onText('hello')
+    ptt.onText('hello', utt)
     expect(said).toEqual([])
     expect(log).toEqual(['changed idle (note kept)'])
   })
@@ -333,7 +342,7 @@ describe('the outbox', () => {
     const { ptt, said, record, setRoom } = rig()
     record()
     setRoom('B')
-    ptt.onText('for A')
+    ptt.onText('for A', utt)
     expect(said).toEqual([{ room: 'A', text: 'for A' }])
   })
 
@@ -343,7 +352,7 @@ describe('the outbox', () => {
     setRoom('B')
     vi.advanceTimersByTime(1000)
     ptt.toggle(true)
-    ptt.onText('for B')
+    ptt.onText('for B', utt)
     expect(said).toEqual([{ room: 'B', text: 'for B' }])
   })
 
@@ -352,8 +361,38 @@ describe('the outbox', () => {
     record()
     vi.advanceTimersByTime(20_000) // the watchdog gave up
     setRoom('B')
-    ptt.onText('late, for A')
+    ptt.onText('late, for A', utt)
     expect(said).toEqual([{ room: 'A', text: 'late, for A' }])
+  })
+
+  // Was a bug: an answer was not tied to its recording; the late text of A that came while B was being transcribed was
+  // taken as B's answer, sent to B's room, and ended B's wait.
+  test('a late answer while a newer recording is transcribed goes to its own room and does not end the newer one', () => {
+    const { ptt, log, said, record, setRoom } = rig()
+    record()
+    const a = utt
+    vi.advanceTimersByTime(20_000) // the watchdog gave up on A
+    setRoom('B')
+    record()
+    const b = utt
+    const before = log.length
+    ptt.onText('late, for A', a)
+    expect(said).toEqual([{ room: 'A', text: 'late, for A' }])
+    expect(ptt.phase, 'B is still being transcribed').toBe('stt')
+    expect(log, 'nothing told: B is not disturbed').toHaveLength(before)
+    ptt.onText('for B', b)
+    expect(said.at(-1)).toEqual({ room: 'B', text: 'for B' })
+    expect(log.at(-1)).toBe('changed idle')
+  })
+
+  test('a recording is answered once: a second text for it is dropped', () => {
+    const { ptt, log, said, record } = rig()
+    record()
+    ptt.onText('hello', utt)
+    const before = log.length
+    ptt.onText('hello again', utt)
+    expect(said.map(s => s.text)).toEqual(['hello'])
+    expect(log).toHaveLength(before)
   })
 })
 
@@ -361,14 +400,14 @@ describe('the noise filter', () => {
   test.each(['', '...', ' - ', '?', 'a', 'Z.', 'с', 'Ы!', '«я»'])('%j is noise: not sent', text => {
     const { ptt, said, record } = rig()
     record()
-    ptt.onText(text)
+    ptt.onText(text, utt)
     expect(said).toEqual([])
   })
 
   test.each(['5', '42', '你', '日本', 'ok', 'Да.', 'no!'])('%j is an answer: sent', text => {
     const { ptt, said, record } = rig()
     record()
-    ptt.onText(text)
+    ptt.onText(text, utt)
     expect(said.map(s => s.text)).toEqual([text])
   })
 })
@@ -396,7 +435,7 @@ describe('the mic is switched off exactly once after any way out of a recording'
     expect(r.ptt.phase).not.toBe('rec')
     // whatever comes next, the mic is not touched again
     r.ptt.cancel()
-    r.ptt.onText('hello')
+    r.ptt.onText('hello', utt)
     vi.advanceTimersByTime(300_000)
     r.ptt.leave()
     r.ptt.fail()

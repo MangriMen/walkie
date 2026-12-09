@@ -1,6 +1,6 @@
 // One speech model in the sheet. Installed: a radio (tap = use it), "In use" or "Ready", and a delete button that asks
 // first. Not on the phone: Download. Downloading: the MB so far, a bar, and Cancel.
-import { Show, createSignal } from 'solid-js'
+import { Show, createSignal, onCleanup } from 'solid-js'
 
 import { hasKey } from '@/shared/i18n'
 import { Progress, IconTrash, t } from '@/shared/ui-kit'
@@ -132,19 +132,25 @@ function DeleteButton(props: { title: string; onDelete(): void }) {
   const [armed, setArmed] = createSignal(false)
   let timer = 0
 
+  /** Back to the icon: the next tap asks again. */
+  function disarm() {
+    window.clearTimeout(timer)
+    timer = 0
+    setArmed(false)
+  }
+
+  onCleanup(() => window.clearTimeout(timer))
+
   function tap() {
     if (timer) {
+      disarm() // one delete per confirmation: a third tap asks again
       props.onDelete()
 
       return
     }
 
     setArmed(true)
-
-    timer = window.setTimeout(() => {
-      timer = 0
-      setArmed(false)
-    }, ARMED_MS)
+    timer = window.setTimeout(disarm, ARMED_MS)
   }
 
   return (

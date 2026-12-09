@@ -1,5 +1,3 @@
-import { gcm } from '@noble/ciphers/aes.js'
-import { randomBytes } from '@noble/ciphers/utils.js'
 // End-to-end encryption of room messages. The relay (and Cloudflare) see only the room id and ciphertext.
 //
 // Everything is derived from one room secret (a generated code or a phrase the users agree on):
@@ -14,12 +12,15 @@ import { randomBytes } from '@noble/ciphers/utils.js'
 // Wire: base64(iv ‖ ciphertext ‖ tag).
 //
 // PBKDF2 uses WebCrypto when the page is a secure context (fast), otherwise noble (same result, slower).
+import { gcm } from '@noble/ciphers/aes.js'
+import { randomBytes } from '@noble/ciphers/utils.js'
 import { hkdf } from '@noble/hashes/hkdf.js'
 import { hmac } from '@noble/hashes/hmac.js'
 import { pbkdf2Async } from '@noble/hashes/pbkdf2.js'
 import { sha256 } from '@noble/hashes/sha2.js'
 
 export const MIN_SECRET = 12 // characters, after normalizing
+export const MAX_SECRET = 64 // characters as typed or scanned (the field stops there, a longer QR text is not a secret)
 export const ROUNDS = 600_000
 const ALPHABET = '0123456789ABCDEFGHJKMNPQRSTVWXYZ' // Crockford base32: no I, L, O, U
 const SALT = new TextEncoder().encode('g2-walkie/v2')

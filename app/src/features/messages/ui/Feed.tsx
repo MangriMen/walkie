@@ -5,16 +5,13 @@ import { For, Show, createEffect, createMemo } from 'solid-js'
 import { clockText } from '@/shared/i18n'
 import { t, worded } from '@/shared/ui-kit'
 
+import type { RelayMsg } from '../model/message'
+
 const SAME_AUTHOR_S = 120 // seconds between two messages of one author that share the author line
 const BOTTOM_PX = 40 // this close to the bottom counts as at the bottom
 
-export interface FeedMsg {
-  uid: number
-  name: string
-  text: string
-  /** Unix seconds. */
-  ts: number
-}
+/** What the feed draws of a message (`ts` is Unix seconds). */
+export type FeedMsg = Pick<RelayMsg, 'uid' | 'name' | 'text' | 'ts'>
 
 /** The messages of the room, oldest first (Ui.showFeed). */
 export interface FeedData {

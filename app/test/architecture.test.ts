@@ -10,7 +10,12 @@ import { describe, expect, test } from 'vitest'
 const SRC = fileURLToPath(new URL('../src', import.meta.url))
 const FEATURE_FOLDERS = new Set(['api', 'model', 'lib', 'ui'])
 const SOURCE = /\.(ts|tsx)$/
-const SPECIFIER = /(?:from\s*|import\s*\(?\s*)['"]([^'"]+)['"]/g
+// `from '..'`, `import '..'`, `import('..')` and `vi.mock('..')` / `vi.doMock('..')`
+const SPECIFIER = /(?:from\s*|import\s*\(?\s*|vi\.(?:do)?[mM]ock\(\s*)['"]([^'"]+)['"]/g
+
+/** The text without comments: a specifier in a comment is not an import. A `//` after `:` or a quote is a URL. */
+const stripComments = (text: string) =>
+  text.replace(/\/\*[\s\S]*?\*\//g, '').replace(/(?<![:'"`])\/\/.*$/gm, '')
 
 function walk(dir: string): string[] {
   return readdirSync(dir).flatMap(name => {
@@ -61,9 +66,23 @@ const MAY_IMPORT = {
   shared: ['shared'],
 }
 
+/** The source file a src-relative target stands for (`x`, `x.ts`, `x/index.ts`: `..` and `../ui` are folders), or undefined. */
+function resolveTarget(target: string): string | undefined {
+  return [
+    target,
+    `${target}.ts`,
+    `${target}.tsx`,
+    `${target}/index.ts`,
+    `${target}/index.tsx`,
+  ].find(f => files.includes(f))
+}
+
+/** The module an import target belongs to. */
+const moduleOfTarget = (target: string) => moduleOf(resolveTarget(target) ?? `${target}.ts`)
+
 /** What a file imports inside src: the specifier and the src-relative target without extension. */
 function localImports(file: string): { spec: string; target: string }[] {
-  const text = readFileSync(join(SRC, file), 'utf8')
+  const text = stripComments(readFileSync(join(SRC, file), 'utf8'))
   const found: { spec: string; target: string }[] = []
 
   for (const [, spec] of text.matchAll(SPECIFIER)) {
@@ -90,15 +109,20 @@ function layerBreaks(file: string): string[] {
 /** `@/features/x`, `@/features/x/ui`, `@/shared/x`, `@/app/ui`: the entry points other modules may import. */
 const ENTRY = /^(features\/[^/]+(\/ui)?|shared\/[^/]+|app\/ui)$/
 
+/** What other modules may import from platform/: one file, or the one file of sherpa/ (the recognizer's glue). */
+const PLATFORM_ENTRY = /^platform\/(bridge|sherpa\/asr(\.js)?)$/
+
 /** One import of `file` against the module rules; [] = fine. */
 function importBreak(file: string, { spec, target }: { spec: string; target: string }): string[] {
-  const theirs = moduleOf(`${target}.ts`)
+  const resolved = resolveTarget(target) ?? `${target}.ts`
+  const theirs = moduleOf(resolved)
   const alias = spec.startsWith('@/')
 
   if (theirs === moduleOf(file)) {
-    // inside the module: relative, to a file (not to the module's own index), and the non-UI code never reaches the UI
-    const toUi = !isFeatureUi(file) && isFeatureUi(`${target}.ts`)
-    const toIndex = alias || /^\.{1,2}\/(index)?$/.test(spec) || spec.endsWith('/index')
+    // inside the module: relative, to a file (not to the module's own index: `.`, `..`, `../ui` are folders), and the
+    // non-UI code never reaches the UI
+    const toUi = !isFeatureUi(file) && isFeatureUi(resolved)
+    const toIndex = alias || /(^|\/)index\.tsx?$/.test(resolved)
 
     return toIndex || toUi ? [`${file}: ${spec}`] : []
   }
@@ -112,6 +136,11 @@ function importBreak(file: string, { spec, target }: { spec: string; target: str
     return [`${file}: ${spec} (not the index)`]
   }
 
+  // platform/: its own files, no deep paths into a folder other than the listed ones
+  if (target.startsWith('platform/') && !PLATFORM_ENTRY.test(target)) {
+    return [`${file}: ${spec} (not a platform entry)`]
+  }
+
   // a feature's ui entry belongs to the UI: the app layer or another feature's ui/ may use it
   const uiEntry = /^features\/[^/]+\/ui$/.test(target)
 
@@ -122,6 +151,16 @@ function importBreak(file: string, { spec, target }: { spec: string; target: str
 
 function importBreaks(file: string): string[] {
   return localImports(file).flatMap(imp => importBreak(file, imp))
+}
+
+const FEATURES = [...new Set(files.flatMap(f => /^(features\/[^/]+)\//.exec(f)?.[1] ?? []))]
+
+/** The entry points a feature lacks: `index.ts`, and `ui/index.ts` when it has a ui/ folder. */
+function missingEntries(feature: string): string[] {
+  const hasUi = files.some(f => f.startsWith(`${feature}/ui/`))
+  const entries = [`${feature}/index.ts`, ...(hasUi ? [`${feature}/ui/index.ts`] : [])]
+
+  return entries.filter(e => !files.includes(e))
 }
 
 describe('app/src structure', () => {
@@ -140,7 +179,8 @@ describe('app/src structure', () => {
         : parts.length !== 2 || !FEATURE_FOLDERS.has(parts[0])
     })
 
-    expect(bad).toEqual([])
+    expect(FEATURES.length).toBeGreaterThan(0)
+    expect([...bad, ...FEATURES.flatMap(missingEntries)]).toEqual([])
   })
 
   test('shared is made of modules (a folder with index.ts), not of loose files', () => {
@@ -169,7 +209,7 @@ describe('app/src structure', () => {
       edges.set(moduleOf(f), set)
 
       for (const { target } of localImports(f)) {
-        const theirs = moduleOf(`${target}.ts`)
+        const theirs = moduleOfTarget(target)
 
         if (/^(features|shared)\//.test(theirs) && theirs !== moduleOf(f)) {
           set.add(theirs)

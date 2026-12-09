@@ -8,17 +8,18 @@
 //   inbox.ts   what came in: the position in the room's history, replays dropped
 //
 // After close() no callback of the options is called: every report goes through one gate.
-import { KEY_RE, PROTOCOL } from 'walkie-relay-core/protocol'
-
-import type { RelayMsg } from '@/features/messages'
+import { PROTOCOL } from 'walkie-relay-core/protocol'
 
 import type { RoomKeys } from '../model/crypto'
-import { relayFrames } from '../model/frames'
+import { type RelayEvents, relayFrames } from '../model/frames'
 import { createInbox } from '../model/inbox'
 import { createLink } from '../model/link'
 import { createOutbox } from '../model/outbox'
 
-export interface RelayOpts {
+export type { RelayEvents }
+
+/** The client's options: where and who, and its callbacks (RelayEvents, model/frames.ts). */
+export interface RelayOpts extends RelayEvents {
   url: string
   /** Keys derived from the room secret; `keys.roomId` is the room as the relay knows it. */
   keys: RoomKeys
@@ -26,27 +27,6 @@ export interface RelayOpts {
   key: string
   uid: number
   name: string
-  onMsg(m: RelayMsg): void
-  /** Server restarted (new epoch): the caller should drop its feed. Fires before onMsg. */
-  onReset(): void
-  /** People in the room when we joined (us included). */
-  onMembers?(n: number): void
-  /** The relay refused something while the link is fine ("slow down", a daily limit): worth telling the user. */
-  onNotice?(message: string): void
-  /**
-   * A daily limit is reached ('room limit reached for today', 'daily limit for your address'): nothing more goes
-   * through until the next UTC day. '' = no limit (said at every join). Not sent again by the client, so not retried.
-   */
-  onLimit?(message: string): void
-  /** Messages the room can still take today (`cap` = its daily limit, 0 = not told: said at every join, then with every live message). */
-  onQuota?(left: number, cap: number): void
-  /** Messages that could not be delivered for a minute (offline, then back): they are dropped, not resent. */
-  onUndelivered?(count: number): void
-  /**
-   * connected = false: `error` is the server's last refusal ('room is full', kept while retrying) or '' when the
-   * link just dropped. fatal = no more retries ('bad room code', 'access denied', 'invalid server address').
-   */
-  onState(connected: boolean, error: string, fatal: boolean): void
 }
 
 export interface RelayClient {
@@ -58,11 +38,8 @@ export interface RelayClient {
   close(): void
 }
 
-/** The callbacks of RelayOpts: what the client reports. */
-export type RelayEvents = Omit<RelayOpts, 'url' | 'keys' | 'key' | 'uid' | 'name'>
-
-export { KEY_RE }
-export { MAX_NAME, MAX_TEXT, MAX_TEXT_BYTES, splitText } from '../model/outbox'
+// Leaving on purpose (the last one out deletes the room); next to PING and PONG of the protocol.
+const LEAVE = JSON.stringify({ type: 'leave' })
 
 // Default: /relay on the page's own host (the Vite dev proxy, or the relay itself when it serves the app in LAN mode).
 const DEFAULT_URL = import.meta.env.VITE_RELAY_URL || `ws://${location.host}/relay`
@@ -93,11 +70,48 @@ export function relayUrl(typed: string): string {
   }
 
   const bare = t.replace(/^https?:\/\//i, '')
-  const secure =
-    /^https:/i.test(t) ||
-    !/^(\d{1,3}(\.\d{1,3}){3}|localhost|[^/]*\.local)(:\d+)?(\/|$)/i.test(bare) // plain ws only for LAN-looking hosts
+  const secure = /^https:/i.test(t) || !isLocalHost(bare)
 
   return `${secure ? 'wss' : 'ws'}://${bare}`
+}
+
+/**
+ * Plain ws:// only for a host on this device or the local network: loopback, the private (RFC 1918) and link-local
+ * IPv4 ranges, localhost, *.local. Any other address, a public IP too, gets wss://: the access key (a subprotocol)
+ * and the room id would cross the internet in clear text.
+ */
+function isLocalHost(bare: string): boolean {
+  const host = hostname(bare)
+
+  return /^(localhost|\[::1\]|.+\.local)$/.test(host) || isPrivateIpv4(host)
+}
+
+/** The host as it will be dialled (port and path cut off, IPv4 normalized), '' if the address does not parse. */
+function hostname(bare: string): string {
+  try {
+    return new URL(`ws://${bare}`).hostname.toLowerCase()
+  } catch {
+    return ''
+  }
+}
+
+/** Loopback (127/8), RFC 1918 (10/8, 172.16/12, 192.168/16) or link-local (169.254/16). */
+function isPrivateIpv4(host: string): boolean {
+  const ip = /^(\d+)\.(\d+)\.\d+\.\d+$/.exec(host)
+
+  if (!ip) {
+    return false
+  }
+
+  const [a, b] = [Number(ip[1]), Number(ip[2])]
+
+  return (
+    a === 127 ||
+    a === 10 ||
+    (a === 172 && b >= 16 && b <= 31) ||
+    (a === 192 && b === 168) ||
+    (a === 169 && b === 254)
+  )
 }
 
 // --- the client ---
@@ -149,7 +163,7 @@ export function startRelay(o: RelayOpts): RelayClient {
       const sock = link.socket
 
       if (link.phase === 'joined' && sock?.readyState === WebSocket.OPEN) {
-        sock.send('{"type":"leave"}') // last one out deletes the room
+        sock.send(LEAVE)
       }
 
       link.close()

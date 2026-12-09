@@ -12,11 +12,12 @@ import { errText } from '@/shared/utils'
 //   loading   start() with a model                           the model's language on the speech chip
 //   ready     the model loaded                               nothing: the model and STT errors are cleared
 //   missing   the model's files are not on the phone         "download the speech model"
-//   failed    the model failed to load (a tap tries again)   "the speech model failed: ..."
+//   failed    the model failed to load, or its worker died   "the speech model failed: ..."
+//             after loading (a tap tries again)
 //
 // start() replaces the model in use: the old one is closed, and its loading, when it ends, reports nothing.
 // A recognition error is written into the store at once, also before the page exists (the redraw draws it then).
-import type { ModelInfo } from '../api/modelStore'
+import { type ModelInfo, NOT_DOWNLOADED } from '../api/modelStore'
 import { langLabel } from '../model/label'
 import { type LocalStt, startLocalStt } from './localStt'
 
@@ -34,8 +35,8 @@ export interface ModelChoice {
 
 /** Who hears the recognizer's answers (the push-to-talk, bound in talk.ts). */
 export interface RecognizerListener {
-  /** The transcript of an utterance. */
-  text(text: string): void
+  /** The transcript of utterance `utt` (the number given to begin()). */
+  text(text: string, utt: number): void
   /** Recognition failed while working; the error is already in the store. */
   fail(): void
 }
@@ -75,6 +76,29 @@ function patchOf(p: Phase, s: State): Partial<State> {
 
 export type Recognizer = ReturnType<typeof createRecognizer>
 
+/** Waits for `c` to load and enters what came of it, unless its model is no longer `current()`. */
+async function loaded(
+  c: LocalStt,
+  model: Model,
+  current: () => boolean,
+  enter: (next: Phase) => void,
+) {
+  try {
+    await c.ready
+
+    if (current()) {
+      enter({ kind: 'ready' })
+    }
+  } catch (err) {
+    if (!current()) {
+      return
+    }
+
+    const missing = errText(err) === NOT_DOWNLOADED
+    enter(missing ? { kind: 'missing', model } : { kind: 'failed', err })
+  }
+}
+
 /**
  * Starts loading the chosen model at once: it takes seconds, and the glasses BLE round-trips that follow do not
  * depend on it.
@@ -106,34 +130,31 @@ export function createRecognizer({ store, choice }: RecognizerDeps) {
       return enter({ kind: 'unchosen' }) // first run: the picker on the phone offers a model per language
     }
 
-    const c = startLocalStt(model, choice.whisperLang, text => listener?.text(text), failed)
+    const mine = run
+    const current = () => mine === run // not replaced or closed since
+    const c = startLocalStt(
+      model,
+      choice.whisperLang,
+      (text, utt) => listener?.text(text, utt),
+      (err, crashed) => failed(err, crashed && current()),
+    )
     client = c
     enter({ kind: 'loading', model })
-    void loaded(c, run, model)
+    void loaded(c, model, current, enter)
   }
 
-  async function loaded(c: LocalStt, mine: number, model: Model) {
-    try {
-      await c.ready
-
-      if (mine === run) {
-        enter({ kind: 'ready' })
-      }
-    } catch (err) {
-      if (mine !== run) {
-        return
-      }
-
-      const missing = errText(err).includes('not downloaded')
-      enter(missing ? { kind: 'missing', model } : { kind: 'failed', err })
-    }
-  }
-
-  /** Recognition failed while working (or the worker could not start). */
-  function failed(err: unknown) {
+  /**
+   * Recognition failed while working (or the worker could not start). `crashed`: the worker of the model in use died,
+   * so a loaded model is gone too: 'failed', and the next tap loads it again (a loading one fails through `ready`).
+   */
+  function failed(err: unknown, crashed: boolean) {
     listener?.fail()
     store.set(withError(store.get(), 'stt', () => t('sttError', { err: errText(err) })))
     console.error('STT error:', err)
+
+    if (crashed && phase.kind === 'ready') {
+      enter({ kind: 'failed', err })
+    }
   }
 
   start()

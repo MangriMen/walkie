@@ -4,13 +4,18 @@
 
 /** One recording. */
 interface Utterance {
+  /** The recording's number, given by begin(): its text is told with it. */
+  utt: number
   parts: (string | null)[] // null = still being decoded
   ended: boolean
 }
 
 export interface Transcript {
-  /** A new recording: what comes next belongs to it. Answers to the earlier ones still go to theirs. */
-  begin(): void
+  /**
+   * A new recording, numbered `utt` by the caller: what comes next belongs to it, and its text is told with that number.
+   * Answers to the earlier ones still go to theirs.
+   */
+  begin(utt: number): void
   /** A chunk goes to be decoded: its request id, its place is kept in the recording. */
   chunk(): number
   /** A chunk of silence: nothing to decode, an empty place. */
@@ -23,10 +28,10 @@ export interface Transcript {
   cancel(): void
 }
 
-export function createTranscript(onText: (text: string) => void): Transcript {
+export function createTranscript(onText: (text: string, utt: number) => void): Transcript {
   let nextId = 1
   let ignoreUpTo = 0 // answers to requests up to this id were cancelled
-  let utt: Utterance = { parts: [], ended: false }
+  let utt: Utterance = { utt: 0, parts: [], ended: false }
   const owner = new Map<number, { utt: Utterance; at: number }>()
 
   function finish(u: Utterance) {
@@ -34,12 +39,12 @@ export function createTranscript(onText: (text: string) => void): Transcript {
       return
     }
 
-    onText(u.parts.filter(Boolean).join(' '))
+    onText(u.parts.filter(Boolean).join(' '), u.utt)
   }
 
   return {
-    begin() {
-      utt = { parts: [], ended: false }
+    begin(n) {
+      utt = { utt: n, parts: [], ended: false }
     },
 
     chunk() {

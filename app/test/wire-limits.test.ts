@@ -4,9 +4,13 @@ import { expect, test } from 'vitest'
 import { DEFAULT_LIMITS } from 'walkie-relay-core/limits'
 
 import { deriveRoom } from '../src/features/room/model/crypto'
-
-Object.assign(globalThis, { location: { host: 'page.example:5173', protocol: 'http:' } }) // relay.ts reads it on load
-const { MAX_NAME, MAX_TEXT, splitText } = await import('../src/features/room/api/relay')
+import {
+  MAX_NAME,
+  MAX_TEXT,
+  createOutbox,
+  cutName,
+  splitText,
+} from '../src/features/room/model/outbox'
 
 const cases: [string, string][] = [
   ['emoji (4 bytes each)', '😀'],
@@ -22,7 +26,7 @@ test.each(cases)('the longest message of %s fits the relay limit', async (_, ch)
   for (const part of splitText(ch.repeat(MAX_TEXT * 3))) {
     const c = keys.encrypt({
       u: 2 ** 48 - 1,
-      n: ch.repeat(MAX_NAME),
+      n: cutName(ch.repeat(MAX_NAME * 3)), // the longest name the app sends, cut as the outbox cuts it
       t: part,
       c: 2 ** 53 - 1,
       s: Date.now(),
@@ -32,4 +36,16 @@ test.each(cases)('the longest message of %s fits the relay limit', async (_, ch)
       DEFAULT_LIMITS.maxCipher,
     )
   }
+})
+
+// Was a bug: the name was cut at MAX_NAME UTF-16 units: 16 emoji instead of 32, and an odd cut left half an emoji.
+test('the name goes out cut at MAX_NAME characters, like the text: an emoji is not cut in two', async () => {
+  const keys = await deriveRoom('a secret for the name test', 1000)
+  const sent: string[] = []
+  const sock = { send: (s: string) => void sent.push(s) } as unknown as WebSocket
+  createOutbox({ keys, uid: 1, name: `a${'😀'.repeat(MAX_NAME)}` }).say(sock, 'hi')
+  const name = keys.decrypt(JSON.parse(sent[0]).c)!.n
+
+  expect(Array.from(name).length).toBe(MAX_NAME)
+  expect(name).toBe(`a${'😀'.repeat(MAX_NAME - 1)}`)
 })

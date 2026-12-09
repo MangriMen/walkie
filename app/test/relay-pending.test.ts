@@ -46,6 +46,7 @@ function start() {
   const undelivered: number[] = []
   const got: string[] = []
   const limits: string[] = []
+  const refused: string[] = []
   sockets.length = 0
   const client = startRelay({
     url: 'ws://127.0.0.1:1',
@@ -57,10 +58,11 @@ function start() {
     onReset() {},
     onUndelivered: n => void undelivered.push(n),
     onLimit: m => void limits.push(m),
+    onRefused: text => void refused.push(text),
     onState() {},
   })
 
-  return { client, undelivered, got, limits }
+  return { client, undelivered, got, limits, refused }
 }
 
 const joined = (ws: FakeWs, epoch = 'e1') => ws.receive({ type: 'joined', epoch, members: 1 })
@@ -117,6 +119,49 @@ test('a message older than a minute is dropped and the app is told', () => {
   expect(says(last), 'not resent').toEqual([])
   expect(undelivered).toEqual([1])
   vi.useRealTimers()
+})
+
+// Was a bug: a say refused ("slow down") stayed in the outbox; a reconnect long after reported it "not delivered".
+test('a say the relay refused leaves the outbox: told as refused, not resent, not undelivered later', () => {
+  vi.useFakeTimers()
+  const { client, undelivered, refused } = start()
+  sockets[0].open()
+  joined(sockets[0])
+  client.say('too fast')
+  client.say('next one')
+  sockets[0].receive({ type: 'error', message: 'slow down' }) // about the oldest say not echoed
+  expect(refused).toEqual(['too fast'])
+
+  const next = sockets[0].sent.at(-1)!
+  sockets[0].receive({ type: 'msg', id: 1, c: JSON.parse(next).c }) // the second one is echoed
+  sockets[0].onclose?.({ code: 1006 })
+  vi.advanceTimersByTime(25_000)
+  sockets.at(-1)!.readyState = 3
+  vi.advanceTimersByTime(60_000)
+  const last = sockets.at(-1)!
+  last.open()
+  joined(last)
+  expect(says(last), 'nothing resent').toEqual([])
+  expect(undelivered, 'nothing reported undelivered').toEqual([])
+  vi.useRealTimers()
+})
+
+test('the echo of our last allowed say and the limit frame around it are no refusal', () => {
+  const { client, limits, refused } = start()
+  sockets[0].open()
+  joined(sockets[0])
+  const echo = (id: number) =>
+    sockets[0].receive({ type: 'msg', id, c: JSON.parse(sockets[0].sent.at(-1)!).c, left: 0 })
+
+  client.say('used up the room')
+  echo(1)
+  sockets[0].receive({ type: 'limit', message: 'room limit reached for today' }) // after the echo, to everyone
+  client.say('used up my address')
+  sockets[0].receive({ type: 'limit', message: 'daily limit for your address' }) // before the echo, to the sender
+  echo(2)
+
+  expect(limits).toEqual(['', 'room limit reached for today', 'daily limit for your address'])
+  expect(refused).toEqual([])
 })
 
 test('a message id that is not a safe integer is ignored and does not silence the room', () => {

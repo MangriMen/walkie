@@ -24,6 +24,8 @@ function withTimeout<T>(fn: () => Promise<T>): Promise<T> {
   const timeout = new Promise<never>((_, reject) => {
     timer = window.setTimeout(() => reject(new Error('bridge call timed out')), TIMEOUT_MS)
   })
+  // fn runs inside the chain: a synchronous throw is a rejection, and the timer is cleared either way
+  const call = Promise.resolve().then(fn)
 
-  return Promise.race([fn(), timeout]).finally(() => clearTimeout(timer))
+  return Promise.race([call, timeout]).finally(() => clearTimeout(timer))
 }

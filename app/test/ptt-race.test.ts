@@ -18,13 +18,16 @@ setLangPref('en')
 const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
+/** The number of the last recording begun: the recognizer gives it back with the text. */
+let utt = 0
+
 function rig() {
   const log = { ended: 0, cancelled: 0, said: [] as string[] }
   const ptt = createPtt({
     mic() {},
     recognizer: () =>
       ({
-        begin() {},
+        begin: (n: number) => void (utt = n),
         end: () => log.ended++,
         cancel: () => log.cancelled++,
         sendPcm() {},
@@ -49,7 +52,7 @@ test('leaving the room while the transcript is being made: the late answer goes 
   ok(ptt.phase === 'stt', 'waiting for the transcript')
   ptt.leave()
   ok(log.cancelled === 1, 'leave tells the recognizer to drop the transcript')
-  ptt.onText('hello from the old room')
+  ptt.onText('hello from the old room', utt)
   ok(log.said.length === 0, 'a late answer after leave is not sent')
 })
 
@@ -64,7 +67,7 @@ test('cancel during transcription: the recognizer is told, and the tail timer do
     'cancel in stt: recognizer cancelled, end() never called',
   )
 
-  ptt.onText('cancelled text')
+  ptt.onText('cancelled text', utt)
   ok(log.said.length === 0, 'a cancelled transcript is not sent')
 })
 
@@ -81,6 +84,6 @@ test('cancel right after the stop tap, then a new recording: the old tail timer 
 test('the normal path still sends', async () => {
   const { ptt, log } = rig()
   await recordAndStop(ptt)
-  ptt.onText('hello there')
+  ptt.onText('hello there', utt)
   ok(log.said.join() === 'hello there' && ptt.phase === 'idle', 'a normal answer is sent')
 })

@@ -1,7 +1,7 @@
-import { render } from '@solidjs/web'
 // The phone screen: the bar, then the join screen or the room (the feed and the message field), and three sheets
 // (the speech models, the room QR code, the settings). What it shows comes from the app store, and the feed and the
 // speech models from what mountUi() returns; what the user does goes to the app's intents.
+import { render } from '@solidjs/web'
 import { createMemo, createSignal } from 'solid-js'
 
 import { Feed, type FeedData, type FeedMsg } from '@/features/messages/ui'
@@ -119,7 +119,14 @@ function App(props: AppProps) {
   const inRoom = () => code() !== ''
 
   async function showQr() {
-    setQrSvg(await qrImage(code()))
+    try {
+      setQrSvg(await qrImage(code()))
+    } catch (err) {
+      console.error('QR code failed:', err) // the lazy chunk did not load: no sheet without an image
+
+      return
+    }
+
     sheets.qr.open()
   }
 

@@ -1,18 +1,49 @@
 // What goes over the link (link.ts): the join frame out, the relay's frames in. Protocol: relay-core/src/protocol.ts.
 // A frame moves the link (joined, a refusal retried with backoff, a fatal one) and is reported through the client's
-// callbacks; nothing in a frame is trusted.
+// callbacks; nothing in a frame is trusted: a message of the relay is shown only if the protocol defines it.
 import {
+  CLIENT_MESSAGES,
   ERR_BAD_ROOM,
   ERR_DENIED,
   ERR_OLD_CLIENT,
+  ERR_ORIGIN,
   LIMIT_MESSAGES,
 } from 'walkie-relay-core/protocol'
 
-import type { RelayEvents } from '../api/relay'
+import type { RelayMsg } from '@/features/messages'
+
 import type { RoomKeys } from './crypto'
 import type { createInbox } from './inbox'
 import type { Link, LinkEvents } from './link'
 import type { createOutbox } from './outbox'
+
+/** What the relay client reports (the callbacks of RelayOpts in api/relay.ts). */
+export interface RelayEvents {
+  onMsg(m: RelayMsg): void
+  /** Server restarted (new epoch): the caller should drop its feed. Fires before onMsg. */
+  onReset(): void
+  /** People in the room when we joined (us included). */
+  onMembers?(n: number): void
+  /** The relay refused something while the link is fine ("slow down"): worth telling the user. Only known messages. */
+  onNotice?(message: string): void
+  /**
+   * A daily limit is reached ('room limit reached for today', 'daily limit for your address'): nothing more goes
+   * through until the next UTC day. '' = no limit (said at every join). Not sent again by the client, so not retried.
+   */
+  onLimit?(message: string): void
+  /** The relay refused one of our says (a limit, "slow down", too long): its text. Told after onNotice or onLimit. */
+  onRefused?(text: string): void
+  /** Messages the room can still take today (`cap` = its daily limit, 0 = not told: said at every join, then with every live message). */
+  onQuota?(left: number, cap: number): void
+  /** Messages that could not be delivered for a minute (offline, then back): they are dropped, not resent. */
+  onUndelivered?(count: number): void
+  /**
+   * connected = false: `error` is the server's last refusal ('room is full', kept while retrying) or '' when the
+   * link just dropped (or the refusal was not one the protocol knows). fatal = no more retries ('bad room code',
+   * 'access denied', 'origin not allowed', 'invalid server address').
+   */
+  onState(connected: boolean, error: string, fatal: boolean): void
+}
 
 /** Reports one callback of the client (none after close()). */
 export type Report = <K extends keyof RelayEvents>(
@@ -38,12 +69,21 @@ interface Session extends FramesDeps {
 /** A frame from the relay, as parsed: nothing in it is trusted. */
 type Frame = any
 
-// Server errors that a retry cannot fix. Others ('room is full', 'server busy') are retried with backoff.
-const FATAL = new Set([ERR_BAD_ROOM, ERR_DENIED, ERR_OLD_CLIENT])
+// Server errors that a retry cannot fix. Others ('room is full', 'server busy') are retried with backoff. A refused
+// origin is closed with 4401 like a wrong key: retrying cannot change the page's origin.
+const FATAL = new Set([ERR_BAD_ROOM, ERR_DENIED, ERR_OLD_CLIENT, ERR_ORIGIN])
+const KNOWN = new Set<unknown>(CLIENT_MESSAGES)
 
 /** The relay's own answers that are a known daily limit (anything else is not trusted as one). */
 export const isLimit = (message: unknown): message is string =>
   LIMIT_MESSAGES.includes(message as string)
+
+/** The relay's message if the protocol defines it, else '': free text from the relay never reaches the screen. */
+const knownMessage = (message: unknown): string => (KNOWN.has(message) ? (message as string) : '')
+
+/** The relay's message for the log: an unknown one cut short and escaped. */
+const logged = (message: unknown) =>
+  knownMessage(message) || JSON.stringify(String(message).slice(0, 80))
 
 /** The link's events for one client: the join goes out on every new socket, its frames come in. */
 export function relayFrames(deps: FramesDeps): LinkEvents {
@@ -126,23 +166,34 @@ function refused(s: Session, sock: WebSocket, m: Frame) {
     return notice(s, m)
   }
 
-  const message = String(m.message ?? 'server error')
+  const message = knownMessage(m.message)
 
   if (FATAL.has(message)) {
     return s.link.fail(message)
   }
 
-  s.lastError = message // kept on screen while retrying with backoff (e.g. room is full)
+  console.warn('relay: refused,', logged(m.message))
+  s.lastError = message // kept on screen while retrying with backoff (e.g. room is full); '' = an unknown refusal
   s.link.drop(sock)
 }
 
+/**
+ * After the join an error refuses one of our says (e.g. "slow down"): the link itself is fine. The relay answers the
+ * frames of a socket in order, so it is about the oldest say not echoed yet: that one is dropped from the outbox.
+ */
 function notice(s: Session, m: Frame) {
-  console.warn('relay:', m.message) // e.g. "slow down": the link itself is fine
+  console.warn('relay:', logged(m.message))
+  const message = knownMessage(m.message)
+  const text = s.outbox.refused()
 
-  if (!isLimit(m.message)) {
-    return s.report('onNotice', String(m.message ?? ''))
+  if (isLimit(message)) {
+    s.outbox.clear() // refused for the rest of the day: a resend after a reconnect would only be refused again
+    s.report('onLimit', message)
+  } else if (message) {
+    s.report('onNotice', message)
   }
 
-  s.outbox.clear() // refused for the rest of the day: a resend after a reconnect would only be refused again
-  s.report('onLimit', m.message)
+  if (text) {
+    s.report('onRefused', text)
+  }
 }

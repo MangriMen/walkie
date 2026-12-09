@@ -2,7 +2,7 @@
 import type { RoomKeys } from './crypto'
 
 export const MAX_TEXT = 500 // characters (code points) of one message
-export const MAX_NAME = 32
+export const MAX_NAME = 32 // characters (code points) of the sender's name
 // What one message may cost once JSON-escaped and UTF-8 encoded (a control character is 6 bytes, an emoji 4). With the
 // sender's name and the fixed fields, the relay's limit on the encrypted payload (maxCipher, 3200 base64 characters)
 // holds for any text: wire-limits.test.ts.
@@ -21,6 +21,9 @@ interface Sender {
 }
 
 const wireBytes = (ch: string) => encoder.encode(JSON.stringify(ch)).length - 2 // minus the quotes
+
+/** The sender's name as it goes out: at most MAX_NAME characters, counted like the text (an emoji is not cut in two). */
+export const cutName = (name: string) => Array.from(name).slice(0, MAX_NAME).join('')
 
 /** A long text goes as several messages of at most MAX_TEXT characters and MAX_TEXT_BYTES, cut at a space when there is one in the last fifth. */
 export function splitText(text: string): string[] {
@@ -81,10 +84,12 @@ function randomCid() {
  * reconnect (the server drops duplicates by uid+cid), with the time they were said.
  */
 export function createOutbox(o: Sender) {
-  const pending = new Map<number, { text: string; at: number }>() // at: when it was said
+  // at: when it was said. In the order said: a resend keeps the place, so the oldest comes first.
+  const pending = new Map<number, { text: string; at: number }>()
+  const name = cutName(o.name)
 
   function send(sock: WebSocket, cid: number, text: string, at: number) {
-    const c = o.keys.encrypt({ u: o.uid, n: o.name.slice(0, MAX_NAME), t: text, c: cid, s: at })
+    const c = o.keys.encrypt({ u: o.uid, n: name, t: text, c: cid, s: at })
     sock.send(JSON.stringify({ type: 'say', c, cid }))
   }
 
@@ -104,6 +109,22 @@ export function createOutbox(o: Sender) {
 
     clear() {
       pending.clear()
+    },
+
+    /**
+     * The relay refused a say: the oldest one not echoed (it answers in order). Dropped, so that a reconnect neither
+     * resends it nor reports it undelivered long after; its text, '' if none is waiting.
+     */
+    refused(): string {
+      const [cid, p] = pending.entries().next().value ?? [0, null]
+
+      if (!p) {
+        return ''
+      }
+
+      pending.delete(cid)
+
+      return p.text
     },
 
     /** Sends again what is younger than a minute; drops the rest and returns how many were dropped. */

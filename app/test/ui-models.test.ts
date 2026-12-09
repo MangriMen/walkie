@@ -243,6 +243,35 @@ describe('the model list', () => {
     expect(h.remove).not.toHaveBeenCalled()
   })
 
+  // Was a bug: the confirmation stayed armed after the second tap, so a third tap within 3 s deleted again.
+  it('one confirmation deletes once: a third tap asks again', () => {
+    vi.useFakeTimers()
+    ui.speech.show(ready(), 'gigaam-v4', '', null)
+    const del = button('Delete GigaAM v4')
+    del.click()
+    del.click()
+    expect(h.remove).toHaveBeenCalledTimes(1)
+    redraw()
+    expect(del.textContent).toBe('')
+    del.click()
+    expect(h.remove).toHaveBeenCalledTimes(1)
+    redraw()
+    expect(del.textContent).toBe('Delete?')
+  })
+
+  // Was a bug: the 3 s timer of an armed delete outlived its row (no cleanup).
+  it('an armed delete whose row goes away leaves no timer behind', () => {
+    vi.useFakeTimers()
+    ui.speech.show(ready(), 'gigaam-v4', '', null)
+    const before = vi.getTimerCount()
+    button('Delete Zipformer small').click()
+    expect(vi.getTimerCount()).toBe(before + 1)
+    ui.speech.show(rows({ 'gigaam-v4': { installed: true } }), 'gigaam-v4', '', null)
+    redraw()
+    expect(buttons('Delete Zipformer small')).toHaveLength(0)
+    expect(vi.getTimerCount()).toBe(before)
+  })
+
   it('the note line under the list shows an error and clears', () => {
     ui.speech.show(ready(), 'gigaam-v4', 'Model failed to load', null)
     expect($('#speechNote').textContent).toBe('Model failed to load')

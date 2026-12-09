@@ -26,7 +26,7 @@ interface Fake {
   begin(): void
   cancel(): void
   close(): void
-  onError(e: unknown): void
+  onError(e: unknown, crashed?: boolean): void
 }
 const started: Fake[] = []
 /** The choice in the speech settings, handed to the recognizer as main.ts does. */
@@ -37,7 +37,12 @@ const choice: { model: Model | null; whisperLang: string } = {
 }
 
 vi.doMock('../src/features/speech/lib/localStt', () => ({
-  startLocalStt(_m: unknown, _h: string, _onText: unknown, onError: (e: unknown) => void) {
+  startLocalStt(
+    _m: unknown,
+    _h: string,
+    _onText: unknown,
+    onError: (e: unknown, crashed: boolean) => void,
+  ) {
     let resolve!: () => void
     let reject!: (e: unknown) => void
     const ready = new Promise<void>((res, rej) => ((resolve = res), (reject = rej)))
@@ -52,7 +57,7 @@ vi.doMock('../src/features/speech/lib/localStt', () => ({
       begin: () => void log.push('begin'),
       cancel: () => void log.push('cancel'),
       close: () => void (f.closed = true),
-      onError,
+      onError: (e, crashed = false) => onError(e, crashed),
     }
     started.push(f)
 
@@ -61,6 +66,7 @@ vi.doMock('../src/features/speech/lib/localStt', () => ({
 }))
 
 const { createRecognizer } = await import('../src/features/speech/lib/recognizer')
+const { NOT_DOWNLOADED } = await import('../src/features/speech/api/modelStore')
 const { createTalk } = await import('../src/features/speech/lib/talk')
 const { initialState, msg, noteOf, topError, withError } =
   await import('../src/features/status/model/model')
@@ -143,7 +149,7 @@ test('the glasses page error is not cleared by a model becoming ready', async ()
 test('a model that is not downloaded is "missing", any other failure is "failed"', async () => {
   choice.model = MODEL
   const a = rig()
-  started[0].reject(new Error('model m1 not downloaded'))
+  started[0].reject(new Error(NOT_DOWNLOADED)) // what the worker (speech/lib/worker.ts) says
   await flush()
   expect(a.rec.modelState).toBe('missing')
   expect(error()).toMatch(/download/i)
@@ -211,6 +217,52 @@ test('an error with a listener fails it first, then the store has the error', ()
   started[0].onError(new Error('boom'))
   expect(calls).toEqual(['fail', 'store'])
   expect(error()).toContain('boom')
+})
+
+// Was a bug: a worker that died after loading left the model 'ready' with a dead client, so every later tap recorded
+// into the void and ended with the watchdog; the tap only loads the model again when it is 'failed'.
+test('the worker dying after the model is ready: the model is "failed" (the next tap loads it again)', async () => {
+  choice.model = MODEL
+  const { rec, calls } = rig()
+  started[0].resolve()
+  await flush()
+  calls.length = 0
+  started[0].onError(new Error('worker died'), true)
+  expect(rec.modelState).toBe('failed')
+
+  expect(calls, 'the push-to-talk is failed first, then the STT and the model errors').toEqual([
+    'fail',
+    'store',
+    'store',
+  ])
+
+  expect(error()).toContain('worker died')
+  rec.start()
+  expect(started[0].closed, 'the dead client is closed').toBe(true)
+  started[1].resolve()
+  await flush()
+  expect(rec.modelState).toBe('ready')
+})
+
+test('a recognition error (the worker lives on) keeps the model ready', async () => {
+  choice.model = MODEL
+  const { rec } = rig()
+  started[0].resolve()
+  await flush()
+  started[0].onError(new Error('decoder error'), false)
+  expect(rec.modelState).toBe('ready')
+  expect(error()).toContain('decoder error')
+})
+
+test('a crash of a replaced model says nothing about the one in use', async () => {
+  choice.model = MODEL
+  const { rec } = rig()
+  const first = started[0]
+  rec.start()
+  started[1].resolve()
+  await flush()
+  first.onError(new Error('old worker died'), true)
+  expect(rec.modelState).toBe('ready')
 })
 
 test('a model change during a recording cancels it and says why; an idle change says nothing', () => {

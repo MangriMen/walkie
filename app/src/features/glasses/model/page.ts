@@ -21,13 +21,22 @@ export type MenuItem = { id: number; name: string }
 //   1 "transcript": 576x252 below it, takes the swipes, shows the messages.
 export const BODY = { containerID: 1, containerName: 'transcript' } as const
 export const HEAD = { containerID: 2, containerName: 'head' } as const
+const SCREEN_W = 576
+const SCREEN_H = 288
 const HEAD_H = 36
+const BORDER_COLOR = 5 // the border itself is off (borderWidth 0)
 
 // --- the page ---
 
 /** The two containers and the menu the glasses raise on tap then long press (SDK 0.0.14+; older Even apps ignore it). */
 function pageOf(head: string, menu: MenuItem[]) {
-  const box = { xPosition: 0, width: 576, borderWidth: 0, borderColor: 5, paddingLength: PAD }
+  const box = {
+    xPosition: 0,
+    width: SCREEN_W,
+    borderWidth: 0,
+    borderColor: BORDER_COLOR,
+    paddingLength: PAD,
+  }
 
   return {
     containerTotalNum: 2,
@@ -36,7 +45,7 @@ function pageOf(head: string, menu: MenuItem[]) {
         ...box,
         ...BODY,
         yPosition: HEAD_H,
-        height: 288 - HEAD_H,
+        height: SCREEN_H - HEAD_H,
         content: ' ',
         isEventCapture: 1,
       }),

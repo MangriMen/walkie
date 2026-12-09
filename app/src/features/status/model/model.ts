@@ -49,7 +49,7 @@ export interface State {
   modelLabel: Msg
   /** The room secret as typed; '' = none. */
   room: string
-  /** Its short check code: the same on every phone with the right secret ('…' = the key is still being derived). */
+  /** Its short check code: the same on every phone with the right secret (LABEL_DERIVING = the key is still being derived). */
   roomLabel: string
   /** How the last key derivation ran; null = none yet. */
   crypto: { path: 'fast' | 'slow'; ms: number } | null
@@ -79,6 +79,13 @@ export type AppStore = Store<State>
 export const NOTE_MS = 5000
 
 export const NO_NOTE: Note = { text: '', until: 0 }
+
+/** `roomLabel` while the key is still being derived: no check code to show yet. */
+export const LABEL_DERIVING = '…'
+
+/** The room counts as low within this many messages of the daily limit, or within this share of it, whichever is more. */
+const LOW_MIN_LEFT = 50
+const LOW_SHARE = 1 / 10
 
 export const NO_ERRORS: Errors = { page: '', model: '', stt: '' }
 
@@ -139,5 +146,5 @@ export const roomLeftNow = (s: State, now = Date.now()) =>
 export function roomLow(s: State, now = Date.now()): boolean {
   const left = roomLeftNow(s, now)
 
-  return left >= 0 && s.roomCap > 0 && left <= Math.max(50, s.roomCap / 10)
+  return left >= 0 && s.roomCap > 0 && left <= Math.max(LOW_MIN_LEFT, s.roomCap * LOW_SHARE)
 }

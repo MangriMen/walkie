@@ -25,6 +25,10 @@ import { createTimers } from '@/shared/utils'
 //   idle   leave, fail               idle  keeps the note: the outbox is dropped (a late answer goes nowhere)
 //   idle   a late answer             -     sent to the room of its own recording; "sent late" in the header
 //   rec    a late answer             -     sent to the room of its own recording; the recording is not disturbed
+//   stt    a late answer             -     the same: an older recording's text is not the answer to this one
+//
+// Every recording has a number, handed to the recognizer's begin() and given back with its text: an answer is matched
+// to its own recording, never to whichever is going on when it comes.
 import type { SttClient } from '../model/stt'
 
 /** Where a transcript goes. say() returns false when it could not be sent (offline). */
@@ -50,8 +54,8 @@ export interface Ptt {
   readonly phase: Phase
   /** A tap on the glasses. online = false: do not start a recording that could not be sent. */
   toggle(online: boolean): void
-  /** The recognizer's answer. */
-  onText(raw: string): void
+  /** The recognizer's answer for recording `utt` (the number its begin() was given). */
+  onText(raw: string, utt: number): void
   /** The recognizer failed: back to idle, mic off. Keeps the hint in the header: the caller tells the rest. */
   fail(): void
   /** Drops a recording in progress or a transcript being made (the glasses menu "cancel"). Nothing is sent. */
@@ -62,6 +66,8 @@ export interface Ptt {
 
 /** One recording. */
 interface Take {
+  /** Its number: the recognizer gives it back with the text. */
+  utt: number
   startedAt: number
   /** Stopped by the 2 minute limit, not by a tap. */
   limitHit: boolean
@@ -101,10 +107,11 @@ export function isNoise(raw: string): boolean {
 // oxlint-disable-next-line eslint/max-lines-per-function -- the push-to-talk state machine (the table at the top) on one screen: the one enter(), the phase timers and every transition in one closure
 export function createPtt(d: PttDeps): Ptt {
   let phase: Phase = 'idle'
-  let take: Take = { startedAt: 0, limitHit: false }
-  // Captured when recording stops: switching rooms meanwhile must not redirect the text. Kept after the watchdog
-  // gives up, so a late answer still goes to the room of its own recording.
-  let outbox: Outbox | null = null
+  let take: Take = { utt: 0, startedAt: 0, limitHit: false }
+  // The recordings waiting for their text, by number, with the outbox captured when each stopped: switching rooms
+  // meanwhile must not redirect a text. Kept after the watchdog gives up, so a late answer still goes to the room of
+  // its own recording; taken out by the answer; all dropped by cancel, leave and fail.
+  const waiting = new Map<number, Outbox | null>()
   // The timers of the current phase: the 2 minute limit (rec), the tail and the watchdog (stt).
   const timers = createTimers()
 
@@ -138,8 +145,8 @@ export function createPtt(d: PttDeps): Ptt {
 
   function start() {
     d.mic(true)
-    take = { startedAt: performance.now(), limitHit: false }
-    d.recognizer()?.begin()
+    take = { utt: take.utt + 1, startedAt: performance.now(), limitHit: false }
+    d.recognizer()?.begin(take.utt)
     enter('rec')
     timers.after(MAX_REC_MS, () => stop(true))
   }
@@ -152,7 +159,7 @@ export function createPtt(d: PttDeps): Ptt {
     }
 
     take.limitHit = limitHit
-    outbox = d.outbox()
+    waiting.set(take.utt, d.outbox())
     enter('stt')
     timers.after(TAIL_MS, () => d.recognizer()?.end())
 
@@ -161,11 +168,18 @@ export function createPtt(d: PttDeps): Ptt {
     )
   }
 
-  function text(raw: string) {
+  function text(raw: string, utt: number) {
+    // not waited for: cancelled, its room left, or answered already
+    if (!waiting.has(utt)) {
+      return
+    }
+
+    const outbox = waiting.get(utt)
+    waiting.delete(utt)
     const said = isNoise(raw) ? '' : raw.trim()
     const sent = said ? (outbox?.say(said) ?? false) : false
 
-    if (phase === 'stt') {
+    if (phase === 'stt' && utt === take.utt) {
       return enter('idle', { note: answerNote(said, sent) })
     }
 
@@ -189,7 +203,7 @@ export function createPtt(d: PttDeps): Ptt {
 
   /** Back to idle; nothing more is sent. */
   function drop(change: Change) {
-    outbox = null
+    waiting.clear()
 
     // Nothing is going on (the watchdog may have given up already): no timers to clear, no phase to tell.
     if (phase === 'idle') {

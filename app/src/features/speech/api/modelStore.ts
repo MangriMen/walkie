@@ -35,6 +35,9 @@ const ROLES: Record<Kind, string[]> = {
 }
 export const rolesOf = (k: Kind) => [...ROLES[k], 'tokens']
 
+/** The error the worker loads a model with when one of its files is not on the phone (recognizer.ts tells it apart). */
+export const NOT_DOWNLOADED = 'model not downloaded'
+
 const HF = 'huggingface.co'
 
 /** Ready-made list. Anything else is found with the search in the picker and kept in localStorage. */
@@ -350,6 +353,12 @@ export async function downloadModel(
 
   try {
     const urls = (await resolveRepo(m.repo)).urls
+    // the repo may have changed since the model was added: a role without a URL would fetch "undefined" (a page)
+    const missing = rolesOf(m.kind).filter(role => !urls[role])
+
+    if (missing.length) {
+      throw new Error(`${m.repo}: no ${missing.join(', ')} file for a ${m.kind} model`)
+    }
 
     for (const old of [
       '.complete',
@@ -372,7 +381,11 @@ export async function downloadModel(
 
       const blob = await readToBlob(res.body.getReader(), n => {
         done += n
-        progress(Math.min(1, done / m.bytes))
+
+        // an unknown size (0: the repo did not list it) has no fraction to tell
+        if (m.bytes > 0) {
+          progress(Math.min(1, done / m.bytes))
+        }
       })
       await putFile(m.id, role, blob)
     }

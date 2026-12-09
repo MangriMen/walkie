@@ -4,7 +4,7 @@ import type { ModelInfo } from '../api/modelStore'
 // (energy.ts); which answer belongs where, and when the text is whole: transcript.ts.
 import { PauseDetector, energy } from '../model/energy'
 import type { SttClient } from '../model/stt'
-import { createTranscript } from '../model/transcript'
+import { type Transcript, createTranscript } from '../model/transcript'
 import type { Reply, Request } from './worker'
 
 export interface LocalStt extends SttClient {
@@ -12,9 +12,16 @@ export interface LocalStt extends SttClient {
   ready: Promise<void>
 }
 
+/** A recognition error; `crashed`: the worker itself died (nothing more will be recognized by this client). */
+export type SttErrorHandler = (err: unknown, crashed: boolean) => void
+
+const BYTES_PER_SEC = 32000 // 16 kHz x 2 bytes (mono s16le)
+const START_BYTES = 1 << 16 // the chunk buffer to begin with: 2 s of audio
+const KEEP_MAX_BYTES = 1 << 20 // a buffer grown past this (33 s) by one long recording is not kept
+
 /** One growing buffer for the chunk being recorded: no allocation per BLE frame, converted to float in the worker. */
 export function createPcmBuffer() {
-  let buf = new Uint8Array(1 << 16)
+  let buf = new Uint8Array(START_BYTES)
   let len = 0
 
   return {
@@ -35,8 +42,8 @@ export function createPcmBuffer() {
       const pcm = buf.slice(0, len & ~1)
       len = 0
 
-      if (buf.length > 1 << 20) {
-        buf = new Uint8Array(1 << 16) // do not keep the buffer of one long recording
+      if (buf.length > KEEP_MAX_BYTES) {
+        buf = new Uint8Array(START_BYTES) // do not keep the buffer of one long recording
       }
 
       if (odd >= 0) {
@@ -52,17 +59,38 @@ export function createPcmBuffer() {
   }
 }
 
+/** Where the worker's answers go: each into its chunk's place in the transcript; an error to `onError`. */
+function answerTo(transcript: Transcript, onError?: SttErrorHandler) {
+  return (r: Reply) => {
+    const fill = transcript.take(r.id)
+
+    if (!fill) {
+      return // cancelled: dropped
+    }
+
+    if ('error' in r) {
+      return onError?.(new Error(r.error), false)
+    }
+
+    console.log(`local STT: ${Math.round(r.ms)} ms, ${r.text.length} chars`) // not the text: it is the user's speech
+    fill(r.text)
+  }
+}
+
 /** `hint`: language code for Whisper ('' = let it detect the language). */
 export function startLocalStt(
   model: Pick<ModelInfo, 'id' | 'kind'>,
   hint: string,
-  onText: (text: string) => void,
-  onError?: (err: unknown) => void,
+  onText: (text: string, utt: number) => void,
+  onError?: SttErrorHandler,
 ): LocalStt {
+  const transcript = createTranscript(onText)
+  const answered = answerTo(transcript, onError)
   const worker = startWorker({ id: model.id, kind: model.kind }, hint, answered, onError)
   const buf = createPcmBuffer()
-  const transcript = createTranscript(onText)
   let pause = new PauseDetector()
+  // Between begin() and end() / cancel(): frames still in flight after that belong to no utterance and are dropped
+  let recording = false
 
   /** Sends what is in the buffer as one chunk of the recording (a pause was found, or the recording ended). */
   function flush() {
@@ -70,7 +98,7 @@ export function startLocalStt(
     const e = energy(pcm)
 
     console.log(
-      `local STT: ${(pcm.length / 32000).toFixed(1)} s, loudest ${Math.round(e.peak)}, quiet ${Math.round(e.floor)} (of 32768) -> ${e.speech ? 'speech' : 'silence'}`,
+      `local STT: ${(pcm.length / BYTES_PER_SEC).toFixed(1)} s, loudest ${Math.round(e.peak)}, quiet ${Math.round(e.floor)} (of 32768) -> ${e.speech ? 'speech' : 'silence'}`,
     )
 
     if (!e.speech) {
@@ -80,29 +108,19 @@ export function startLocalStt(
     worker.recognize(transcript.chunk(), pcm)
   }
 
-  function answered(r: Reply) {
-    const fill = transcript.take(r.id)
-
-    if (!fill) {
-      return // cancelled: dropped
-    }
-
-    if ('error' in r) {
-      return onError?.(new Error(r.error))
-    }
-
-    console.log(`local STT: ${Math.round(r.ms)} ms -> ${r.text}`)
-    fill(r.text)
-  }
-
   return {
     ready: worker.ready,
-    begin() {
+    begin(utt) {
       buf.clear()
-      transcript.begin()
+      transcript.begin(utt)
       pause = new PauseDetector()
+      recording = true
     },
     sendPcm(c) {
+      if (!recording) {
+        return
+      }
+
       buf.append(c)
 
       if (pause.feed(c)) {
@@ -111,10 +129,16 @@ export function startLocalStt(
       }
     },
     end() {
+      if (!recording) {
+        return
+      }
+
+      recording = false
       flush()
       transcript.end()
     },
     cancel() {
+      recording = false
       buf.clear()
       transcript.cancel()
     },
@@ -127,13 +151,13 @@ export function startLocalStt(
 /**
  * The recognizer in its Web Worker: the model starts loading at once (`ready` says how it went); recognize() sends a
  * chunk (its buffer is handed over), and every answer to one goes to `answered`. A crashed worker rejects `ready` and
- * goes to `onError`.
+ * goes to `onError` as crashed.
  */
 function startWorker(
   model: { id: string; kind: ModelInfo['kind'] },
   hint: string,
   answered: (r: Reply) => void,
-  onError?: (err: unknown) => void,
+  onError?: SttErrorHandler,
 ) {
   const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
   const send = (r: Request, transfer: Transferable[] = []) => worker.postMessage(r, transfer)
@@ -160,7 +184,7 @@ function startWorker(
   worker.onerror = e => {
     const err = new Error(e.message || 'STT worker failed')
     rejectReady(err)
-    onError?.(err)
+    onError?.(err, true)
   }
 
   send({ kind: 'create', model, hint })

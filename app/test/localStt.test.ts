@@ -1,15 +1,22 @@
 // Run: bun run test from the repo root. A long recording is cut at pauses and decoded phrase by phrase (fake worker).
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
 
 const sent: { id: number; samples: number }[] = []
 
 let reply: (id: number, text: string) => void = () => {}
 
+let replyError: (id: number, error: string) => void = () => {}
+
+/** The worker dies (an uncaught error in it). */
+let crash: (message: string) => void = () => {}
+
 class FakeWorker {
   onmessage: ((e: { data: unknown }) => void) | null = null
-  onerror = null
+  onerror: ((e: { message: string }) => void) | null = null
   constructor() {
     reply = (id, text) => this.onmessage?.({ data: { id, text, ms: 1 } })
+    replyError = (id, error) => this.onmessage?.({ data: { id, error } })
+    crash = message => this.onerror?.({ message })
   }
   postMessage(r: { kind: string; id: number; pcm?: Int16Array }) {
     if (r.kind === 'create') {
@@ -51,15 +58,21 @@ const feed = (stt: { sendPcm(c: Uint8Array): void }, pcm: Uint8Array) => {
 const rig = () => {
   sent.length = 0
   const texts: string[] = []
-  const stt = startLocalStt({ id: 'x', kind: 'transducer' }, '', t => texts.push(t))
+  const errors: { err: string; crashed: boolean }[] = []
+  const stt = startLocalStt(
+    { id: 'x', kind: 'transducer' },
+    '',
+    t => texts.push(t),
+    (err, crashed) => void errors.push({ err: (err as Error).message, crashed }),
+  )
 
-  return { stt, texts }
+  return { stt, texts, errors }
 }
 
 test('a long recording is cut at a pause and the first phrase is decoded while the person talks', async () => {
   const { stt, texts } = rig()
   await stt.ready
-  stt.begin()
+  stt.begin(1)
   feed(stt, audio(8000, true))
   ok(sent.length === 0, 'no pause yet: nothing is cut')
   feed(stt, audio(800, false))
@@ -86,7 +99,7 @@ test('a long recording is cut at a pause and the first phrase is decoded while t
 test('a short recording is decoded whole, pauses or not', async () => {
   const { stt, texts } = rig()
   await stt.ready
-  stt.begin()
+  stt.begin(1)
   feed(stt, audio(4000, true))
   feed(stt, audio(1000, false))
   feed(stt, audio(2000, true))
@@ -99,11 +112,11 @@ test('a short recording is decoded whole, pauses or not', async () => {
 test('silence is answered at once without decoding; chunk of silence inside a long one is skipped', async () => {
   const { stt, texts } = rig()
   await stt.ready
-  stt.begin()
+  stt.begin(1)
   feed(stt, audio(3000, false))
   stt.end()
   ok(sent.length === 0 && texts.join('|') === '', 'nothing decoded, an empty text')
-  stt.begin()
+  stt.begin(1)
   feed(stt, audio(7000, true))
   feed(stt, audio(700, false))
   feed(stt, audio(10000, false)) // a long silence at the end: no second request
@@ -116,17 +129,17 @@ test('silence is answered at once without decoding; chunk of silence inside a lo
 test('cancel drops every phrase; a late answer of a finished recording is still delivered', async () => {
   const { stt, texts } = rig()
   await stt.ready
-  stt.begin()
+  stt.begin(1)
   feed(stt, audio(8000, true))
   feed(stt, audio(800, false))
   stt.cancel()
   reply(sent[0].id, 'dropped')
   ok(texts.length === 0, 'a cancelled phrase is dropped')
-  stt.begin()
+  stt.begin(1)
   feed(stt, audio(3000, true))
   stt.end()
   const late = sent.at(-1)!.id
-  stt.begin() // the next recording starts before the answer comes
+  stt.begin(1) // the next recording starts before the answer comes
   reply(late, 'late')
   ok(texts.join('|') === 'late', 'the answer of the previous recording still arrives')
 })
@@ -134,10 +147,73 @@ test('cancel drops every phrase; a late answer of a finished recording is still 
 test('an odd number of bytes in a frame does not shift the samples', async () => {
   const { stt } = rig()
   await stt.ready
-  stt.begin()
+  stt.begin(1)
   const pcm = audio(3000, true)
   stt.sendPcm(pcm.subarray(0, 3201))
   stt.sendPcm(pcm.subarray(3201))
   stt.end()
   ok(sent.length === 1 && sent[0].samples === 3 * RATE, `no sample lost (${sent[0]?.samples})`)
+})
+
+// Was a bug: the PCM was taken in every phase and end() kept the pause detector of the recording, so frames still in
+// flight after end() could cut a second chunk into the ended recording and tell its text twice.
+test('frames that come after end() or cancel() belong to no recording: nothing more is decoded, the text is told once', async () => {
+  const { stt, texts } = rig()
+  await stt.ready
+  stt.begin(1)
+  feed(stt, audio(8000, true))
+  stt.end()
+  ok(sent.length === 1, 'the end sends the recording')
+  reply(sent[0].id, 'once')
+  feed(stt, audio(800, false)) // a pause after 8 s of speech: the old detector would cut here
+  feed(stt, audio(3000, true))
+  stt.cancel()
+  feed(stt, audio(8000, true))
+  feed(stt, audio(800, false))
+  sent.slice(1).forEach(s => reply(s.id, 'again'))
+  ok(sent.length === 1, `nothing more is decoded (${sent.length} requests)`)
+  ok(texts.join('|') === 'once', `one text for one recording (${texts.join('|')})`)
+})
+
+test('the next begin() takes the audio again', async () => {
+  const { stt, texts } = rig()
+  await stt.ready
+  stt.begin(1)
+  stt.end()
+  feed(stt, audio(2000, true)) // ignored
+  stt.begin(2)
+  feed(stt, audio(3000, true))
+  stt.end()
+  ok(sent.length === 1 && sent[0].samples === 3 * RATE, `only the new audio (${sent[0]?.samples})`)
+  reply(sent[0].id, 'new')
+  ok(texts.join('|') === '|new', `the empty first, then the new one (${texts.join('|')})`)
+})
+
+test('a recognition error is not a crash; the worker dying is', async () => {
+  const { stt, errors } = rig()
+  await stt.ready
+  stt.begin(1)
+  feed(stt, audio(3000, true))
+  stt.end()
+  replyError(sent[0].id, 'out of memory')
+  crash('worker died')
+
+  expect(errors).toEqual([
+    { err: 'out of memory', crashed: false },
+    { err: 'worker died', crashed: true },
+  ])
+})
+
+test('the log does not contain what was said', async () => {
+  const log = vi.spyOn(console, 'log').mockImplementation(() => {})
+  const { stt, texts } = rig()
+  await stt.ready
+  stt.begin(1)
+  feed(stt, audio(3000, true))
+  stt.end()
+  reply(sent[0].id, 'my secret words')
+  ok(texts.join('|') === 'my secret words', 'the text is told')
+  const lines = log.mock.calls.map(c => c.join(' '))
+  log.mockRestore()
+  ok(lines.length > 0 && !lines.some(l => l.includes('secret')), `no speech in the log (${lines})`)
 })

@@ -23,9 +23,10 @@ interface Fake {
   resolve(): void
   reject(e: unknown): void
   closed: boolean
+  /** The text of the last utterance begun (with the number begin() was given). */
   onText(text: string): void
   onError(e: unknown): void
-  begin(): void
+  begin(utt: number): void
   end(): void
   cancel(): void
   sendPcm(): void
@@ -37,14 +38,15 @@ vi.doMock('../src/features/speech/lib/localStt', () => ({
   startLocalStt(
     m: { id: string },
     _hint: string,
-    onText: (t: string) => void,
-    onError: (e: unknown) => void,
+    onText: (t: string, utt: number) => void,
+    onError: (e: unknown, crashed: boolean) => void,
   ) {
     let resolve!: () => void
     let reject!: (e: unknown) => void
     const ready = new Promise<void>((res, rej) => ((resolve = res), (reject = rej)))
     ready.catch(() => {})
     const log: string[] = []
+    let utt = 0
     const f: Fake = {
       model: m.id,
       log,
@@ -52,9 +54,9 @@ vi.doMock('../src/features/speech/lib/localStt', () => ({
       resolve,
       reject,
       closed: false,
-      onText,
-      onError,
-      begin: () => void log.push('begin'),
+      onText: text => onText(text, utt),
+      onError: e => onError(e, false),
+      begin: n => void ((utt = n), log.push('begin')),
       end: () => void log.push('end'),
       cancel: () => void log.push('cancel'),
       sendPcm() {},
@@ -70,6 +72,7 @@ type Model = NonNullable<import('../src/features/speech/lib/recognizer').ModelCh
 /** The choice in the speech settings, handed to the recognizer as main.ts does. */
 const speech: { model: Model | null; whisperLang: string } = { model: null, whisperLang: '' }
 const { createRecognizer } = await import('../src/features/speech/lib/recognizer')
+const { NOT_DOWNLOADED } = await import('../src/features/speech/api/modelStore')
 const { connectRedraw } = await import('../src/app/redraw')
 const { createTalk } = await import('../src/features/speech/lib/talk')
 const { glassesHeader, phoneStatus } = await import('../src/features/status/model/status')
@@ -192,7 +195,7 @@ describe('cold start', () => {
     await flush()
     ctl.restartRecognizer() // the files were removed: speechSettings restarts the recognizer
     expect(started[0].closed).toBe(true)
-    started[1].reject(new Error('model m1 not downloaded'))
+    started[1].reject(new Error(NOT_DOWNLOADED))
     await flush()
     expect(rec.modelState).toBe('missing')
     expect(line()).toBe(`error:${t('downloadModel', { chip: 'RU' })}:ABCD`)

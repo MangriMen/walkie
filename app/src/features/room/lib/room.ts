@@ -6,7 +6,7 @@ import type { EvenAppBridge } from '@evenrealities/even_hub_sdk'
 import type { Display } from '@/features/glasses'
 import type { Messages } from '@/features/messages'
 import type { Ptt } from '@/features/speech'
-import type { AppStore, Msg } from '@/features/status'
+import { type AppStore, LABEL_DERIVING, type Msg } from '@/features/status'
 
 import { createRoomStorage } from '../api/roomStorage'
 import { secretOk } from '../model/crypto'
@@ -70,7 +70,7 @@ export function createRoom({ bridge, store, messages, ptt, display, view }: Room
 
     store.set({
       room: code,
-      roomLabel: '…',
+      roomLabel: LABEL_DERIVING,
       members: 0,
       joinNotice: notice,
       limit: '',

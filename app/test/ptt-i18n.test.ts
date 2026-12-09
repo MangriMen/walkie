@@ -20,6 +20,9 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
 setLangPref('en')
 
+/** The number of the last recording begun: the recognizer gives it back with the text. */
+let utt = 0
+
 function rig() {
   const log = {
     began: 0,
@@ -33,7 +36,7 @@ function rig() {
     mic: on => log.mic.push(on),
     recognizer: () =>
       ({
-        begin: () => log.began++,
+        begin: (n: number) => ((utt = n), log.began++),
         end: () => log.ended++,
         cancel: () => log.cancelled++,
         sendPcm() {},
@@ -76,12 +79,12 @@ test('a real recording is recognized and sent', async () => {
     'a 1.3 s recording goes to the recognizer',
   )
 
-  ptt.onText('Привет, как дела?')
+  ptt.onText('Привет, как дела?', utt)
   ok(log.said.join() === 'Привет, как дела?' && ptt.phase === 'idle', 'its transcript is sent')
   ptt.toggle(true)
   await sleep(1300)
   ptt.toggle(true)
-  ptt.onText('с')
+  ptt.onText('с', utt)
 
   ok(
     log.said.length === 1 && log.notes.at(-1) === t('nothingHeard'),
@@ -91,19 +94,19 @@ test('a real recording is recognized and sent', async () => {
   ptt.toggle(true)
   await sleep(1300)
   ptt.toggle(true)
-  ptt.onText('...')
+  ptt.onText('...', utt)
   ok(log.said.length === 1, 'a transcript of punctuation only is not sent')
   ptt.toggle(true)
   await sleep(1300)
   ptt.toggle(true)
-  ptt.onText('Да.')
+  ptt.onText('Да.', utt)
   ok(log.said.at(-1) === 'Да.', 'a short real word is still sent')
 
   for (const word of ['5', '你']) {
     ptt.toggle(true)
     await sleep(1300)
     ptt.toggle(true)
-    ptt.onText(word)
+    ptt.onText(word, utt)
 
     ok(
       log.said.at(-1) === word,
@@ -131,7 +134,7 @@ test('cancel from the glasses menu', async () => {
   ptt.toggle(true)
   ok(ptt.phase === 'stt', 'a new recording works after a cancel')
   ptt.cancel()
-  ptt.onText('Привет')
+  ptt.onText('Привет', utt)
 
   ok(
     ptt.phase === 'idle' && log.said.length === 0,

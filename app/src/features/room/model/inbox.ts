@@ -59,7 +59,9 @@ export function createInbox(keys: RoomKeys, uid: number, sink: InboxSink) {
     /** A "msg" frame: decrypted and passed on once, in id order. */
     msg(m: Frame) {
       if (!Number.isSafeInteger(m.id) || m.id <= lastSeenId) {
-        return // an id like 1e300 would silence the room for good
+        // Not a safe integer: 1e300 as the position would silence the room for good, a string would go back in the
+        // join. A huge safe id (MAX_SAFE_INTEGER) still silences it, as a relay can anyway by not forwarding.
+        return
       }
 
       lastSeenId = m.id

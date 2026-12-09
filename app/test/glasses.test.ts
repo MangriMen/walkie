@@ -85,11 +85,11 @@ test('the time is shown only when the minute changes', () => {
     uid: 1,
     name: 'Ann',
     text: 'hi',
-    ts: Date.UTC(2026, 0, 1, 12, min, 5),
+    ts: Date.UTC(2026, 0, 1, 12, min, 5) / 1000, // unix seconds, as on the wire
   })
   const a = at(0)
-  const b = at(0)
-  const c = at(1)
+  const b = { ...at(0), ts: a.ts + 30 } // the same minute, 30 s later
+  const c = { ...at(1), ts: b.ts + 30 } // the next minute
   ok(/^\d{1,2}:\d{2}( [AP]M)? Ann: hi$/.test(rowsOf(a)[0]), 'the first message has the time')
   ok(rowsOf(b, a)[0] === 'Ann: hi', 'the same minute: no time')
   ok(/^\d{1,2}:\d{2}( [AP]M)? Ann: hi$/.test(rowsOf(c, b)[0]), 'another minute: the time is back')
@@ -98,6 +98,13 @@ test('the time is shown only when the minute changes', () => {
     /^\d/.test(rowsOf(b)[0]),
     'the same message without a neighbour is rebuilt with the time (cache key includes it)',
   )
+})
+
+test('a long name is cut by characters: an emoji is never split', () => {
+  const name = '123456789😀tail'
+  const rows = rowsOf({ id: 0, uid: 1, name, text: 'hi', ts: 0 })
+  ok(rows[0].includes('123456789😀: hi'), 'the emoji at the cut stays whole')
+  ok(!/[\ud800-\udbff](?![\udc00-\udfff])/.test(rows.join('')), 'no lone surrogate')
 })
 
 // the display: two containers, 1 = body (messages, newest first), 2 = header

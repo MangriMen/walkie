@@ -1,13 +1,13 @@
-import type { JSX } from '@solidjs/web'
 // The join screen: the room secret (typed, scanned from a QR photo, or a new one), the hint or the error under the
 // form, and the folded server and access key.
+import type { JSX } from '@solidjs/web'
 import { createSignal } from 'solid-js'
 
 import type { Key } from '@/shared/i18n'
 import { IconCamera, IconImage, keepFieldVisible, t } from '@/shared/ui-kit'
 
-import { formatSecret, generateSecret, secretOk } from '../model/crypto'
-import type { PhotoScan, JoinForm } from '../model/roomForm'
+import { MAX_SECRET, formatSecret, generateSecret, secretOk } from '../model/crypto'
+import { KEY_MAX, type PhotoScan, type JoinForm } from '../model/roomForm'
 import { type JoinFields, followApp } from './joinForm'
 
 interface JoinProps {
@@ -118,7 +118,7 @@ function SecretField(props: {
       id="room"
       ref={props.ref}
       placeholder="K7M2-QX9R-ABCD-1234"
-      maxlength="64"
+      maxlength={MAX_SECRET}
       enterkeyhint="go"
       autocapitalize="characters"
       autocorrect="off"
@@ -226,7 +226,7 @@ function Advanced(props: { fields: JoinFields }) {
         id="key"
         class="plain"
         placeholder={t('keyPh')}
-        maxlength="64"
+        maxlength={KEY_MAX}
         autocapitalize="off"
         autocorrect="off"
         spellcheck="false"

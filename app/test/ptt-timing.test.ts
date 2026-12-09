@@ -18,12 +18,22 @@ setLangPref('en')
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 
+/** The number of the last recording begun: the recognizer gives it back with the text. */
+let utt = 0
+
 function rig() {
   const said: string[] = []
   const notes: string[] = []
   const ptt = createPtt({
     mic() {},
-    recognizer: () => ({ begin() {}, end() {}, cancel() {}, sendPcm() {}, close() {} }) as never,
+    recognizer: () =>
+      ({
+        begin: (n: number) => void (utt = n),
+        end() {},
+        cancel() {},
+        sendPcm() {},
+        close() {},
+      }) as never,
     outbox: () => ({ say: text => (said.push(text), true) }),
     changed: (_, note) => void notes.push(note ?? ''),
   })
@@ -63,7 +73,7 @@ test('an answer after the watchdog is still sent, and the header says so', () =>
   record(ptt, 5)
   vi.advanceTimersByTime(21_000)
   expect(ptt.phase).toBe('idle')
-  ptt.onText('hello late')
+  ptt.onText('hello late', utt)
   expect(said).toEqual(['hello late'])
   expect(notes.at(-1)).toBe('sent (the recognizer was slow)')
 })
@@ -72,9 +82,10 @@ test('a late answer does not touch a newer recording', () => {
   const { ptt, said, notes } = rig()
   record(ptt, 5)
   vi.advanceTimersByTime(21_000)
+  const late = utt
   ptt.toggle(true) // a new recording has started
   const before = notes.length
-  ptt.onText('hello late')
+  ptt.onText('hello late', late)
   expect(said).toEqual(['hello late'])
   expect(ptt.phase).toBe('rec')
   expect(notes.length, 'no note while recording').toBe(before)

@@ -31,6 +31,9 @@ const MENU_CANCEL = { menuItemClickEvent: { itemID: 2 } }
 const BACKGROUND = { sysEvent: { eventType: OsEventTypeList.FOREGROUND_EXIT_EVENT } }
 const FOREGROUND = { sysEvent: { eventType: OsEventTypeList.FOREGROUND_ENTER_EVENT } }
 
+/** The number of the last recording begun: the recognizer gives it back with the text. */
+let utt = 0
+
 function rig(model: { state?: ModelState; client?: boolean } = {}) {
   const log: string[] = []
   const said: string[] = []
@@ -47,7 +50,7 @@ function rig(model: { state?: ModelState; client?: boolean } = {}) {
       model.client === false
         ? null
         : {
-            begin() {},
+            begin: (n: number) => void (utt = n),
             end() {},
             cancel: () => void log.push('stt cancel'),
             sendPcm() {},
@@ -217,7 +220,7 @@ describe('background and foreground', () => {
     send(BACKGROUND)
     expect(ptt.phase).toBe('stt')
     expect(log).not.toContain('stt cancel')
-    ptt.onText('still sent')
+    ptt.onText('still sent', utt)
     expect(said).toEqual(['still sent'])
   })
 

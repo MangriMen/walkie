@@ -3,6 +3,11 @@ import { createSignal } from 'solid-js'
 
 import { IconSend, t } from '@/shared/ui-kit'
 
+import { MAX_TEXT } from '../model/outbox'
+
+// The longest text the field takes: five messages (a longer one is cut into messages of MAX_TEXT characters).
+const MAX_TYPED = MAX_TEXT * 5
+
 export type Draft = ReturnType<typeof createDraft>
 
 /** The text in the field, kept outside the component: a message the relay refused is put back into it. */
@@ -52,7 +57,7 @@ export function Say(props: { draft: Draft; hidden: boolean; onSay(text: string):
         aria-label={t('sayAria')}
         enterkeyhint="send"
         autocomplete="off"
-        maxlength="2500"
+        maxlength={MAX_TYPED}
         value={props.draft.text()}
         onInput={e => props.draft.setText(e.currentTarget.value)}
       />

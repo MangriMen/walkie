@@ -5,6 +5,7 @@ import { type Key, lang, t, tr } from '@/shared/i18n'
 import {
   type Conn,
   type State,
+  LABEL_DERIVING,
   limitNow,
   msg,
   noteNow,
@@ -46,6 +47,9 @@ export type PhoneStatus =
 // --- constants ---
 
 export const LIVE: HeaderView = { kind: 'live', older: false }
+
+/** The slow key derivation is worth a line only from this long (ms). */
+const CRYPTO_SLOW_MS = 3000
 
 // --- the glasses header ---
 
@@ -133,7 +137,7 @@ export function phoneStatus(s: State, now: number): PhoneStatus {
     return { kind: 'notice', text: msg(s.joinNotice || topError(s)) }
   }
 
-  const check = s.roomLabel === '…' ? '' : s.roomLabel // '…' = the key is still being derived
+  const check = s.roomLabel === LABEL_DERIVING ? '' : s.roomLabel
   const line = (
     dot: Extract<PhoneStatus, { kind: 'status' }>['dot'],
     text: string,
@@ -194,11 +198,11 @@ function batteryLine(s: State): string {
   return s.battery < 0 ? '' : t(s.charging ? 'glassesCharging' : 'glassesBattery', { n: s.battery })
 }
 
-/** " · crypto: slow (4.2 s)" only when the key derivation fell back to the slow JS path; the normal case is not worth a line. */
+/** "crypto: slow (4.2 s)" only when the key derivation fell back to the slow JS path; the normal case is not worth a line. */
 function cryptoLine(s: State): string {
   const info = s.crypto
 
-  return info && info.path !== 'fast' && info.ms >= 3000
+  return info && info.path !== 'fast' && info.ms >= CRYPTO_SLOW_MS
     ? `${t('crypto', { path: t('cryptoSlow') })} (${secondsText(info.ms)})`
     : ''
 }
@@ -212,5 +216,10 @@ function connText(conn: Conn): string {
 
 /** "1.8 s" / "1,8 с" */
 function secondsText(ms: number): string {
-  return `${(ms / 1000).toFixed(1)} ${t('secShort')}`.replace('.', lang() === 'ru' ? ',' : '.')
+  const seconds = new Intl.NumberFormat(lang(), {
+    minimumFractionDigits: 1,
+    maximumFractionDigits: 1,
+  }).format(ms / 1000)
+
+  return `${seconds} ${t('secShort')}`
 }

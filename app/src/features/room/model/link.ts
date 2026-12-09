@@ -106,7 +106,7 @@ export function createLink(url: URL | null, protocols: string[]): Link {
       return
     }
 
-    console.warn('relay: no answer in 8 s (blocked or unreachable)')
+    console.warn(`relay: no answer in ${CONNECT_TIMEOUT_MS / 1000} s (blocked or unreachable)`)
     drop(sock)
   }
 

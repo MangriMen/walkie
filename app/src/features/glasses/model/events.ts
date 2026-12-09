@@ -30,6 +30,9 @@ const MENU_LIVE = 1
 const MENU_CANCEL = 2
 const MENU_HIDE = 3
 
+/** The argument of shutDownPageContainer that raises the system's exit confirmation (0 exits at once). */
+const EXIT_WITH_CONFIRM = 1
+
 /** The glasses menu (tap, then long press), labelled in the current language. */
 export const glassesMenu = () => [
   { id: MENU_LIVE, name: t('menuLive') },
@@ -80,7 +83,7 @@ function route(event: EvenHubEvent, bridge: EvenAppBridge, a: GlassesActions) {
   }
 
   if (either(OsEventTypeList.DOUBLE_CLICK_EVENT)) {
-    return void bridge.shutDownPageContainer(1)
+    return void bridge.shutDownPageContainer(EXIT_WITH_CONFIRM)
   }
 
   // Press and hold on the right temple (the left one belongs to Even AI): hide or show the text. Only the start of the

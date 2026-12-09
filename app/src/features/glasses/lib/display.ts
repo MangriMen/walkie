@@ -90,14 +90,23 @@ export function createDisplay(
   /**
    * Builds the page again with this menu (its labels are fixed at creation, e.g. a language change): everything is
    * written again, a history page goes back to the live page, hidden text stays hidden.
+   * Never rejects: false when the glasses did not take the new page (the caller may try again).
    */
-  async function relabel(menu: MenuItem[]) {
-    if (!(await queued(() => rebuildPage(bridge, header(LIVE).left, menu)))) {
-      return
+  async function relabel(menu: MenuItem[]): Promise<boolean> {
+    try {
+      if (!(await queued(() => rebuildPage(bridge, header(LIVE).left, menu)))) {
+        return false
+      }
+    } catch (err) {
+      console.error('relabel failed:', err)
+
+      return false
     }
 
     writer.reset()
     follow()
+
+    return true
   }
 
   return {
