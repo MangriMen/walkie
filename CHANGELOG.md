@@ -4,6 +4,14 @@ All notable changes to the app are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-10
+
+The first version submitted for review in the Even Hub.
+
+### Changed
+
+- The fallback user id (used when the glasses cannot say who the user is) and the message id come from the system's cryptographic random generator only.
+
 ## [0.1.1] - 2026-12-10
 
 ### Changed
@@ -189,7 +197,9 @@ All notable changes to the app are listed here. The format follows [Keep a Chang
 
 - Initial private build: voice to text rooms, end-to-end encrypted.
 
-[Unreleased]: https://github.com/MangriMen/walkie/compare/v0.1.0...HEAD
+[Unreleased]: https://github.com/MangriMen/walkie/compare/v1.0.0...HEAD
+[1.0.0]: https://github.com/MangriMen/walkie/compare/v0.1.1...v1.0.0
+[0.1.1]: https://github.com/MangriMen/walkie/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/MangriMen/walkie/compare/v0.0.17...v0.1.0
 [0.0.17]: https://github.com/MangriMen/walkie/compare/v0.0.16...v0.0.17
 [0.0.16]: https://github.com/MangriMen/walkie/compare/v0.0.15...v0.0.16
