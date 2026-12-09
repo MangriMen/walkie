@@ -1,4 +1,4 @@
-// Walkie relay protocol v2: the relay never sees message text. Clients encrypt (see app/src/features/room/model/crypto.ts) and the
+// Walkie relay protocol v2: the relay never sees message text. Clients encrypt (see apps/app/src/features/room/model/crypto.ts) and the
 // relay stores and forwards opaque payloads `c` (base64 of iv + AES-GCM ciphertext).
 //
 //   client -> {"type":"join","room":"<26 chars>","uid":<sender tag>,"lastSeenId":0,"epoch":"..."}

@@ -1,4 +1,4 @@
-// What goes over the link (link.ts): the join frame out, the relay's frames in. Protocol: relay-core/src/protocol.ts.
+// What goes over the link (link.ts): the join frame out, the relay's frames in. Protocol: packages/relay-core/src/protocol.ts.
 // A frame moves the link (joined, a refusal retried with backoff, a fatal one) and is reported through the client's
 // callbacks; nothing in a frame is trusted: a message of the relay is shown only if the protocol defines it.
 import {

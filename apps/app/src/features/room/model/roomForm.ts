@@ -9,7 +9,7 @@ import { t } from '@/shared/i18n'
 import { checkRelayUrl, relayUrl } from '../api/relay'
 import { scanPhoto } from '../api/scan'
 
-/** The longest access key KEY_RE takes (relay-core/src/protocol.ts): the key field stops there. */
+/** The longest access key KEY_RE takes (packages/relay-core/src/protocol.ts): the key field stops there. */
 export const KEY_MAX = 64
 
 /** The room secret in a photo: null = none found (the hint says so), undefined = no photo (the user cancelled). */

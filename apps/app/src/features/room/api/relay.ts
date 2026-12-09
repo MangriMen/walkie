@@ -1,5 +1,5 @@
 // Walkie relay client: join a room, receive messages, reconnect with backoff, catch up on missed messages via
-// lastSeenId. Protocol: relay-core/src/protocol.ts. Messages are end-to-end encrypted (crypto.ts): the relay only
+// lastSeenId. Protocol: packages/relay-core/src/protocol.ts. Messages are end-to-end encrypted (crypto.ts): the relay only
 // carries ciphertext, the decrypted text goes to onMsg. The client is put together from:
 //
 //   link.ts    the socket and its phases (connecting/joining/joined/backoff/failed/closed), reconnects; ping.ts

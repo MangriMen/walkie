@@ -92,7 +92,7 @@ A bun workspace. Requirements: [bun](https://bun.sh), Node ≥ 22.18 (runs `.ts`
 
 | Folder | What |
 |---|---|
-| [`apps/app/`](apps/app/README.md) | The G2 app: Vite + TypeScript, Even Hub SDK 0.0.16; store icon, listing texts, screenshots in `assets/` ([portal checklist](apps/app/assets/store/PORTAL.md)) |
+| [`apps/app/`](apps/app/README.md) | The G2 app: Vite + TypeScript, Even Hub SDK 0.0.16; store icon, listing texts, screenshots in `apps/app/assets/` ([portal checklist](apps/app/assets/store/PORTAL.md)) |
 | [`apps/server-node/`](apps/server-node/README.md) | The relay on Node/Bun |
 | [`apps/server-cf/`](apps/server-cf/README.md) | The same relay on Cloudflare Workers |
 | [`packages/relay-core/`](packages/relay-core/README.md) | Relay rules independent of the platform: protocol v2, rooms, limits |

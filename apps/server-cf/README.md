@@ -76,7 +76,7 @@ Many different IPs at once (distributed flood): each attempt already costs a Wor
 WAF rules work only on your own domain (a zone in Cloudflare); requests to `*.workers.dev` do not pass through them.
 
 1. Attach the Worker to a domain: Workers & Pages → walkie-relay → Settings → Domains & Routes → Add → Custom domain (for example `relay.example.com`).
-2. Turn off `workers.dev`, otherwise flood will bypass the rule: `workers_dev = false` in `wrangler.toml`. Put the new address in the app, in `VITE_RELAY_URL` and in the whitelist of `app/app.json`.
+2. Turn off `workers.dev`, otherwise flood will bypass the rule: `workers_dev = false` in `wrangler.toml`. Put the new address in the app, in `VITE_RELAY_URL` and in the whitelist of `apps/app/app.json`.
 3. The rule: the domain → Security → Security rules → Create rule → Rate limiting rules (in the old interface: Security → WAF → Rate limiting rules → Create rule). Free plan: one rule, counting by IP only, period and block of 10 seconds each, only the path in the expression.
 
 | Field | Value |

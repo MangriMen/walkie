@@ -1,6 +1,6 @@
 // test/e2e.mjs against the Node relay, started here once per scenario with the environment that scenario needs
 // (the modes of e2e.mjs each want different limits, and some a relay with nothing in its counters yet).
-// The Cloudflare relay is not covered here: it needs `wrangler dev`, see server-cf/README.md.
+// The Cloudflare relay is not covered here: it needs `wrangler dev`, see apps/server-cf/README.md.
 import { type ChildProcess, execFile, spawn } from 'node:child_process'
 import { connect, createServer } from 'node:net'
 import { fileURLToPath } from 'node:url'
