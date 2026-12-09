@@ -207,7 +207,7 @@ function countUnread(
 /** What the glasses show for `view`: the header line from `header` (status/model/status.ts), the body, when to look again. */
 export function render(s: Scene, view: View, header: (v: HeaderView) => HeaderLine): Frame {
   const marked = view.kind === 'hidden' && s.alert && s.now < view.alertUntil
-  const line = header(headerView(view, s.rows.length > VIEW, marked))
+  const line = header(headerView(view, s.list, marked))
   const wakes = [line.wakeIn > 0 ? s.now + line.wakeIn : 0, marked ? view.alertUntil : 0].filter(
     Boolean,
   )
@@ -219,8 +219,7 @@ export function render(s: Scene, view: View, header: (v: HeaderView) => HeaderLi
   }
 }
 
-/** `rowsBelow`: rows are left below the live page (the "older" arrow points at them). */
-function headerView(view: View, rowsBelow: boolean, marked: boolean): HeaderView {
+function headerView(view: View, list: readonly RelayMsg[], marked: boolean): HeaderView {
   if (view.kind === 'hidden') {
     return { kind: 'hidden', unread: view.unread, marked }
   }
@@ -229,7 +228,7 @@ function headerView(view: View, rowsBelow: boolean, marked: boolean): HeaderView
     return { kind: 'history', top: view.top, pending: view.pending }
   }
 
-  return { kind: 'live', older: rowsBelow }
+  return { kind: 'live', older: list.length > 1 }
 }
 
 function bodyOf(s: Scene, view: View): string | null {

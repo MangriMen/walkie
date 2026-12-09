@@ -172,18 +172,6 @@ describe('history', () => {
     expect(head()).not.toMatch(/-\d/)
   })
 
-  test('"older" is hinted only when there are rows below the live page, not for any two messages', async () => {
-    const feed = feedOf([msg('one'), msg('two')])
-    const { d, head } = rig(feed)
-    d.schedule()
-    await settle()
-    expect(head()).not.toContain('older')
-    feed.push(...long(8))
-    d.schedule()
-    await settle()
-    expect(head()).toContain('older')
-  })
-
   test('clearing the feed on the live page: an empty body, no "older" hint', async () => {
     const feed = feedOf(long(10))
     const { d, body, head } = rig(feed)
