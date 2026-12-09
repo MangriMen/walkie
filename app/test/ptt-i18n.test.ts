@@ -23,7 +23,7 @@ function rig() {
     recognizer: () =>
       ({ begin: () => log.began++, end: () => log.ended++, cancel: () => log.cancelled++, sendPcm() {}, close() {} }) as never,
     outbox: () => ({ say: text => (log.said.push(text), true) }),
-    changed: (_phase, note) => log.notes.push(note),
+    changed: (_phase, note) => log.notes.push(note ?? ''),
   })
 
   return { ptt, log }

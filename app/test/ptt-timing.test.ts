@@ -22,7 +22,7 @@ function rig() {
     mic() {},
     recognizer: () => ({ begin() {}, end() {}, cancel() {}, sendPcm() {}, close() {} }) as never,
     outbox: () => ({ say: text => (said.push(text), true) }),
-    changed: (_, note) => void notes.push(note),
+    changed: (_, note) => void notes.push(note ?? ''),
   })
 
   return { ptt, said, notes }

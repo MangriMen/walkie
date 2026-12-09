@@ -2,7 +2,7 @@
 // recognizer (on the phone); the text comes back through onText and goes to the room.
 //
 // Transitions (enter() is the only place the phase changes; leaving a phase cancels its timers, leaving rec switches
-// the mic off; "silent" = only the new phase is told (quiet()), no note: the caller tells the rest):
+// the mic off; "keeps the note" = the phase is told with a null note, the hint in the header stays as it is):
 //
 //   phase  event                     next  what happens
 //   idle   tap, online               rec   mic on, the recognizer begins an utterance, the 2 minute limit starts
@@ -10,15 +10,15 @@
 //   rec    tap within 300 ms         idle  a bounce: mic off, the utterance is cancelled, "too short"
 //   rec    tap, or the 2 min limit   stt   mic off, the outbox is read, the utterance ends 250 ms later, the watchdog starts
 //   rec    cancel                    idle  mic off, the utterance is cancelled, "recording cancelled"
-//   rec    leave                     idle  silent: mic off, the utterance is cancelled
-//   rec    fail                      idle  silent: mic off
+//   rec    leave                     idle  keeps the note: mic off, the utterance is cancelled
+//   rec    fail                      idle  keeps the note: mic off
 //   stt    tap                       -     ignored (the header says "transcribing…")
 //   stt    answer                    idle  sent, or a note: nothing heard, offline, the limit was hit
 //   stt    watchdog                  idle  "no answer"; the outbox is kept, a late answer still goes out
 //   stt    cancel                    idle  the outbox is dropped, the utterance is cancelled, "recording cancelled"
-//   stt    leave                     idle  silent: the outbox is dropped, the utterance is cancelled
-//   stt    fail                      idle  silent: the outbox is dropped
-//   idle   leave, fail               idle  silent: the outbox is dropped (a late answer goes nowhere)
+//   stt    leave                     idle  keeps the note: the outbox is dropped, the utterance is cancelled
+//   stt    fail                      idle  keeps the note: the outbox is dropped
+//   idle   leave, fail               idle  keeps the note: the outbox is dropped (a late answer goes nowhere)
 //   idle   a late answer             -     sent to the room of its own recording; "sent late" in the header
 //   rec    a late answer             -     sent to the room of its own recording; the recording is not disturbed
 import type { SttClient } from '../asr/stt'
@@ -38,10 +38,11 @@ export interface PttDeps {
   recognizer(): SttClient | null
   /** The room to send to, read when a recording stops. */
   outbox(): Outbox | null
-  /** The phase changed (also after a tap or an answer that only brings a note for the header; '' = none). */
-  changed(phase: Phase, note: string): void
-  /** The phase changed silently (leave, fail): no note, the caller tells the rest. For the store, which keeps the phase. */
-  quiet?(phase: Phase): void
+  /**
+   * The phase changed (also after a tap or an answer that only brings a note for the header). `note`: the hint for the
+   * header, '' = none, null = leave the hint as it is (leaving a room, a recognizer failure: someone else tells the rest).
+   */
+  changed(phase: Phase, note: string | null): void
 }
 
 export interface Ptt {
@@ -50,11 +51,11 @@ export interface Ptt {
   toggle(online: boolean): void
   /** The recognizer's answer. */
   onText(raw: string): void
-  /** The recognizer failed: back to idle, mic off. Silent (quiet()): the caller tells the rest. */
+  /** The recognizer failed: back to idle, mic off. Keeps the hint in the header: the caller tells the rest. */
   fail(): void
   /** Drops a recording in progress or a transcript being made (the glasses menu "cancel"). Nothing is sent. */
   cancel(): void
-  /** Leaving the room: drop a recording in progress, stop waiting for a transcript. Silent (quiet()): the caller tells the rest. */
+  /** Leaving the room: drop a recording in progress, stop waiting for a transcript. Keeps the hint in the header: the caller tells the rest. */
   leave(): void
 }
 
@@ -67,10 +68,8 @@ interface Take {
 
 /** How a phase is entered. */
 interface Change {
-  /** A hint for the header ('' = none). */
-  note?: string
-  /** Tell only the new phase (quiet()), no note: the caller tells the rest. */
-  quiet?: boolean
+  /** A hint for the header ('' = none, null = keep the one that is there). */
+  note?: string | null
   /** The recognizer drops the utterance (after the mic is switched off). */
   cancel?: boolean
 }
@@ -109,7 +108,7 @@ export function createPtt(d: PttDeps): Ptt {
   const timers = createTimers()
 
   /** The only place the phase changes. */
-  function enter(next: Phase, { note = '', quiet = false, cancel = false }: Change = {}) {
+  function enter(next: Phase, { note = '', cancel = false }: Change = {}) {
     timers.clear()
 
     if (phase === 'rec' && next !== 'rec') {
@@ -121,12 +120,7 @@ export function createPtt(d: PttDeps): Ptt {
     }
 
     phase = next
-
-    if (quiet) {
-      d.quiet?.(next)
-    } else {
-      d.changed(next, note)
-    }
+    d.changed(next, note)
   }
 
   // --- events ---
@@ -192,6 +186,12 @@ export function createPtt(d: PttDeps): Ptt {
   /** Back to idle; nothing more is sent. */
   function drop(change: Change) {
     outbox = null
+
+    // Nothing is going on (the watchdog may have given up already): no timers to clear, no phase to tell.
+    if (phase === 'idle') {
+      return
+    }
+
     enter('idle', change)
   }
 
@@ -215,11 +215,11 @@ export function createPtt(d: PttDeps): Ptt {
     },
 
     fail() {
-      drop({ quiet: true })
+      drop({ note: null })
     },
 
     leave() {
-      drop({ quiet: true, cancel: phase !== 'idle' }) // a half-said phrase or a transcript in the making is dropped
+      drop({ note: null, cancel: phase !== 'idle' }) // a half-said phrase or a transcript in the making is dropped
     },
   }
 }

@@ -19,6 +19,15 @@ beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())
 
 /** A push-to-talk with every call to its dependencies written to one log, in order. */
+/** How the log shows the note of a phase change: nothing for none, the text, or a mark for "keep the note". */
+function describeNote(note: string | null): string {
+  if (note === null) {
+    return ' (note kept)'
+  }
+
+  return note ? ` ${note}` : ''
+}
+
 function rig() {
   const log: string[] = []
   const said: { room: string; text: string }[] = []
@@ -39,7 +48,7 @@ function rig() {
 
       return { say: text => online && (said.push({ room: to, text }), true) }
     },
-    changed: (phase, note) => void log.push(`changed ${phase}${note ? ` ${note}` : ''}`),
+    changed: (phase, note) => void log.push(`changed ${phase}${describeNote(note)}`),
   })
   const mics = () => log.filter(l => l.startsWith('mic'))
 
@@ -217,7 +226,7 @@ describe('stt', () => {
       mic() {},
       recognizer: () => null,
       outbox: () => null,
-      changed: (_, note) => void log.push(note),
+      changed: (_, note) => void log.push(note ?? ''),
     })
     ptt.toggle(true)
     vi.advanceTimersByTime(1000)
@@ -254,17 +263,17 @@ describe('stt', () => {
   })
 })
 
-describe('leave and fail are silent', () => {
-  test('leave while recording: mic off, the utterance is cancelled, no phase change is told; the limit never fires', () => {
+describe('leave and fail keep the note of the header', () => {
+  test('leave while recording: mic off, the utterance is cancelled, idle is told without a note; the limit never fires', () => {
     const { ptt, log } = rig()
     ptt.toggle(true)
     vi.advanceTimersByTime(1000)
     log.length = 0
     ptt.leave()
     expect(ptt.phase).toBe('idle')
-    expect(log).toEqual(['mic off', 'cancel'])
+    expect(log).toEqual(['mic off', 'cancel', 'changed idle (note kept)'])
     vi.advanceTimersByTime(200_000)
-    expect(log).toEqual(['mic off', 'cancel'])
+    expect(log).toEqual(['mic off', 'cancel', 'changed idle (note kept)'])
   })
 
   test('leave while transcribing: the utterance is cancelled, not ended; the late answer goes nowhere; no watchdog note', () => {
@@ -273,25 +282,25 @@ describe('leave and fail are silent', () => {
     log.length = 0
     ptt.leave()
     expect(ptt.phase).toBe('idle')
-    expect(log).toEqual(['cancel'])
+    expect(log).toEqual(['cancel', 'changed idle (note kept)'])
     vi.advanceTimersByTime(200_000)
     ptt.onText('from the old room')
     expect(said).toEqual([])
-    expect(log).toEqual(['cancel'])
+    expect(log).toEqual(['cancel', 'changed idle (note kept)'])
   })
 
-  test('fail while recording: mic off, idle, nothing told; the limit never fires', () => {
+  test('fail while recording: mic off, idle is told without a note; the limit never fires', () => {
     const { ptt, log } = rig()
     ptt.toggle(true)
     log.length = 0
     ptt.fail()
     expect(ptt.phase).toBe('idle')
-    expect(log).toEqual(['mic off'])
+    expect(log).toEqual(['mic off', 'changed idle (note kept)'])
     vi.advanceTimersByTime(200_000)
-    expect(log).toEqual(['mic off'])
+    expect(log).toEqual(['mic off', 'changed idle (note kept)'])
   })
 
-  test('fail while transcribing: idle, the utterance is not ended, the late answer is not sent, nothing told', () => {
+  test('fail while transcribing: idle, the utterance is not ended, the late answer is not sent, idle is told without a note', () => {
     const { ptt, log, said, record } = rig()
     record()
     log.length = 0
@@ -300,7 +309,7 @@ describe('leave and fail are silent', () => {
     vi.advanceTimersByTime(200_000)
     ptt.onText('hello')
     expect(said).toEqual([])
-    expect(log).toEqual([])
+    expect(log).toEqual(['changed idle (note kept)'])
   })
 
   test('after leave or fail the next tap starts a clean recording', () => {

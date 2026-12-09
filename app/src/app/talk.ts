@@ -27,9 +27,9 @@ export function createTalk({ store, recognizer, mic }: TalkDeps) {
     outbox: () => outbox,
     changed(phase, note) {
       const cleared = phase === 'rec' ? { errors: NO_ERRORS } : {} // a new recording clears the last error
-      store.set({ phase, note: noteOf(note), ...cleared })
+      const hint = note === null ? {} : { note: noteOf(note) } // null: leave the hint as it is
+      store.set({ phase, ...hint, ...cleared })
     },
-    quiet: phase => store.set({ phase }),
   })
 
   recognizer.listen({ text: ptt.onText, fail: ptt.fail })
