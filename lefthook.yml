@@ -1,0 +1,19 @@
+# Git hooks (installed by `bun install` through the "prepare" script).
+# pre-commit formats what is staged, so a forgotten `bun run fmt` cannot reach a commit; pre-push runs the whole check.
+pre-commit:
+  parallel: false
+
+  jobs:
+    - name: oxfmt
+      glob: '*.{ts,tsx,mts,js,mjs,json,jsonc,css,md,yml,yaml}'
+      run: bunx oxfmt --no-error-on-unmatched-pattern {staged_files}
+      stage_fixed: true
+
+    - name: oxlint
+      glob: '*.{ts,tsx,mts,js,mjs}'
+      run: bunx oxlint {staged_files}
+
+pre-push:
+  jobs:
+    - name: check
+      run: bun run check

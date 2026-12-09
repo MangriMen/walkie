@@ -8,6 +8,7 @@
     "server-cf"
   ],
   "scripts": {
+    "prepare": "lefthook install",
     "lint": "oxlint",
     "fmt": "oxfmt",
     "typecheck": "bun run --filter '*' check",
@@ -17,6 +18,7 @@
   "devDependencies": {
     "@stylistic/eslint-plugin": "^6.1.0",
     "happy-dom": "^21.0.4",
+    "lefthook": "^2.3.2",
     "oxfmt": "^0.82.0",
     "oxlint": "^1.97.0",
     "typescript": "6.0.3",
