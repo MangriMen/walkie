@@ -2,11 +2,16 @@
 # Builds asr.js + asr.wasm (single thread, SIMD: the Even WebView is not crossOriginIsolated, so no SharedArrayBuffer).
 # Run inside emscripten/emsdk:4.0.23 (see tools/wasm/README.md). Output goes to /out.
 set -euo pipefail
-SHERPA_ONNX_VERSION=v1.13.8
+# v1.13.8, pinned by commit: a tag can be moved, a commit cannot.
+SHERPA_ONNX_COMMIT=11afbd009a7f8c08f4bcf2fc1b265d0df4670fbf
 HERE=$(cd "$(dirname "$0")" && pwd)
 WORK=${WORK:-/tmp/build}
 mkdir -p "$WORK" /out
-[ -d "$WORK/sherpa-onnx" ] || git clone --depth 1 --branch "$SHERPA_ONNX_VERSION" https://github.com/k2-fsa/sherpa-onnx.git "$WORK/sherpa-onnx"
+if [ ! -d "$WORK/sherpa-onnx" ]; then
+  git init -q "$WORK/sherpa-onnx"
+  git -C "$WORK/sherpa-onnx" fetch -q --depth 1 https://github.com/k2-fsa/sherpa-onnx.git "$SHERPA_ONNX_COMMIT"
+  git -C "$WORK/sherpa-onnx" checkout -q FETCH_HEAD
+fi
 export SHERPA_ONNX_IS_USING_BUILD_WASM_SH=ON
 emcmake cmake -S "$WORK/sherpa-onnx" -B "$WORK/build" \
   -DCMAKE_BUILD_TYPE=Release -DCMAKE_C_FLAGS=-msimd128 -DCMAKE_CXX_FLAGS=-msimd128 \

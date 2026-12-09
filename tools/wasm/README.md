@@ -4,7 +4,7 @@
 
 ```sh
 # WASM (single thread, SIMD), built from sherpa-onnx v1.13.8 in Docker, ~10 min
-MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD/tools/wasm:/src" -v "$PWD/tools/wasm/out:/out" emscripten/emsdk:4.0.23 bash /src/build.sh
+MSYS_NO_PATHCONV=1 docker run --rm -v "$PWD/tools/wasm:/src" -v "$PWD/tools/wasm/out:/out" emscripten/emsdk:4.0.23@sha256:86537645c51e44899812d29820ee3b64b96c321ebb2aba4416a04ceeb1bcde62 bash /src/build.sh
 cp tools/wasm/out/asr.js tools/wasm/out/asr.wasm apps/app/src/platform/sherpa/
 ```
 

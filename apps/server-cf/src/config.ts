@@ -9,6 +9,7 @@ export interface Env {
   GATE: DurableObjectNamespace<Gate>
   RELAY_KEY?: string // secret: `wrangler secret put RELAY_KEY`; unset = open relay
   ALLOWED_ORIGINS?: string // comma list of page origins allowed to connect; unset = any
+  RELEASE_TAG?: string // set by the release workflow (`wrangler deploy --var RELEASE_TAG:vX.Y.Z`); shown by GET /
   [limit: string]: unknown
 }
 
