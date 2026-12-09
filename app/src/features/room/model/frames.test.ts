@@ -24,7 +24,7 @@ function setup(waiting: string[] = []) {
     inbox: {
       position: () => ({ lastSeenId: 5, epoch: 'e1' }),
       joined: () => false,
-      msg() {},
+      msg: (m: { id: number }) => void calls.push(`inbox msg ${m.id}`),
     } as never,
     outbox: {
       resend: () => 2,
@@ -85,6 +85,17 @@ test('a joined frame with truncated: true tells that the history is incomplete, 
   expect(calls.slice(-3)).toEqual(['onState true  false', 'onTruncated', 'onUndelivered 2'])
   frame({ type: 'joined', members: 1 })
   expect(calls.filter(c => c === 'onTruncated')).toHaveLength(1)
+})
+
+// Was a bug: a msg came into the inbox before the joined frame of its socket, so it was placed in the history of the
+// previous epoch; after a reset it was shown, then the reset cleared the feed and the inbox dropped it as seen.
+test('a msg before the join of its socket is dropped: its epoch is not known yet', () => {
+  const { calls, frame } = setup()
+  frame({ type: 'msg', id: 6, c: 'x' })
+  expect(calls, 'not joined yet').toEqual([])
+  frame({ type: 'joined', members: 1 })
+  frame({ type: 'msg', id: 6, c: 'x' })
+  expect(calls.at(-1)).toBe('inbox msg 6')
 })
 
 test('a refusal before the join drops the socket and stays the reason while retrying; a join clears it', () => {

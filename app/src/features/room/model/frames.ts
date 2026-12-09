@@ -122,8 +122,8 @@ function received(s: Session, sock: WebSocket, data: unknown) {
 
   if (m.type === 'joined') {
     joined(s, sock, m)
-  } else if (m.type === 'msg') {
-    s.inbox.msg(m)
+  } else if (m.type === 'msg' && s.link.phase === 'joined') {
+    s.inbox.msg(m) // before its socket's join a msg has no known epoch (the relay sends joined first): dropped
   } else if (m.type === 'members' && s.link.phase === 'joined') {
     headCount(s, m)
   } else if (m.type === 'limit' && s.link.phase === 'joined' && isLimit(m.message)) {

@@ -1,5 +1,5 @@
 // What has come in from the relay: where we are in the room's history (last id, the relay's epoch) and which messages
-// were already shown. In memory only: a fresh start gets the room's whole history.
+// were already shown (across a server restart too). In memory only: a fresh start gets the room's whole history.
 import type { RelayMsg } from '@/features/messages'
 
 import type { RoomKeys } from './crypto'
@@ -43,14 +43,17 @@ export function createInbox(keys: RoomKeys, uid: number, sink: InboxSink) {
     /** What the join frame tells the relay: send what came after this. */
     position: () => ({ lastSeenId, epoch }),
 
-    /** The relay's epoch at a join. true = the server restarted: the history starts over, nothing has been seen. */
+    /**
+     * The relay's epoch at a join. true = the server restarted: the history starts over (ids from 1). What was shown
+     * stays seen: the relay only says it restarted, and could then replay old messages under new ids. A message of
+     * the new epoch has a new random cid, so it still shows.
+     */
     joined(next: string): boolean {
       const reset = next !== epoch
       epoch = next
 
       if (reset) {
         lastSeenId = 0
-        seen.clear()
       }
 
       return reset
