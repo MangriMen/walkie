@@ -21,7 +21,7 @@ import {
 } from './dom'
 
 const HINT =
-  'Messages are encrypted: only people with this secret can read them. Share it only with your group.'
+  'Messages are encrypted: only people with this secret can read them. Share it only with your group. The room sees your Even account name.'
 const SHORT =
   'The secret is too short: at least 12 letters or digits, not counting dashes and spaces'
 const CODE = /^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$/

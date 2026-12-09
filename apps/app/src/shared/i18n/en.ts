@@ -30,7 +30,7 @@ export const EN = {
   serverPh: 'wss://example.com',
   accessKey: 'Access key',
   keyPh: 'only if the server asks for one',
-  hint: 'Messages are encrypted: only people with this secret can read them. Share it only with your group.',
+  hint: 'Messages are encrypted: only people with this secret can read them. Share it only with your group. The room sees your Even account name.',
   // settings
   settings: 'Settings',
   language: 'Language',
