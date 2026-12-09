@@ -69,7 +69,7 @@ jobs:
         run: |
           set -euo pipefail
           for _ in $(seq 1 60); do
-            runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" --json status,conclusion)
+            runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" --event push --branch main --json status,conclusion)
             if [ "$(jq '[.[] | select(.conclusion=="success")] | length' <<<"$runs")" -gt 0 ]; then
               echo "CI is green for $GITHUB_SHA"
               exit 0
@@ -97,6 +97,7 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
+          bun-version: 1.4.4
           no-cache: true
       - run: bun install --frozen-lockfile --ignore-scripts
       - name: Build the speech recognizer (wasm, no cache)
@@ -140,10 +141,12 @@ jobs:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
+          bun-version: 1.4.4
           no-cache: true
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          package-manager-cache: false
       - run: bun install --frozen-lockfile --ignore-scripts
       - name: Refuse to deploy an older tag over a newer one
         run: |
@@ -162,7 +165,7 @@ jobs:
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
         run: |
           set -euo pipefail
-          bunx wrangler deploy \
+          ./node_modules/.bin/wrangler deploy \
             --var "RELEASE_TAG:$GITHUB_REF_NAME" \
             --tag "$GITHUB_REF_NAME" \
             --message "release $GITHUB_REF_NAME ($GITHUB_SHA)" \
@@ -181,13 +184,18 @@ jobs:
           exit 1
       - name: Smoke test on the live relay
         run: node test/e2e.mjs --only smoke --url "$RELAY_WS"
-      - name: Deployment state (information only)
-        continue-on-error: true
+      # The raw output has the deployer's e-mail (author_email) and the logs of a public repo are public: print only
+      # the versions. One version at 100% means the new code serves all traffic.
+      - name: Check the deployment is a single version at 100%
         working-directory: apps/server-cf
         env:
           CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: bunx wrangler deployments status --json
+        run: |
+          set -euo pipefail
+          status=$(./node_modules/.bin/wrangler deployments status --json | jq -c '{strategy, versions, created_on}')
+          echo "$status"
+          jq -e '.versions | length == 1 and .[0].percentage == 100' <<<"$status" > /dev/null
 
   deploy-hub:
     needs: [verify, build, deploy-cf]
@@ -196,18 +204,18 @@ jobs:
     environment: production-hub
     permissions:
       contents: read
-    env:
-      EH_HOME: ${{ runner.temp }}/eh
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
         with:
+          bun-version: 1.4.4
           no-cache: true
       - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 24
+          package-manager-cache: false
       # Only the app's dependencies (the pinned evenhub-cli is among them), no lifecycle scripts.
       - run: bun install --frozen-lockfile --ignore-scripts --filter walkie-app
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -228,22 +236,27 @@ jobs:
         run: |
           set -uo pipefail
           umask 077
-          export XDG_CONFIG_HOME="$EH_HOME"
+          export XDG_CONFIG_HOME="$RUNNER_TEMP/eh"
           mkdir -p "$XDG_CONFIG_HOME/evenhub"
           cred="$XDG_CONFIG_HOME/evenhub/credentials.yaml"
           printf '%s\n' "$HUB_CREDENTIALS" > "$cred"
           while IFS= read -r line; do
             v="${line#*: }"
             v="${v//\"/}"
+            v="${v//\'/}"
+            v="${v%$'\r'}"
             [ "${#v}" -ge 8 ] && echo "::add-mask::$v"
           done < "$cred"
           before=$(sha256sum "$cred" | cut -d' ' -f1)
           cd apps/app
           set +e
-          bunx evenhub upload "$RUNNER_TEMP/pkg/walkie.ehpk" -m "release $GITHUB_REF_NAME ($GITHUB_SHA)" --json > "$RUNNER_TEMP/upload.json"
+          # Neither the CLI's output nor its errors go to the log (a public repo's logs are public, and the hub
+          # replies may carry account data): only the exit code is reported, and the text only for the two codes
+          # that mean a local problem with our own files.
+          ./node_modules/.bin/evenhub upload "$RUNNER_TEMP/pkg/walkie.ehpk" -m "release $GITHUB_REF_NAME ($GITHUB_SHA)" --json > "$RUNNER_TEMP/upload.json" 2> /dev/null
           code=$?
           set -e
-          jq -r '{exit, message, hint}' "$RUNNER_TEMP/upload.json" 2>/dev/null || echo "(no JSON output)"
+          case "$code" in 1 | 9) jq -r '.message // empty' "$RUNNER_TEMP/upload.json" 2> /dev/null || true ;; esac
           after=$(sha256sum "$cred" | cut -d' ' -f1)
           if [ "$before" != "$after" ]; then
             echo "::warning::credentials.yaml changed during the run (token refresh). If the next run fails with code 2, run evenhub login locally and replace the EVENHUB_CREDENTIALS secret."
@@ -260,7 +273,7 @@ jobs:
           exit "$code"
       - name: Remove the credentials
         if: always()
-        run: rm -rf "$EH_HOME" "$RUNNER_TEMP/upload.json"
+        run: rm -rf "$RUNNER_TEMP/eh" "$RUNNER_TEMP/upload.json"
 
   release:
     needs: [verify, deploy-hub]
@@ -285,7 +298,10 @@ jobs:
           awk -v v="## [$VERSION]" 'index($0, v) == 1 {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
           cp "$RUNNER_TEMP/pkg/walkie.ehpk" "$RUNNER_TEMP/walkie-$VERSION.ehpk"
           # a draft first, then published: the release is immutable once published
-          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/walkie-$VERSION.ehpk" \
-            --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
-            --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+          # (a re-run after a failed publish finds the draft and only publishes it)
+          if ! gh release view "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" > /dev/null 2>&1; then
+            gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/walkie-$VERSION.ehpk" \
+              --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+              --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+          fi
           gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
