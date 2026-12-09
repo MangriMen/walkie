@@ -2,6 +2,8 @@
 
 A walkie-talkie for Even G2 glasses: tap, speak, and your words appear as text on the glasses of everyone in your room. Speech is recognized on your phone, offline, and the text is end-to-end encrypted: the server only relays ciphertext.
 
+[Русский](README.ru.md) · [Changelog](CHANGELOG.md)
+
 <p align="center">
   <img src="docs/screenshots/glasses-feed.png" alt="The room feed on the glasses" width="608">
 </p>
@@ -26,8 +28,8 @@ You need G2 glasses, the Even app on your phone and a network connection.
 
 1. Install Walkie from Even Hub (for now, as a beta tester).
 2. **Pick a speech model.** On first start the app asks which language you will speak. The model is downloaded once and then works offline.
-3. **Create a room.** Tap *Create a new room*: you get a secret like `K7M2-QX9R-ABCD-EFGH`. Send it to your people over a channel you trust.
-4. **Join.** The others paste the secret and tap *Join*. Everyone sees the same 4-character check code (`#K7QF` on the glasses): if yours differs, the secret has a typo.
+3. **Create a room.** Tap *New room*: you get a secret like `K7M2-QX9R-ABCD-EFGH`. Send it to your people over a channel you trust, or show them the QR code (*Show QR*).
+4. **Join.** The others paste the secret and tap *Join*, or scan the QR code (*Scan QR*, or *From photo*). Everyone sees the same 4-character check code (`#K7QF` on the glasses): if yours differs, the secret has a typo.
 5. **Talk.** Tap the glasses, speak, tap again.
 
 <p align="center">
@@ -40,10 +42,18 @@ You need G2 glasses, the Even app on your phone and a network connection.
 | Tap | start recording; tap again to send (at most 2 minutes) |
 | Swipe | scroll through older messages |
 | Tap, then long press | menu: *Latest messages*, *Cancel recording*, *Hide / show text* |
-| Long press (right temple) | hide the text, leaving the header with a count of new messages; again to show it |
-| Double tap | exit |
+| Long press (on a temple with no custom action set in the Even app) | hide the text, leaving the header with a count of new messages; again to show it |
+| Double tap | exit (asks to confirm) |
 
-Long text goes out as several messages of at most 500 characters. Interface language (English, Russian) and 12/24-hour time are in the phone menu.
+Long text goes out as several messages of at most 500 characters. The phone menu sets the interface language (English, Russian), 12/24-hour time, the theme, and whether new messages are marked while the text is hidden.
+
+## Troubleshooting
+
+- **The check codes differ.** The secret was typed or pasted with a mistake. Copy it again, or scan the QR code.
+- **A secret you made up is refused.** It is too easy to guess. *New room* makes a strong one.
+- **The speech model does not load or the app crashes.** Large models need a lot of phone memory: choose a smaller one in the language chip at the top, and close other apps.
+- **"Too many attempts".** The relay limits connections per IP address. Wait a few minutes.
+- **No connection.** Check the network and the *Server* field (empty means the default relay).
 
 ## Privacy
 
@@ -52,32 +62,32 @@ The secret never leaves your phone. From it the phone derives (PBKDF2-SHA256, 60
 | The relay sees | The relay does not see |
 |---|---|
 | a hash of the secret (the room id) | the secret |
-| ciphertext, padded to 64 bytes | text, names, user ids |
+| ciphertext, padded to a multiple of 64 bytes | text, names, user ids |
 | timing, message sizes, member count | your voice (it never leaves the phone) |
 | a stable anonymous sender tag per room | |
 | your IP address (for rate limits) | |
 
+Other members of the room do see your Even account name, as the sender of your messages.
+
 **Not provided:** forward secrecy (anyone with the secret can read the room's history), proof of who sent a message (all members share one key), and protection from a relay that delays or drops messages.
 
-**Retention.** The relay keeps the last 100 messages, encrypted, only while the room is in use. When the last member leaves, the room is deleted at once; after a dropped connection, 5 minutes later. If a phone vanishes without closing its connection and nobody comes back, the encrypted history can stay on the Cloudflare relay until someone next joins that room.
+**Retention.** The relay keeps the last 100 messages, encrypted, only while the room is in use:
 
-A secret made by *Create a new room* has 80 bits of randomness. Your own phrase of 12+ characters also works but is weaker: the relay sees the room id and the ciphertext, so it could try guesses offline, and a common phrase falls in hours. Details: [`apps/app/src/features/room/model/crypto.ts`](apps/app/src/features/room/model/crypto.ts), wire protocol: [`packages/relay-core/src/protocol.ts`](packages/relay-core/src/protocol.ts).
+- when the last member leaves, the room is deleted at once (if a connection dropped in the last 5 minutes, then 5 minutes after the drop);
+- after a dropped connection with nobody left, 5 minutes later;
+- if a phone vanishes without closing its connection and nobody comes back, the encrypted history can stay on the Cloudflare relay until someone next joins that room.
+
+A secret made by *New room* has 80 bits of randomness. Your own phrase of 12+ characters also works if it is not an obvious one (repeats, runs, keyboard rows and common passwords are refused), but it is weaker: the relay sees the room id and the ciphertext, so it could try guesses offline, and a common phrase falls in hours. Details: [`apps/app/src/features/room/model/crypto.ts`](apps/app/src/features/room/model/crypto.ts), wire protocol: [`packages/relay-core/src/protocol.ts`](packages/relay-core/src/protocol.ts).
 
 ## Speech models
 
 Pick a model with the language chip at the top of the phone screen. It is downloaded from Hugging Face on first use and kept on the phone.
 
-| Model | Language | Size | Notes |
-|---|---|---|---|
-| Zipformer small | English | 28 MB | fast, no punctuation |
-| Zipformer small | Russian | 27 MB | fast, no punctuation |
-| Zipformer ru | Russian | 72 MB | accurate for its size, no punctuation |
-| GigaAM v4 | Russian | 247 MB | best: punctuation, digits, English words in Latin |
-| GigaAM v2 CTC | Russian | 237 MB | accurate, no punctuation |
-| Whisper tiny | many | 104 MB | punctuation, rough on Russian |
-| Whisper base | many | 161 MB | more accurate than tiny |
+- **Russian:** GigaAM v4 (247 MB), the best: punctuation, digits, English words in Latin. Zipformer small (27 MB) is the fast one, without punctuation.
+- **English:** Zipformer small (28 MB): fast, no punctuation.
+- **Other languages:** Whisper base (161 MB), or Whisper tiny (104 MB) which is rougher.
 
-Models above about 150 MB need a lot of phone memory. Any [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) model on Hugging Face can be added by search or as `owner/name`.
+The picker lists more models, with sizes. Any [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) model on Hugging Face can be added by search or as `owner/name`. Models above about 150 MB need a lot of phone memory. Each model has its own license on its Hugging Face page.
 
 ## Your own relay
 
@@ -88,41 +98,8 @@ By default the app uses a relay run by the developer on Cloudflare's free plan. 
 
 ## Development
 
-A bun workspace. Requirements: [bun](https://bun.sh), Node ≥ 22.18 (runs `.ts` directly), the speech-recognition wasm files (build: [tools/wasm/README.md](tools/wasm/README.md)).
+See [CONTRIBUTING.md](CONTRIBUTING.md): running the app and the relay, checks, tests. The app's structure and release steps: [apps/app/README.md](apps/app/README.md).
 
-| Folder | What |
-|---|---|
-| [`apps/app/`](apps/app/README.md) | The G2 app: Vite + TypeScript, Even Hub SDK 0.0.16; store icon, listing texts, screenshots in `apps/app/assets/` ([portal checklist](apps/app/assets/store/PORTAL.md)) |
-| [`apps/server-node/`](apps/server-node/README.md) | The relay on Node/Bun |
-| [`apps/server-cf/`](apps/server-cf/README.md) | The same relay on Cloudflare Workers |
-| [`packages/relay-core/`](packages/relay-core/README.md) | Relay rules independent of the platform: protocol v2, rooms, limits |
-| [`tools/wasm/`](tools/wasm/README.md) | sherpa-onnx build for the phone |
-| `test/e2e.mjs` | End-to-end test for both relays |
-| `docs/` | Screenshots for this README |
+## License
 
-```sh
-bun install                                  # once, in the root
-cd apps/server-node && node src/main.ts      # relay on 127.0.0.1:8766
-cd apps/app && bun run dev                   # Vite on :5173, /relay goes to the local relay
-bunx evenhub qr --url http://<LAN-IP>:5173   # open it in the Even app
-```
-
-A Node relay without `RELAY_KEY` listens on this computer only. For phones on your LAN set a key (16 to 64 characters of `A-Za-z0-9._~-`) or `OPEN_RELAY=1`, and allow port 8766 in the firewall.
-
-**Checks.** `bun run check` in the root runs types of every package, oxlint, oxfmt and all unit tests; `bun run fmt` formats. Tests are vitest: `bunx vitest run apps/app` (or `packages/relay-core`, `apps/server-node`, `apps/server-cf`) runs one package. The end-to-end test runs against a live relay:
-
-```sh
-IP_ROOMS_10MIN=1000 IP_CONNECTS_10MIN=1000 node apps/server-node/src/main.ts
-node test/e2e.mjs --url ws://127.0.0.1:8766
-```
-
-**Release.**
-
-```sh
-cd apps/app
-bun run build                       # the default relay is VITE_RELAY_URL from apps/app/.env.production (a build without it joins the WebView host, not the relay)
-bunx evenhub pack app.json dist -o walkie.ehpk --sdk-ver 0.0.16
-bunx evenhub upload walkie.ehpk -m "what changed"   # bump the version in app.json first
-```
-
-A build stays private until testers are added (`evenhub testers add`, `evenhub promote <version> --to beta`). A public release goes through review in the Even Hub portal. The `app.json` whitelist lists the relay and Hugging Face. Developer mode reaches other hosts too; whether an installed beta build does is not checked yet, so add your relay there.
+[MIT](LICENSE). Bundled third-party code: [THIRD-PARTY-NOTICES.md](THIRD-PARTY-NOTICES.md).

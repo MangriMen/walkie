@@ -1,6 +1,6 @@
 # walkie: app
 
-The Even G2 app (Vite + TypeScript, SDK 0.0.16, bun). Running, building the `.ehpk` and the relay: see the [root README](../../README.md).
+The Even G2 app (Vite + TypeScript, SDK 0.0.16, bun). Setting up and running the whole repo, the relay included: see [CONTRIBUTING.md](../../CONTRIBUTING.md).
 
 ```sh
 bun install
@@ -10,6 +10,18 @@ bun run check    # tsc (tests, oxlint and oxfmt run from the repo root: bun run 
 ```
 
 The wasm files (`src/platform/sherpa/asr.js|wasm`, not in git) are built as described in [tools/wasm/README.md](../../tools/wasm/README.md). Tests (vitest) run from the repo root: `bunx vitest run apps/app` (`features/room/test/relay-server.test.ts` starts server-node itself; `src/architecture.test.ts` enforces the import rules of `src/` below); the phone screen alone, in happy-dom: `bunx vitest run --project ui` (`src/app/ui/test/*.test.ts`, helpers in `src/app/ui/test/dom.ts`). Tests sit next to the code (`x.ts` + `x.test.ts`; two for one file get a suffix: `localStt.pcm.test.ts`); a test across several files of a module is in that module's `test/` folder, one across modules is in `src/app/test/`.
+
+## Release
+
+```sh
+bun run build                       # the default relay is VITE_RELAY_URL from .env.production (a build without it joins the WebView host, not the relay)
+bunx evenhub pack app.json dist -o walkie.ehpk --sdk-ver 0.0.16
+bunx evenhub upload walkie.ehpk -m "what changed"   # bump the version in app.json first
+```
+
+A build stays private until testers are added (`evenhub testers add`, `evenhub promote <version> --to beta`). A public release goes through review in the Even Hub portal. Nothing is uploaded or promoted without the owner's go-ahead.
+
+The `network` permission in `app.json` lists the relay and Hugging Face. Developer mode reaches other hosts too. On an installed beta build a plain `ws://` address on the LAN worked, but a user-entered `wss://` relay on another host is not verified yet: check it with an installed beta build before telling users that their own relay works there.
 
 ## `src/`
 
@@ -64,7 +76,7 @@ shared/ui-kit/          Button (every <button>: type="button" by default, varian
 - Native state stays native: a `<dialog>` or `<details>` keeps its own open state and is opened through a ref (`createSheet()`); typed text is a signal (the join fields, the message draft) so the app can fill it (`fillForm`, `putBack`).
 - Solid 2 applies writes in a microtask (`flush()` applies them now). The tests draw pending updates before they look (`redraw()` in `app/ui/test/dom.ts`).
 
-Files in the app root: `app.json` (manifest: `network` permission with the relay and Hugging Face whitelist, `g2-microphone`), `.env.example` (`VITE_RELAY_URL`, the default relay), the store icon, texts and screenshots live in `assets/` (the [portal checklist](assets/store/PORTAL.md)).
+Files in the app root: `app.json` (manifest: `network` permission with the relay and Hugging Face whitelist, `camera` for reading a room QR code, `g2-microphone`), `.env.example` (`VITE_RELAY_URL`, the default relay), the store icon, texts and screenshots live in `assets/` (the [portal checklist](assets/store/PORTAL.md)).
 
 ## Code style
 
