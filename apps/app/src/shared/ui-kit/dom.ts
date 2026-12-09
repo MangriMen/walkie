@@ -107,19 +107,26 @@ export function holdTooltips(root: HTMLElement, holdMs = 400) {
   root.addEventListener('click', swallow, true)
 }
 
+const EDGE = 8 // px kept free between a bubble and the side of the screen
+
 /** The bubble over (or under) `btn`, on <body>. */
 function showTip(btn: HTMLElement, label: string): HTMLElement {
   const tip = document.createElement('div')
   tip.className = 'tip'
   tip.textContent = label
   const r = btn.getBoundingClientRect()
-  const half = 60 // keeps a long label inside the screen
-  tip.style.left = `${Math.min(Math.max(r.left + r.width / 2, half), window.innerWidth - half)}px`
   // the page starts right under the host's header: a button at the top has no room above it for the bubble
   const below = r.top < 48
   tip.classList.toggle('below', below)
   tip.style.top = `${below ? r.bottom + 6 : r.top - 6}px`
   document.body.append(tip)
+  // centred on the button, but the whole bubble (as wide as its label, wrapped at the screen) stays on the screen
+  const half = tip.offsetWidth / 2
+  const centre = Math.min(
+    Math.max(r.left + r.width / 2, half + EDGE),
+    window.innerWidth - half - EDGE,
+  )
+  tip.style.left = `${centre}px`
 
   return tip
 }

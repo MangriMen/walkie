@@ -62,6 +62,27 @@ describe('icon buttons held down', () => {
     expect(sheet().open).toBe(true)
   })
 
+  it('a bubble over a button at the screen edge is moved in: the whole bubble stays on the screen', () => {
+    vi.useFakeTimers()
+    const btn = button('Settings')
+    const width = 174 // a long label; happy-dom has no layout, so the sizes are set here
+
+    vi.spyOn(HTMLElement.prototype, 'offsetWidth', 'get').mockReturnValue(width)
+
+    vi.spyOn(btn, 'getBoundingClientRect').mockReturnValue(
+      new DOMRect(window.innerWidth - 40, 10, 40, 40),
+    )
+
+    btn.dispatchEvent(new PointerEvent('pointerdown', { bubbles: true }))
+    vi.advanceTimersByTime(400)
+
+    const centre = parseFloat((document.querySelector('body > .tip') as HTMLElement).style.left)
+    expect(centre + width / 2).toBeLessThanOrEqual(window.innerWidth - 8)
+
+    btn.dispatchEvent(new PointerEvent('pointerup', { bubbles: true }))
+    vi.restoreAllMocks()
+  })
+
   it('a short tap shows no bubble', () => {
     vi.useFakeTimers()
     const btn = button('Settings')

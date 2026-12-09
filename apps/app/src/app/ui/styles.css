@@ -131,7 +131,9 @@ button.tool {
   color: var(--text);
   font-size: 13px;
   line-height: 1.2;
-  white-space: nowrap;
+  width: max-content; /* as wide as the label, wrapped only at the screen (the left offset must not squeeze it) */
+  max-width: calc(100vw - 16px);
+  text-align: center;
   pointer-events: none;
   box-shadow: 0 2px 8px rgba(0, 0, 0, 0.5);
 }
