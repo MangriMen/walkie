@@ -1,5 +1,12 @@
 // Run: bun run test from the repo root. Joining and leaving while the keys are still being derived.
-import { expect, test } from 'vitest'
+import { expect, test, vi } from 'vitest'
+
+// The real derivation, with 1000 rounds instead of 600 000 (the other tests do the same): the races do not depend on its length.
+vi.doMock('../model/crypto', async importActual => {
+  const actual = await importActual<typeof import('../model/crypto')>()
+
+  return { ...actual, deriveRoom: (secret: string) => actual.deriveRoom(secret, 1000) }
+})
 
 const mem = new Map<string, string>()
 const sockets: string[] = []
@@ -67,7 +74,7 @@ test('join / leave races', async () => {
   const a = room.submit(valid, form)
   room.leave()
   await a
-  await sleep(300)
+  await sleep(150)
   ok(sockets.length === 0, 'join then leave before the keys are ready: no connection')
   await sleep(100)
   ok(stored.get('room') === '', 'the stored room is empty after Leave')
@@ -76,7 +83,7 @@ test('join / leave races', async () => {
   const c = room.submit(valid, form)
   const d = room.submit('BBBB-CCCC-DDDD-EEEE', form)
   await Promise.all([c, d])
-  await sleep(2500)
+  await sleep(300)
   ok(sockets.length === 1, `only the last join connects (${sockets.length})`)
 
   // restore after the user joined and left by hand does not rejoin
@@ -84,6 +91,6 @@ test('join / leave races', async () => {
   stored.set('room', valid)
   room.leave()
   await room.restore()
-  await sleep(1500)
+  await sleep(300)
   ok(sockets.length === 0 && store.get().room === '', 'restore after join+leave does not rejoin')
 })

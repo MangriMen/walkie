@@ -76,7 +76,7 @@ const scenarios: [string, Record<string, string>, string[]][] = [
   ['per-IP room limit', { IP_ROOMS_10MIN: '3' }, ['--only', 'gate']],
   [
     'per-IP room limit with a key (x4)',
-    { IP_ROOMS_10MIN: '3', RELAY_KEY: KEY },
+    { IP_ROOMS_10MIN: '1', RELAY_KEY: KEY }, // 4 rooms with a key; each accepted socket costs 1.5 s in refused()
     ['--key', KEY, '--only', 'gate'],
   ],
   [
@@ -87,7 +87,7 @@ const scenarios: [string, Record<string, string>, string[]][] = [
   ['per-IP daily message budget', { IP_MSGS_DAY: '3' }, ['--only', 'budget']],
   [
     'per-IP daily message budget with a key (x4)',
-    { IP_MSGS_DAY: '3', RELAY_KEY: KEY },
+    { IP_MSGS_DAY: '2', RELAY_KEY: KEY }, // 8 messages with a key; the test sends one per 550 ms
     ['--key', KEY, '--only', 'budget'],
   ],
   ['open sockets per IP', { IP_SOCKETS: '3' }, ['--only', 'sockets']],

@@ -1,6 +1,6 @@
 // Run: bun run test from the repo root. The glasses page: wrapping by pixel width, the scroll window, the anchor
 // in a full feed, untrusted text.
-import { expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 Object.defineProperty(globalThis, 'navigator', { value: { language: 'en' }, configurable: true })
 
@@ -21,7 +21,11 @@ const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()
 const header =
   (text: () => string, corner = '') =>
   (view: HeaderView) => ({ ...framed(text(), corner, view), wakeIn: 0 })
-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+// Virtual time: the waits below let the display's write throttle run, they are not real delays.
+const sleep = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+
+beforeEach(() => void vi.useFakeTimers())
+afterEach(() => void vi.useRealTimers())
 
 test('wrapping by pixel width', () => {
   const rows = wrap(

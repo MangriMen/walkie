@@ -1,5 +1,5 @@
 // Run: bun run test from the repo root. A transcript that was cancelled or whose room was left is never sent.
-import { expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 const mem = new Map<string, string>()
 
@@ -16,7 +16,11 @@ const { setLangPref } = await import('@/shared/i18n/i18n')
 setLangPref('en')
 
 const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()
-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+// Virtual time: the waits below are the recording lengths and tail timers the code looks at, not real delays.
+const sleep = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+
+beforeEach(() => void vi.useFakeTimers())
+afterEach(() => void vi.useRealTimers())
 
 /** The number of the last recording begun: the recognizer gives it back with the text. */
 let utt = 0
