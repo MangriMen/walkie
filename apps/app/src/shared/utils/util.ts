@@ -45,7 +45,8 @@ export function fallbackUid(): number {
     return saved
   }
 
-  const id = 2 ** 31 + Math.floor(Math.random() * 2 ** 31) // above real Even ids (32-bit), a safe integer
+  const [bits] = crypto.getRandomValues(new Uint32Array(1))
+  const id = 2 ** 31 + (bits >>> 1) // above real Even ids (32-bit), a safe integer
   save('uid', String(id))
 
   return id

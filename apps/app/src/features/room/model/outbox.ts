@@ -74,9 +74,9 @@ function cutAtSpace(chars: string[], at: number, end: number): number {
 
 /** 53 random bits: a message id nobody can predict (the relay drops a repeated sender+id, so a stranger must not guess them). */
 function randomCid() {
-  const [hi, lo] = crypto.getRandomValues(new Uint32Array(2))
+  const [bits] = crypto.getRandomValues(new BigUint64Array(1))
 
-  return (hi & 0x1fffff) * 2 ** 32 + lo
+  return Number(bits >> 11n) // the top 53 of 64 uniform bits: a safe integer, no bias
 }
 
 /**
