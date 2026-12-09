@@ -1,5 +1,5 @@
 // Run: bun run test from the repo root. The display with a slow glasses link.
-import { expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 Object.assign(globalThis, {
   window: globalThis,
@@ -16,7 +16,11 @@ const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()
 const header =
   (text: () => string, corner = '') =>
   (view: HeaderView) => ({ ...framed(text(), corner, view), wakeIn: 0 })
-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+// Virtual time: both the slow link below and the waits in the tests run on the fake clock.
+const sleep = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+
+beforeEach(() => void vi.useFakeTimers())
+afterEach(() => void vi.useRealTimers())
 /** An empty feed (messages/lib/messages.ts: the list, its generation, the messages added in it). */
 const EMPTY = { list: [], generation: 0, added: 0 }
 
