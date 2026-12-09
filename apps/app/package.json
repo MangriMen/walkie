@@ -26,7 +26,7 @@
     "@evenrealities/evenhub-cli": "^0.3.1",
     "@evenrealities/evenhub-simulator": "^0.9.5",
     "@solidjs/vite-plugin": "3.0.1",
-    "@types/node": "24",
+    "@types/node": "26",
     "vite": "8.4.2"
   }
 }
