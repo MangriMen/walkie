@@ -16,4 +16,4 @@ You can expect a first answer within a few days. This is a small hobby project m
 
 - Messages are encrypted on the client with a key derived from the room secret; the relay never sees plain text.
 - The public relay is open and protected by per-IP and daily limits; do not send anything through it that you would not accept being rate-limited.
-- Secrets (Cloudflare token, Even Hub session) live only in protected GitHub Environments and never in the `.ehpk`.
+- The Cloudflare token lives only in a protected GitHub Environment and never in the `.ehpk`. No Even Hub credentials are stored in GitHub: the package is uploaded to the hub by hand.

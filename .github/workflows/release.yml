@@ -1,7 +1,9 @@
 name: release
 
-# Runs only for a tag vX.Y.Z. The tag is created by the owner. deploy-cf and deploy-hub each wait for the owner's
-# approval (Environments production-cf / production-hub, Required reviewers). See CONTRIBUTING.md, "Releasing".
+# Runs only for a tag vX.Y.Z. The tag is created by the owner. deploy-cf waits for the owner's approval (Environment
+# production-cf, Required reviewers) and is skipped when the relay did not change since the tag the live relay reports.
+# The app package is not uploaded to the Even Hub from here: the owner does it from the GitHub Release (the hub has
+# no API token, only an interactive login). See CONTRIBUTING.md, "Release".
 # Rules for this file: the tag and other untrusted strings are read from environment variables, never expanded into
 # `run:` text; secrets are set only on the one step that needs them; no caches (a cache saved by other code must not
 # reach a job that holds a secret); no `pull_request_target`, no `workflow_run`.
@@ -29,6 +31,7 @@ jobs:
       actions: read
     outputs:
       version: ${{ steps.meta.outputs.version }}
+      relay_changed: ${{ steps.relay.outputs.changed }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -63,6 +66,21 @@ jobs:
               echo '**Durable Object migrations changed: wrangler rollback will not work across this deploy.**'
             fi
           } >> "$GITHUB_STEP_SUMMARY"
+      # Compared with the tag the live relay reports (not the previous release tag): if an earlier relay deploy failed,
+      # the next release still deploys it. Unknown or unreachable live tag means changed.
+      - name: Did the relay change since the live one
+        id: relay
+        run: |
+          set -euo pipefail
+          live=$(curl -fsS --max-time 20 "$RELAY_HTTP" | sed -n 's/^walkie relay \(v[0-9]*\.[0-9]*\.[0-9]*\)$/\1/p' || true)
+          changed=true
+          if [ -n "$live" ] && git rev-parse -q --verify "refs/tags/$live^{commit}" > /dev/null; then
+            if git diff --quiet "$live" "$GITHUB_SHA" -- apps/server-cf packages/relay-core; then
+              changed=false
+            fi
+          fi
+          echo "changed=$changed" >> "$GITHUB_OUTPUT"
+          echo "Relay: live ${live:-unknown}, changed since then: $changed" | tee -a "$GITHUB_STEP_SUMMARY"
       - name: Wait for green CI on this commit
         env:
           GH_TOKEN: ${{ github.token }}
@@ -130,6 +148,7 @@ jobs:
 
   deploy-cf:
     needs: [verify, build]
+    if: needs.verify.outputs.relay_changed == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 20
     environment: production-cf
@@ -197,86 +216,10 @@ jobs:
           echo "$status"
           jq -e '.versions | length == 1 and .[0].percentage == 100' <<<"$status" > /dev/null
 
-  deploy-hub:
-    needs: [verify, build, deploy-cf]
-    runs-on: ubuntu-latest
-    timeout-minutes: 20
-    environment: production-hub
-    permissions:
-      contents: read
-    steps:
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          persist-credentials: false
-      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
-        with:
-          bun-version: 1.4.4
-          no-cache: true
-      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
-        with:
-          node-version: 24
-          package-manager-cache: false
-      # Only the app's dependencies (the pinned evenhub-cli is among them), no lifecycle scripts.
-      - run: bun install --frozen-lockfile --ignore-scripts --filter walkie-app
-      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
-        with:
-          name: walkie-ehpk
-          path: ${{ runner.temp }}/pkg
-      - name: Check the package is the one that was built
-        env:
-          EXPECTED: ${{ needs.build.outputs.sha256 }}
-        run: |
-          set -euo pipefail
-          actual=$(sha256sum "$RUNNER_TEMP/pkg/walkie.ehpk" | cut -d' ' -f1)
-          [ "$actual" = "$EXPECTED" ] || { echo "::error::walkie.ehpk differs from the built package"; exit 1; }
-          echo "sha256 ok: $actual"
-      - name: Upload to Even Hub (stays Private; promote to beta is a manual step)
-        env:
-          HUB_CREDENTIALS: ${{ secrets.EVENHUB_CREDENTIALS }}
-        run: |
-          set -uo pipefail
-          umask 077
-          export XDG_CONFIG_HOME="$RUNNER_TEMP/eh"
-          mkdir -p "$XDG_CONFIG_HOME/evenhub"
-          cred="$XDG_CONFIG_HOME/evenhub/credentials.yaml"
-          printf '%s\n' "$HUB_CREDENTIALS" > "$cred"
-          while IFS= read -r line; do
-            v="${line#*: }"
-            v="${v//\"/}"
-            v="${v//\'/}"
-            v="${v%$'\r'}"
-            [ "${#v}" -ge 8 ] && echo "::add-mask::$v"
-          done < "$cred"
-          before=$(sha256sum "$cred" | cut -d' ' -f1)
-          cd apps/app
-          set +e
-          # Neither the CLI's output nor its errors go to the log (a public repo's logs are public, and the hub
-          # replies may carry account data): only the exit code is reported, and the text only for the two codes
-          # that mean a local problem with our own files.
-          ./node_modules/.bin/evenhub upload "$RUNNER_TEMP/pkg/walkie.ehpk" -m "release $GITHUB_REF_NAME ($GITHUB_SHA)" --json > "$RUNNER_TEMP/upload.json" 2> /dev/null
-          code=$?
-          set -e
-          case "$code" in 1 | 9) jq -r '.message // empty' "$RUNNER_TEMP/upload.json" 2> /dev/null || true ;; esac
-          after=$(sha256sum "$cred" | cut -d' ' -f1)
-          if [ "$before" != "$after" ]; then
-            echo "::warning::credentials.yaml changed during the run (token refresh). If the next run fails with code 2, run evenhub login locally and replace the EVENHUB_CREDENTIALS secret."
-          fi
-          case "$code" in
-            0) echo "uploaded" ;;
-            2) echo "::error::not signed in (exit 2): log in again locally and replace the EVENHUB_CREDENTIALS secret" ;;
-            4) echo "::error::this version already exists on the hub (exit 4)" ;;
-            8) echo "::error::hub limit reached (exit 8)" ;;
-            10) echo "::error::network error (exit 10): the upload may have landed, check 'evenhub ls' before retrying" ;;
-            11) echo "::error::the upload landed but a local step failed (exit 11)" ;;
-            *) echo "::error::evenhub upload failed (exit $code)" ;;
-          esac
-          exit "$code"
-      - name: Remove the credentials
-        if: always()
-        run: rm -rf "$RUNNER_TEMP/eh" "$RUNNER_TEMP/upload.json"
-
   release:
-    needs: [verify, deploy-hub]
+    needs: [verify, build, deploy-cf]
+    # deploy-cf is skipped when the relay did not change; a failed or cancelled one blocks the release
+    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.build.result == 'success' && (needs.deploy-cf.result == 'success' || needs.deploy-cf.result == 'skipped') }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
@@ -293,9 +236,13 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.verify.outputs.version }}
+          EXPECTED: ${{ needs.build.outputs.sha256 }}
         run: |
           set -euo pipefail
+          actual=$(sha256sum "$RUNNER_TEMP/pkg/walkie.ehpk" | cut -d' ' -f1)
+          [ "$actual" = "$EXPECTED" ] || { echo "::error::walkie.ehpk differs from the built package"; exit 1; }
           awk -v v="## [$VERSION]" 'index($0, v) == 1 {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          printf '\nSHA-256 of walkie-%s.ehpk: `%s`\n' "$VERSION" "$actual" >> "$RUNNER_TEMP/notes.md"
           cp "$RUNNER_TEMP/pkg/walkie.ehpk" "$RUNNER_TEMP/walkie-$VERSION.ehpk"
           # a draft first, then published: the release is immutable once published
           # (a re-run after a failed publish finds the draft and only publishes it)
