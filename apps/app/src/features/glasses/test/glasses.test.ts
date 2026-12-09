@@ -100,11 +100,12 @@ test('the time is shown only when the minute changes', () => {
   )
 })
 
-test('a long name is cut by characters: an emoji is never split', () => {
-  const name = '123456789😀tail'
-  const rows = rowsOf({ id: 0, uid: 1, name, text: 'hi', ts: 0 })
-  ok(rows[0].includes('123456789😀: hi'), 'the emoji at the cut stays whole')
-  ok(!/[\ud800-\udbff](?![\udc00-\udfff])/.test(rows.join('')), 'no lone surrogate')
+test('the name is shown whole, as on the phone (an automatic nickname too), so two people are never mixed up', () => {
+  const auto = rowsOf({ id: 0, uid: 1, name: 'u2280377921', text: 'hi', ts: 0 })
+  ok(auto[0].includes('u2280377921: hi'), 'the automatic nickname is not cut')
+
+  const rows = rowsOf({ id: 0, uid: 1, name: '123456789😀tail', text: 'hi', ts: 0 })
+  ok(rows[0].includes('123456789😀tail: hi'), 'a long name with an emoji is whole')
 })
 
 // the display: two containers, 1 = body (messages, newest first), 2 = header

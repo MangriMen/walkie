@@ -7,9 +7,6 @@ import { clockText } from '@/shared/i18n'
 
 // --- constants ---
 
-/** The sender's name is cut to this many characters (code points, so an emoji is never split). */
-const NAME_CHARS = 10
-
 /** Padding of both text containers on the glasses. */
 export const PAD = 4
 // 12 px slack: our own line breaks must never be wrapped a second time by the firmware
@@ -105,8 +102,11 @@ export function rowsOf(m: RelayMsg, prev?: RelayMsg): string[] {
     return hit.rows
   }
 
-  const name = Array.from(clean(m.name)).slice(0, NAME_CHARS).join('')
-  const rows = wrap(`${shown ? `${time} ` : ''}${name}: ${clean(m.text, true)}`, INNER_W, INDENT)
+  const rows = wrap(
+    `${shown ? `${time} ` : ''}${clean(m.name)}: ${clean(m.text, true)}`,
+    INNER_W,
+    INDENT,
+  )
   rowsCache.set(m, { time, shown, rows })
 
   return rows
