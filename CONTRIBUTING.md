@@ -39,9 +39,10 @@ Building, packing and uploading the app to Even Hub by hand: see [apps/app/READM
 1. In one PR to `main`: raise `version` in `apps/app/app.json` and `apps/app/package.json`, move the `[Unreleased]` notes in `CHANGELOG.md` under `## [X.Y.Z]`. Wait for green CI and merge.
 2. Tag the merge commit `vX.Y.Z` and push the tag. Only the repository admin can create `v*` tags.
 3. `verify` checks the tag (versions equal, CHANGELOG entry, commit on `main`, newer than the previous tag, CI green) and prints what changed under `.github/` and in `wrangler.toml`. `build` builds the wasm and the `.ehpk` from scratch and prints its sha256.
+   `verify` also compares `apps/server-cf` and `packages/relay-core` with the tag the live relay reports at `GET /`; when they are the same, the relay is not redeployed and step 4 is skipped.
 4. **Approve `production-cf`** after reading the `verify` summary (approving also approves the workflow file at that tag). The relay is deployed with the tag shown at `GET /`, then a smoke test (two clients, one room, one delivered message) runs against the live relay.
-5. **Approve `production-hub`**. The same `.ehpk` (sha256 re-checked) is uploaded to Even Hub as a Private build. Putting it on beta (`evenhub promote X.Y.Z --to beta`) and any submission for review stay manual.
-6. A GitHub Release with the `.ehpk` is published.
+5. A GitHub Release with the `.ehpk` and its sha256 is published. The workflow never touches the Even Hub (it has no API token, only an interactive login).
+6. By hand, on your machine: `gh release download vX.Y.Z -p '*.ehpk'`, compare `sha256sum` with the release notes, `evenhub upload walkie-X.Y.Z.ehpk -m "..."`. Putting it on beta (`evenhub promote X.Y.Z --to beta`) and any submission for review are manual too.
 
 If a step fails after the relay was deployed, fix forward with a new tag. `wrangler rollback` does not work across Durable Object migrations (the `verify` summary says when they changed). The relay and the app ship in one tag, so protocol changes must be additive: an older app must still be accepted by the new relay.
 
