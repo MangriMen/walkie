@@ -4,6 +4,13 @@ All notable changes to the app are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [0.1.1] - 2026-12-10
+
+### Changed
+
+- No app changes. The package is built and uploaded by the tag-triggered release workflow, and the relay reports the released tag at `GET /`.
+- Third-party notices list ONNX Runtime.
+
 ## [0.1.0] - 2026-12-09
 
 ### Added

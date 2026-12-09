@@ -5,6 +5,7 @@ Walkie itself is under the [MIT license](LICENSE). The app package (`.ehpk`) als
 | Component | Where it is used | License |
 |---|---|---|
 | [sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) (v1.13.8, built to WebAssembly, see [`tools/wasm/`](tools/wasm/README.md)) | on-device speech recognition | Apache-2.0 |
+| [ONNX Runtime](https://github.com/microsoft/onnxruntime) (static libraries that sherpa-onnx downloads and links into `asr.wasm` at build time) | running the recognition models | MIT |
 | [jsQR](https://github.com/cozmo/jsQR) | reading a room QR code from a photo | Apache-2.0 |
 
 The text of the Apache License 2.0: <https://www.apache.org/licenses/LICENSE-2.0>.
