@@ -6,6 +6,7 @@
 //   --only sockets run only the open-sockets-per-IP test (Node relay); start the relay with IP_SOCKETS=3 for it
 //   --only idle   run only the dead-socket test; start the relay with IDLE_MS=2000 UNJOINED_MS=1000 for it
 //   --only budget run only the per-IP daily message budget test; start a fresh relay with IP_MSGS_DAY=3 for it
+//   --only smoke  post-deploy check for a live relay: 2 clients, 1 room, one delivered message; prints SMOKE OK or SMOKE FAIL: <step>: <reason>
 // Run the main suite against a relay with generous limits (IP_ROOMS_10MIN=1000 IP_CONNECTS_10MIN=1000).
 const arg = n => {
   const i = process.argv.indexOf('--' + n)
@@ -106,6 +107,55 @@ const refused = (code, protocols = offer()) =>
 
     ws.onopen = () => setTimeout(() => ws.readyState === 1 && (ws.close(), res(false)), 1500)
   })
+
+// Post-deploy check for a live relay: one fresh room, two clients, one message delivered. Uses 2 connections
+// and 1 room, so it fits the default per-IP limits.
+async function smoke() {
+  const step = async (name, fn) => {
+    try {
+      return await fn()
+    } catch (e) {
+      console.log(`SMOKE FAIL: ${name}: ${e?.message ?? e}`)
+      process.exit(1)
+    }
+  }
+
+  const need = (cond, why) => {
+    if (!cond) {
+      throw new Error(why)
+    }
+  }
+
+  const R = room()
+  const a = await step('connect A', () => open(R, { uid: 1 }))
+  const aj = await step('join A', () => a.next(5000))
+  await step('joined A', () => need(aj?.type === 'joined', `got ${JSON.stringify(aj)}`))
+  const b = await step('connect B', () => open(R, { uid: 2 }))
+  const bj = await step('join B', () => b.next(5000))
+
+  await step('joined B', () =>
+    need(bj?.type === 'joined' && bj.members === 2, `got ${JSON.stringify(bj)}`),
+  )
+
+  a.send({ type: 'say', c: P, cid: 1 })
+  const got = await step('delivery', () => b.all(1500))
+
+  await step('delivery', () =>
+    need(
+      got.some(m => m.type === 'msg' && m.c === P),
+      'B did not get the message',
+    ),
+  )
+
+  a.ws.close()
+  b.ws.close()
+  console.log('SMOKE OK')
+  process.exit(0)
+}
+
+if (only === 'smoke') {
+  await smoke()
+}
 
 if (only === 'gate') {
   const results = []
