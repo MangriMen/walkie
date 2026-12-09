@@ -66,6 +66,27 @@ test('joined: the link is told first, then the room, then the says not echoed go
   ])
 })
 
+// Was a bug: the 'members' frame (somebody joined or left) was ignored, so "only you here" never changed after the join.
+test('a members frame updates the count, but only after the join and only with a count', () => {
+  const { calls, link, frame } = setup()
+  frame({ type: 'members', members: 2 })
+  expect(calls, 'not joined yet').toEqual([])
+  link.phase = 'joined'
+  frame({ type: 'members', members: 3 })
+  frame({ type: 'members', members: 'many' })
+  frame({ type: 'members', members: -1 })
+  expect(calls).toEqual(['onMembers 3'])
+})
+
+// Was a bug: joined.truncated (messages between lastSeenId and the backlog are gone) was never told.
+test('a joined frame with truncated: true tells that the history is incomplete, after the state', () => {
+  const { calls, frame } = setup()
+  frame({ type: 'joined', members: 1, truncated: true })
+  expect(calls.slice(-3)).toEqual(['onState true  false', 'onTruncated', 'onUndelivered 2'])
+  frame({ type: 'joined', members: 1 })
+  expect(calls.filter(c => c === 'onTruncated')).toHaveLength(1)
+})
+
 test('a refusal before the join drops the socket and stays the reason while retrying; a join clears it', () => {
   const { calls, events, frame } = setup()
   frame({ type: 'error', message: 'room is full' })

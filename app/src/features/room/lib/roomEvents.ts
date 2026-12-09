@@ -78,6 +78,10 @@ export function createRoomEvents({
     store.set({ note: noteOf(t('notDelivered')) })
   }
 
+  function onTruncated() {
+    store.set({ note: noteOf(t('historyTruncated')) })
+  }
+
   function onMembers(n: number) {
     store.set({ members: n })
   }
@@ -105,6 +109,7 @@ export function createRoomEvents({
     onQuota,
     onUndelivered,
     onMembers,
+    onTruncated,
     onMsg,
     onState,
   }

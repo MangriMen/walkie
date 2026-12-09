@@ -22,8 +22,10 @@ export interface RelayEvents {
   onMsg(m: RelayMsg): void
   /** Server restarted (new epoch): the caller should drop its feed. Fires before onMsg. */
   onReset(): void
-  /** People in the room when we joined (us included). */
+  /** People in the room (us included): at the join, then whenever somebody joins, leaves or drops. */
   onMembers?(n: number): void
+  /** Messages we missed while away are no longer kept by the relay: the history has a gap. Told after onState. */
+  onTruncated?(): void
   /** The relay refused something while the link is fine ("slow down"): worth telling the user. Only known messages. */
   onNotice?(message: string): void
   /**
@@ -122,10 +124,19 @@ function received(s: Session, sock: WebSocket, data: unknown) {
     joined(s, sock, m)
   } else if (m.type === 'msg') {
     s.inbox.msg(m)
+  } else if (m.type === 'members' && s.link.phase === 'joined') {
+    headCount(s, m)
   } else if (m.type === 'limit' && s.link.phase === 'joined' && isLimit(m.message)) {
     s.report('onLimit', m.message)
   } else if (m.type === 'error') {
     refused(s, sock, m)
+  }
+}
+
+/** Somebody joined, left or dropped: the relay tells the others the new head count. */
+function headCount(s: Session, m: Frame) {
+  if (Number.isSafeInteger(m.members) && m.members >= 0) {
+    s.report('onMembers', m.members)
   }
 }
 
@@ -148,6 +159,10 @@ function joined(s: Session, sock: WebSocket, m: Frame) {
   }
 
   s.report('onState', true, '', false)
+
+  if (m.truncated === true) {
+    s.report('onTruncated') // after onState: a link change ends the header note
+  }
 
   if (s.link.phase !== 'joined') {
     return // closed from inside a callback

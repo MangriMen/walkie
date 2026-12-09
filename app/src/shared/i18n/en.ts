@@ -123,6 +123,7 @@ export const EN = {
   tooShort: '(too short, not sent)',
   offlineNotSent: 'offline, not sent',
   notDelivered: 'a message was not delivered: no connection for too long',
+  historyTruncated: 'some messages were missed: the history is cut short',
   sentLate: 'sent (the recognizer was slow)',
   sayPh: 'Type a message',
   sayBtn: 'Send',
