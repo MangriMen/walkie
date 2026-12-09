@@ -6,8 +6,17 @@
 //   key      = HKDF(master, "msg-key")           AES-256-GCM key
 //   tag      = HMAC(HKDF(master, "sender"), uid) the "uid" the relay sees; it hides the real Even uid
 //   check    = base32(HKDF(master, "check"))     4 characters shown to everyone in the room, to spot a typo
-// The salt is shared by all rooms (the room id must be computable from the secret alone), so the strength of a
-// room is the entropy of its secret: a generated code has 80 bits, a typed phrase only what the people put in.
+// The salt is fixed and shared by all rooms: the relay finds a room by its id, so the id must come from the secret
+// alone (there is no channel for a per-room salt, and a typed phrase could not carry one). It is domain-separated and
+// versioned ("g2-walkie/v2", the same version as the AAD). So a room is as strong as its secret:
+//   - a generated code has 80 bits: at ~10^4 guesses/s per high-end GPU (600 000 rounds) it is out of reach;
+//   - a typed phrase has only what people put in. The relay (or whoever reads its logs) has the room id and the
+//     ciphertext, either one lets it test guesses offline, and the fixed salt lets one guess test every room it has
+//     seen and a dictionary be hashed in advance. A phrase from a list of 10^8 common passwords falls in hours on one
+//     GPU, three common words (~39 bits) in about a GPU-year. MIN_SECRET counts characters, not entropy.
+// Changing the salt, the rounds, a label or the normalization changes every room id and key: a protocol bump (v3 in
+// the salt and the AAD), after which old and new clients no longer meet. A per-room salt would not help phrases; a
+// memory-hard KDF (v3) or a stricter rule for typed phrases (join form, no bump) would. The test's known answers pin it.
 // Message: AES-GCM, random 96-bit IV, AAD "v2|<roomId>", JSON padded with spaces to a multiple of 64 bytes.
 // Wire: base64(iv ‖ ciphertext ‖ tag).
 //

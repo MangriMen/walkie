@@ -61,7 +61,7 @@ The secret never leaves your phone. From it the phone derives (PBKDF2-SHA256, 60
 
 **Retention.** The relay keeps the last 100 messages, encrypted, only while the room is in use. When the last member leaves, the room is deleted at once; after a dropped connection, 5 minutes later. If a phone vanishes without closing its connection and nobody comes back, the encrypted history can stay on the Cloudflare relay until someone next joins that room.
 
-A secret made by *Create a new room* has 80 bits of randomness. Your own phrase of 12+ characters also works but is weaker. Details: [`app/src/room/crypto.ts`](app/src/room/crypto.ts), wire protocol: [`relay-core/src/protocol.ts`](relay-core/src/protocol.ts).
+A secret made by *Create a new room* has 80 bits of randomness. Your own phrase of 12+ characters also works but is weaker: the relay sees the room id and the ciphertext, so it could try guesses offline, and a common phrase falls in hours. Details: [`app/src/features/room/model/crypto.ts`](app/src/features/room/model/crypto.ts), wire protocol: [`relay-core/src/protocol.ts`](relay-core/src/protocol.ts).
 
 ## Speech models
 
