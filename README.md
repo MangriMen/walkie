@@ -98,7 +98,7 @@ By default the app uses a relay run by the developer on Cloudflare's free plan. 
 
 ## Development
 
-See [CONTRIBUTING.md](CONTRIBUTING.md): running the app and the relay, checks, tests. The app's structure and release steps: [apps/app/README.md](apps/app/README.md).
+See [CONTRIBUTING.md](CONTRIBUTING.md): running the app and the relay, checks, tests. The app's structure: [apps/app/README.md](apps/app/README.md).
 
 ## License
 

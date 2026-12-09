@@ -33,7 +33,7 @@ IP_ROOMS_10MIN = "10"           # different rooms joined from one IP per 10 minu
 IP_MSGS_DAY = "5000"            # chat messages from one IP (IPv6: /64) per UTC day, all rooms together; x4 with a valid key
 # Backstop for the quota only, not flood protection: when it runs out the relay refuses everyone until 00:00 UTC.
 # Split over the 8 Gate shards (2500 each). The real protection is a WAF rate-limiting rule on a custom domain
-# (README, "Флуд: правило WAF"); it does not apply to *.workers.dev.
+# (README, "Flood: a WAF rule"); it does not apply to *.workers.dev.
 DAILY_CONNECT_CAP = "20000"     # connections for the whole relay per UTC day
 # ALLOWED_ORIGINS = "https://example.com" # optional: page origins allowed to connect (comma list); unset = any
 # IDLE_MS = "45000"             # a socket silent this long is closed (the app pings every 10 s)

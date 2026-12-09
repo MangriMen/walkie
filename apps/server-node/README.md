@@ -22,7 +22,8 @@ Environment variables (all optional):
 | `STATIC_DIR` | serve the built page (`apps/app/dist`) over HTTP; needed only for checking through a QR code |
 | `DAILY_CONNECT_CAP` | total connection limit per day; off by default on Node (needed only for the Cloudflare quota) |
 | `IP_MSGS_DAY` | messages from one IP (IPv6: /64) per day across all rooms, 4 times more with the right key; over the limit `say` is rejected (`daily limit for your address`), the socket stays open. Off by default on Node |
-| `MAX_ROOM_USERS`, `MAX_FRAME_BYTES`, `MAX_CIPHER`, `MAX_ROOM_MSGS_DAY`, `IP_CONNECTS_10MIN`, `IP_ROOMS_10MIN`, `IP_SOCKETS` (open sockets from one IP, 50; ×4 with a key), `HISTORY`, `SAY_BURST`, `SAY_RATE` | limits, defaults in `packages/relay-core/src/limits.ts` |
+| `MAX_ROOM_USERS`, `MAX_FRAME_BYTES`, `MAX_CIPHER`, `MAX_ROOM_MSGS_DAY`, `IP_CONNECTS_10MIN`, `IP_ROOMS_10MIN`, `HISTORY`, `SAY_BURST`, `SAY_RATE` | limits, defaults in `packages/relay-core/src/limits.ts` |
+| `IP_SOCKETS` | open sockets from one IP, 50 (×4 with a key); default in `src/config.ts` |
 | `IDLE_MS`, `UNJOINED_MS` | `45000`, `15000`: a socket with no frames (the app pings every 10 s) or one that has not joined a room is closed; changed for tests |
 
 Rooms are kept in memory: restarting the relay erases the history (a room's daily message count survives the room being deleted, but not a restart). On SIGTERM/SIGINT the relay closes sockets with code 1012 (clients reconnect) and exits. Every 10 minutes the counters are written to the log (open sockets, rooms, connections, refusals, closed for being idle), without keys, rooms or addresses.
@@ -38,21 +39,6 @@ HOST=127.0.0.1 TRUST_PROXY=1 RELAY_KEY=... node src/main.ts
 ```
 
 The key arrives in the `Sec-WebSocket-Protocol` header (`k.<key>`), the room id in `?room=`. The relay does not return the key in its response, but the proxy must not write this header or the query string to its logs (nginx: its own `log_format` without `$request_uri`/`$http_sec_websocket_protocol`; Caddy: `log` with a filter on `request>uri` and `request>headers>Sec-Websocket-Protocol`).
-
-## Files
-
-`src/`:
-
-| File | What |
-|---|---|
-| `main.ts` | composition root |
-| `config.ts` | environment, key rules, `TRUST_PROXY` |
-| `clientIp.ts` | the client's address for per-IP limits (socket peer, or `X-Forwarded-For` from a trusted proxy) |
-| `admission.ts` | who gets in: entry checks, the admission gate, the room's socket cap, open sockets per IP |
-| `connection.ts` | one socket from upgrade to close: admitted, its frames through the core rules, the Result applied, the drop |
-| `rooms.ts` | room registry, empty-room timers, daily counts, `sendJson` |
-| `reaper.ts` | dead sockets, counters log |
-| `static.ts` | HTTP and `STATIC_DIR` |
 
 ## Tests
 
