@@ -3,7 +3,7 @@
 // is ready to use.
 import { For, Show, createEffect, createMemo } from 'solid-js'
 
-import { Seg, Sheet, type SheetControl, IconMic, t, worded } from '@/shared/ui-kit'
+import { Button, Seg, Sheet, type SheetControl, IconMic, t, worded } from '@/shared/ui-kit'
 
 import { LANG_NAMES } from '../api/modelStore'
 import { langLabel } from '../model/label'
@@ -38,17 +38,17 @@ export function SpeechChip(props: { speech: Speech | null; onOpen(): void }) {
   }
 
   return (
-    <button
+    <Button
       id="speechBtn"
-      type="button"
-      class={['tool', { attn: props.speech !== null && !current()?.installed }]}
+      variant="tool"
+      class={{ attn: props.speech !== null && !current()?.installed }}
       aria-haspopup="dialog"
       aria-label={t('speechAria')}
       onClick={() => props.onOpen()}
     >
       <IconMic />
       <span id="speechChip">{label()}</span>
-    </button>
+    </Button>
   )
 }
 
@@ -133,12 +133,12 @@ function Welcome(props: { rows: SpeechRow[]; onPick(id: string): void }) {
       <h3>{t('welcomeTitle')}</h3>
       <For each={cards()}>
         {c => (
-          <button type="button" class="welcome-card" onClick={() => props.onPick(c.row.id)}>
+          <Button class="welcome-card" onClick={() => props.onPick(c.row.id)}>
             <span class="model-title">{t(c.label)}</span>
             <span class="model-note">
               {[c.row.title, sizeText(c.row.bytes), c.tag && t(c.tag)].filter(Boolean).join(' · ')}
             </span>
-          </button>
+          </Button>
         )}
       </For>
       <p class="hint">{t('welcomeAlso')}</p>

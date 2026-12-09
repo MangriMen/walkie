@@ -28,7 +28,7 @@ What the app knows lives in one store (`features/status`). The controllers in `a
 | `features/messages/` | `model/message.ts` (`RelayMsg`), `lib/messages.ts` (the feed of the last 100 messages, drawn on the phone through `ui.showFeed`), `ui/Feed.tsx` (the feed on the phone). |
 | `features/status/` | `ui/useStore.ts` (the app store as a signal, `select()` for one part of it). `model/`: `store.ts` (`createStore`: get, set by patch, subscribe), `model.ts` (the `State` type, its first value, derived values: the error shown, the note, the daily limit), `status.ts` (pure: `glassesHeader(state, now, view)` and `phoneStatus(state, now)` as data). |
 | `platform/` | `bridge.ts`: one queue for the bridge calls that must not overlap (page rebuilds and text updates, bridge storage, user info). The mic (`audioControl`), the battery (`getDeviceInfo`), the camera and the album call the bridge directly: the mic must not wait up to 8 s behind a hung render. `sherpa/`: the generated `asr.js` / `asr.wasm` (git-ignored) and their types. |
-| `shared/` | Modules, each a folder with `index.ts`, imported as `@/shared/<name>`. `i18n` (`i18n.ts`: language and clock preferences, `t`; `en.ts`, `ru.ts`: the interface texts), `log`, `utils` (`util.ts`: `utcDay`, `abortable`, `fallbackUid`; `timers.ts`: timers cancelled together, `createSoonest`: one run waiting, the sooner one wins; `teardown.ts`: what stops when the page goes away), `ui-kit` (the small Solid components and DOM helpers: `Sheet`, `Seg`, `Progress`, `Check`, `icons`, `copied`, `dom`, `text`). |
+| `shared/` | Modules, each a folder with `index.ts`, imported as `@/shared/<name>`. `i18n` (`i18n.ts`: language and clock preferences, `t`; `en.ts`, `ru.ts`: the interface texts), `log`, `utils` (`util.ts`: `utcDay`, `abortable`, `fallbackUid`; `timers.ts`: timers cancelled together, `createSoonest`: one run waiting, the sooner one wins; `teardown.ts`: what stops when the page goes away), `ui-kit` (the small Solid components and DOM helpers: `Button`, `Sheet`, `Seg`, `Progress`, `Check`, `icons`, `copied`, `dom`, `text`). |
 
 Rules (checked by `architecture.test.ts`):
 
@@ -56,7 +56,7 @@ features/room/ui/       Join (+ joinForm.ts: the fields), QrSheet, Say
 features/speech/ui/     Models, ModelRow, FindModels, speechModels.ts (the speech models as speechSettings.ts tells them (SpeechView), the sheet's actions (SpeechActions))
 features/messages/ui/   Feed
 features/status/ui/     useStore.ts (the app store as a signal, select() for one part of it)
-shared/ui-kit/          Sheet (native <dialog>), Seg (radio group), Progress, Check (the check code), icons, copied;
+shared/ui-kit/          Button (every <button>: type="button" by default, variant ghost|tool|icon, small; the rest by class), Sheet (native <dialog>), Seg (radio group), Progress, Check (the check code), icons, copied;
                         dom (viewport, fields kept in view, hold tooltips, backdrop tap, clipboard), text (t() and worded(): the words follow the language and the clock format)
 ```
 

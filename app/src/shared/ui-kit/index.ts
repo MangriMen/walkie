@@ -1,3 +1,5 @@
+export { Button } from './Button'
+export type { ButtonProps, ButtonVariant } from './Button'
 export { Check } from './Check'
 export { Progress } from './Progress'
 export { Seg } from './Seg'

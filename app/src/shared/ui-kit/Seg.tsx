@@ -1,6 +1,8 @@
 // A segmented choice: a labelled radio group of buttons, the chosen one in the accent colour.
 import { For } from 'solid-js'
 
+import { Button } from './Button'
+
 export interface SegOption<T extends string> {
   value: T
   label: string
@@ -22,15 +24,14 @@ export function Seg<T extends string>(props: SegProps<T>) {
       <div class="seg" role="radiogroup" aria-label={props.label}>
         <For each={props.options}>
           {o => (
-            <button
-              type="button"
+            <Button
               role="radio"
               class={{ on: o.value === props.value }}
               aria-checked={o.value === props.value ? 'true' : 'false'}
               onClick={() => props.onPick(o.value)}
             >
               {o.label}
-            </button>
+            </Button>
           )}
         </For>
       </div>

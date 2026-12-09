@@ -3,7 +3,7 @@
 import { Show, createSignal, onCleanup } from 'solid-js'
 
 import { hasKey } from '@/shared/i18n'
-import { Progress, IconTrash, t } from '@/shared/ui-kit'
+import { Button, Progress, IconTrash, t } from '@/shared/ui-kit'
 
 import type { SpeechActions, SpeechRow } from './speechModels'
 
@@ -54,15 +54,14 @@ export function ModelRow(props: RowProps) {
           </div>
         }
       >
-        <button
-          type="button"
+        <Button
           class="model-pick"
           role="radio"
           aria-checked={props.active ? 'true' : 'false'}
           onClick={() => props.actions.select(props.row.id)}
         >
           <ModelText title={props.row.title} note={note()} />
-        </button>
+        </Button>
       </Show>
       <div class="model-side">
         <Side
@@ -121,9 +120,9 @@ function Side(props: {
 
 function SmallButton(props: { label: string; onClick(): void }) {
   return (
-    <button type="button" class="ghost small" onClick={() => props.onClick()}>
+    <Button variant="ghost" small onClick={() => props.onClick()}>
       {props.label}
-    </button>
+    </Button>
   )
 }
 
@@ -154,13 +153,13 @@ function DeleteButton(props: { title: string; onDelete(): void }) {
   }
 
   return (
-    <button
-      type="button"
-      class={['icon', { armed: armed() }]}
+    <Button
+      variant="icon"
+      class={{ armed: armed() }}
       aria-label={t('deleteLabel', { title: props.title })}
       onClick={tap}
     >
       {armed() ? t('deleteQ') : <IconTrash />}
-    </button>
+    </Button>
   )
 }

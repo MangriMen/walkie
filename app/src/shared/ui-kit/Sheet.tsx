@@ -2,6 +2,7 @@
 // button. The dialog keeps its own open state; a SheetControl opens and closes it.
 import type { JSX } from '@solidjs/web'
 
+import { Button } from './Button'
 import { closeOnBackdrop } from './dom'
 import { IconClose } from './icons'
 import { t } from './text'
@@ -51,14 +52,9 @@ export function Sheet(props: {
       <div class="sheet-body">
         <div class="sheet-head">
           <h2 id={props.titleId}>{props.title}</h2>
-          <button
-            type="button"
-            class="tool"
-            aria-label={t('close')}
-            onClick={() => props.control.close()}
-          >
+          <Button variant="tool" aria-label={t('close')} onClick={() => props.control.close()}>
             <IconClose />
-          </button>
+          </Button>
         </div>
         {props.children}
       </div>

@@ -2,7 +2,7 @@
 // link is added directly. The line under it says where models come from, what happened, or what went wrong.
 import { For, createSignal } from 'solid-js'
 
-import { t } from '@/shared/ui-kit'
+import { Button, t } from '@/shared/ui-kit'
 import { errText } from '@/shared/utils'
 
 import { parseRepo } from '../api/modelStore'
@@ -69,9 +69,9 @@ export function FindModels(props: { actions: Finder }) {
           value={query()}
           onInput={e => setQuery(e.currentTarget.value)}
         />
-        <button type="submit" class="ghost">
+        <Button type="submit" variant="ghost">
           {t('search')}
-        </button>
+        </Button>
       </div>
       <div id="findRows">
         <For each={found()}>
@@ -132,9 +132,9 @@ function FoundRow(props: { found: Found; add: Finder['add']; onError(text: () =>
   return (
     <div class="found">
       <span class="found-name">{props.found.repo}</span>
-      <button type="button" class="ghost small" disabled={state() !== 'add'} onClick={add}>
+      <Button variant="ghost" small disabled={state() !== 'add'} onClick={add}>
         {label[state()]()}
-      </button>
+      </Button>
     </div>
   )
 }

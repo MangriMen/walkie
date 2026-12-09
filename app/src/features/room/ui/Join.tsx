@@ -4,7 +4,7 @@ import type { JSX } from '@solidjs/web'
 import { createSignal } from 'solid-js'
 
 import type { Key } from '@/shared/i18n'
-import { IconCamera, IconImage, keepFieldVisible, t } from '@/shared/ui-kit'
+import { Button, IconCamera, IconImage, keepFieldVisible, t } from '@/shared/ui-kit'
 
 import { MAX_SECRET, formatSecret, generateSecret, secretOk } from '../model/crypto'
 import { KEY_MAX, type PhotoScan, type JoinForm } from '../model/roomForm'
@@ -72,16 +72,16 @@ export function Join(props: JoinProps) {
       <label for="room">{t('roomSecret')}</label>
       <div class="combo code">
         <SecretField ref={props.fields.secretRef} value={props.fields.secret()} onTyped={typed} />
-        <button type="submit">{t('join')}</button>
+        <Button type="submit">{t('join')}</Button>
       </div>
       <ScanButtons scan={props.scan} onDone={scanned} />
       <div class="or">
         <span>{t('or')}</span>
       </div>
       {/* 16 random characters = 80 bits: the room id and the key are derived from it, so it must not be guessable */}
-      <button id="newRoom" type="button" class="new" onClick={() => join(generateSecret())}>
+      <Button id="newRoom" class="new" onClick={() => join(generateSecret())}>
         {t('newRoom')}
-      </button>
+      </Button>
       <p id="hint" class={['hint', { err: notice() !== '' }]}>
         {notice() || t('hint')}
       </p>
@@ -192,10 +192,10 @@ function ScanButton(props: {
   }
 
   return (
-    <button type="button" hidden={!props.scan} disabled={busy()} onClick={run}>
+    <Button hidden={!props.scan} disabled={busy()} onClick={run}>
       {props.icon}
       <span>{props.label}</span>
-    </button>
+    </Button>
   )
 }
 

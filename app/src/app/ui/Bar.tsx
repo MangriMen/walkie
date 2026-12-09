@@ -5,6 +5,7 @@ import { For, Show } from 'solid-js'
 import { SpeechChip, type Speech } from '@/features/speech/ui'
 import type { PhoneStatus } from '@/features/status'
 import {
+  Button,
   Check,
   createCopied,
   IconCheck,
@@ -37,28 +38,26 @@ export function Bar(props: BarProps) {
       <h1 hidden={inRoom()}>Walkie</h1>
       <CodeButton code={props.code} />
       <div class="actions">
-        <button
+        <Button
           id="qrCode"
-          type="button"
-          class="tool"
+          variant="tool"
           aria-haspopup="dialog"
           aria-label={t('showQr')}
           hidden={!inRoom()}
           onClick={() => props.onQr()}
         >
           <IconQr />
-        </button>
+        </Button>
         <SpeechChip speech={props.speech} onOpen={() => props.onSpeech()} />
-        <button
+        <Button
           id="settingsBtn"
-          type="button"
-          class="tool"
+          variant="tool"
           aria-haspopup="dialog"
           aria-label={t('settingsAria')}
           onClick={() => props.onSettings()}
         >
           <IconMenu />
-        </button>
+        </Button>
       </div>
       <StatusLine line={line()} hidden={!inRoom()} />
     </header>
@@ -77,11 +76,11 @@ function CodeButton(props: { code: string }) {
   }
 
   return (
-    <button id="copyCode" type="button" class="code-btn" hidden={!props.code} onClick={copy}>
+    <Button id="copyCode" class="code-btn" hidden={!props.code} onClick={copy}>
       <RoomCode code={props.code} ref={el => (text = el)} />
       <span class="sr">{t('copyCode')}</span>
       <span class="code-ico">{copied() ? <IconCheck /> : <IconCopy />}</span>
-    </button>
+    </Button>
   )
 }
 

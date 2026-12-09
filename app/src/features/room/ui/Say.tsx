@@ -1,7 +1,7 @@
 // Typing instead of talking: the message field and Send. A message the app could not send stays in the field.
 import { createSignal } from 'solid-js'
 
-import { IconSend, t } from '@/shared/ui-kit'
+import { Button, IconSend, t } from '@/shared/ui-kit'
 
 import { MAX_TEXT } from '../model/outbox'
 
@@ -61,9 +61,9 @@ export function Say(props: { draft: Draft; hidden: boolean; onSay(text: string):
         value={props.draft.text()}
         onInput={e => props.draft.setText(e.currentTarget.value)}
       />
-      <button type="submit" class="sq" aria-label={t('sayBtn')}>
+      <Button type="submit" class="sq" aria-label={t('sayBtn')}>
         <IconSend />
-      </button>
+      </Button>
     </form>
   )
 }

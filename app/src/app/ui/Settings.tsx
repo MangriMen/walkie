@@ -12,7 +12,16 @@ import {
   setLangPref,
 } from '@/shared/i18n'
 import { logText } from '@/shared/log'
-import { createCopied, Seg, Sheet, type SheetControl, copyText, t, worded } from '@/shared/ui-kit'
+import {
+  Button,
+  createCopied,
+  Seg,
+  Sheet,
+  type SheetControl,
+  copyText,
+  t,
+  worded,
+} from '@/shared/ui-kit'
 
 export function Settings(props: { control: SheetControl; inRoom: boolean; onLeave(): void }) {
   const [alert, setAlert] = createSignal(getAlertPref())
@@ -59,15 +68,9 @@ export function Settings(props: { control: SheetControl; inRoom: boolean; onLeav
         onPick={v => pickAlert(v === 'on')}
       />
       <Log />
-      <button
-        id="leaveSettings"
-        type="button"
-        class="danger-row"
-        hidden={!props.inRoom}
-        onClick={leave}
-      >
+      <Button id="leaveSettings" class="danger-row" hidden={!props.inRoom} onClick={leave}>
         {t('leaveRoom')}
-      </button>
+      </Button>
     </Sheet>
   )
 }
@@ -110,12 +113,12 @@ function Log() {
         aria-label={t('logTitle')}
       />
       <div class="room-share">
-        <button id="logCopy" type="button" class="ghost small" onClick={copy}>
+        <Button id="logCopy" variant="ghost" small onClick={copy}>
           {copied() ? t('copied') : t('copy')}
-        </button>
-        <button id="logSelect" type="button" class="ghost small" onClick={selectAll}>
+        </Button>
+        <Button id="logSelect" variant="ghost" small onClick={selectAll}>
           {t('selectAll')}
-        </button>
+        </Button>
       </div>
     </details>
   )
