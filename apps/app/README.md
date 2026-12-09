@@ -78,7 +78,7 @@ shared/ui-kit/          Button (every <button>: type="button" by default, varian
 - Native state stays native: a `<dialog>` or `<details>` keeps its own open state and is opened through a ref (`createSheet()`); typed text is a signal (the join fields, the message draft) so the app can fill it (`fillForm`, `putBack`).
 - Solid 2 applies writes in a microtask (`flush()` applies them now). The tests draw pending updates before they look (`redraw()` in `app/ui/test/dom.ts`).
 
-Files in the app root: `app.json` (manifest: `network` permission with the relay and Hugging Face whitelist, `camera` for reading a room QR code, `g2-microphone`), `.env.example` (`VITE_RELAY_URL`, the default relay), the store icon, texts and screenshots live in `assets/` (the [portal checklist](assets/store/PORTAL.md)).
+Files in the app root: `app.json` (manifest: `network` permission with the relay and Hugging Face whitelist, `camera` for reading a room QR code, `g2-microphone`), `.env.example` (`VITE_RELAY_URL`, the default relay), the store icon, texts and screenshots live in `assets/` (`icon.png`, `store/description.md`, `store/release-notes.md`, `store/screenshots/`).
 
 ## Code style
 
