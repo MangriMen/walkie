@@ -7,6 +7,7 @@ import {
   deriveRoom,
   formatSecret,
   generateSecret,
+  looksGenerated,
   normalizeSecret,
   pbkdf2,
   secretOk,
@@ -33,6 +34,14 @@ test('room crypto', async () => {
   )
 
   ok(normalizeSecret('abcd-OIl0-1234') === 'ABCD01101234', 'I, L, O read as 1, 1, 0')
+
+  ok(
+    looksGenerated(s) &&
+      looksGenerated(s.toLowerCase().replace(/-/g, '')) &&
+      !looksGenerated('correct horse battery staple') &&
+      !looksGenerated('K7M2-QX9R-ABCD'),
+    'only a code of the generated shape looks generated',
+  )
 
   ok(
     normalizeSecret('Мой  ОБЩИЙ пароль 2026') === 'мой общий пароль 2026',

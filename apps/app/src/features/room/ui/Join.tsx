@@ -6,7 +6,7 @@ import { Show, createSignal } from 'solid-js'
 import type { Key } from '@/shared/i18n'
 import { Button, IconCamera, IconImage, keepFieldVisible, t } from '@/shared/ui-kit'
 
-import { MAX_SECRET, formatSecret, generateSecret, secretOk } from '../model/crypto'
+import { MAX_SECRET, formatSecret, generateSecret, looksGenerated, secretOk } from '../model/crypto'
 import { KEY_MAX, type PhotoScan, type JoinForm } from '../model/roomForm'
 import { type JoinFields, followApp } from './joinForm'
 
@@ -29,6 +29,7 @@ const Or = () => (
   </div>
 )
 
+/** "New room" joins with 16 random characters = 80 bits: the room id and the key are derived from the secret, so it must not be guessable. */
 export function Join(props: JoinProps) {
   const [own, setOwn] = createSignal<Key | ''>('') // our own notice: a too short secret, no QR code in the photo
   const [asked, setAsked] = createSignal('') // the scanned secret waiting for "Yes, join" ('' = no question)
@@ -87,15 +88,26 @@ export function Join(props: JoinProps) {
       <ScanButtons scan={props.scan} onDone={scanned} />
       <ScanConfirm code={asked()} onYes={join} onNo={() => setAsked('')} />
       <Or />
-      {/* 16 random characters = 80 bits: the room id and the key are derived from it, so it must not be guessable */}
       <Button id="newRoom" class="new" onClick={() => join(generateSecret())}>
         {t('newRoom')}
       </Button>
+      <Tip secret={props.fields.secret()} />
       <p id="hint" class={['hint', { err: notice() !== '' }]}>
         {notice() || t('hint')}
       </p>
       <Advanced fields={props.fields} />
     </form>
+  )
+}
+
+/** A valid secret that was made up (not of the generated shape): a nudge towards "New room". */
+function Tip(props: { secret: string }) {
+  return (
+    <Show when={secretOk(props.secret) && !looksGenerated(props.secret)}>
+      <p id="nudge" class="hint nudge">
+        {t('typedWeaker')}
+      </p>
+    </Show>
   )
 }
 

@@ -650,6 +650,9 @@ input {
   letter-spacing: 0;
   text-wrap: pretty;
 }
+.nudge + .hint {
+  margin-top: 8px;
+}
 .hint.err {
   color: var(--red);
 }

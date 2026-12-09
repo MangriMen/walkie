@@ -69,6 +69,11 @@ export function normalizeSecret(input: string): string {
 
 export const secretOk = (input: string) => Array.from(normalizeSecret(input)).length >= MIN_SECRET
 
+/** The secret has the shape of a generated one (16 base32 characters, dashes or not): only a hint for the join screen, a
+ *  typed secret of this shape is no stronger for it. */
+export const looksGenerated = (input: string) =>
+  /^[0-9A-HJKMNP-TV-Z]{16}$/.test(normalizeSecret(input))
+
 /** The secret as it is shown and typed: a code (letters, digits, dashes, no spaces) is upper-cased and grouped by four
  *  with dashes, with or without dashes typed; the same secret to normalizeSecret. A phrase or an empty text stays as is. */
 export function formatSecret(input: string): string {

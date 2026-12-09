@@ -86,6 +86,21 @@ describe('join form', () => {
     expect(secret().value).toBe('пароль комнаты один')
   })
 
+  it('a secret you made up gets a tip towards "New room"; a generated-looking code, an empty or a short one does not', () => {
+    const tip = () => document.querySelector('#nudge')
+
+    expect(tip()).toBeNull()
+
+    typeInto(secret(), 'abcd-efgh-ij')
+    expect(tip()).toBeNull() // not a valid secret yet
+
+    typeInto(secret(), 'correct horse battery staple')
+    expect(tip()?.textContent).toContain('easier to guess')
+
+    typeInto(secret(), 'k7m2qx9rabcd1234')
+    expect(tip()).toBeNull()
+  })
+
   it('Join calls the room handler with the code and the server and key as typed (trimmed)', () => {
     typeInto(secret(), 'k7m2qx9rabcd1234')
     typeInto(server(), '  wss://relay.example.com  ')
