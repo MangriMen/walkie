@@ -147,7 +147,9 @@ function joined(s: Session, sock: WebSocket, m: Frame) {
   const members = Number(m.members) || 0
   console.log(`relay: joined, ${members} in the room`)
 
-  if (s.inbox.joined(m.epoch)) {
+  const reset = s.inbox.joined(m.epoch)
+
+  if (reset) {
     s.report('onReset')
   }
 
@@ -160,7 +162,9 @@ function joined(s: Session, sock: WebSocket, m: Frame) {
 
   s.report('onState', true, '', false)
 
-  if (m.truncated === true) {
+  // Only a gap after a position we really had: a first join (or an app restart, or a reset) starts from 0, and a
+  // room with more messages than the relay keeps would always say so.
+  if (m.truncated === true && !reset && s.inbox.position().lastSeenId > 0) {
     s.report('onTruncated') // after onState: a link change ends the header note
   }
 

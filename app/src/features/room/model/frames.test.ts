@@ -8,7 +8,7 @@ const { relayFrames } = await import('./frames')
 vi.spyOn(console, 'log').mockImplementation(() => {})
 vi.spyOn(console, 'warn').mockImplementation(() => {})
 
-function setup(waiting: string[] = []) {
+function setup(waiting: string[] = [], at = { lastSeenId: 5, reset: false }) {
   const calls: string[] = []
   const link = {
     phase: 'joining' as LinkPhase,
@@ -22,8 +22,8 @@ function setup(waiting: string[] = []) {
     uid: 7,
     link: link as never,
     inbox: {
-      position: () => ({ lastSeenId: 5, epoch: 'e1' }),
-      joined: () => false,
+      position: () => ({ lastSeenId: at.lastSeenId, epoch: 'e1' }),
+      joined: () => at.reset,
       msg: (m: { id: number }) => void calls.push(`inbox msg ${m.id}`),
     } as never,
     outbox: {
@@ -85,6 +85,18 @@ test('a joined frame with truncated: true tells that the history is incomplete, 
   expect(calls.slice(-3)).toEqual(['onState true  false', 'onTruncated', 'onUndelivered 2'])
   frame({ type: 'joined', members: 1 })
   expect(calls.filter(c => c === 'onTruncated')).toHaveLength(1)
+})
+
+// Was a bug: the relay flags truncated for any join from 0 into a room with more messages than it keeps, so the note
+// came at every first join and app restart although nothing was missed.
+test('truncated is no gap without a position of ours: a first join or a reset', () => {
+  const first = setup([], { lastSeenId: 0, reset: false })
+  first.frame({ type: 'joined', members: 1, truncated: true })
+  expect(first.calls).not.toContain('onTruncated')
+
+  const reset = setup([], { lastSeenId: 5, reset: true })
+  reset.frame({ type: 'joined', members: 1, truncated: true })
+  expect(reset.calls).not.toContain('onTruncated')
 })
 
 // Was a bug: a msg came into the inbox before the joined frame of its socket, so it was placed in the history of the
