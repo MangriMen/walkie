@@ -3,6 +3,7 @@
 import createSherpaModule from '@/platform/sherpa/asr.js'
 
 import { getFile, NOT_DOWNLOADED, rolesOf, type Kind } from '../api/modelStore'
+import { mountBlob } from './blobFile'
 
 export type Request =
   | { kind: 'create'; model: { id: string; kind: Kind }; hint: string }
@@ -26,30 +27,39 @@ let m: Awaited<ReturnType<typeof createSherpaModule>>
 let handle = 0
 let loading: Promise<void> | undefined
 
+/** A model file as stored: a Blob (read from disk on demand), or bytes from an older install (ArrayBuffer or string). */
+async function readFile(id: string, file: string): Promise<Blob | Uint8Array> {
+  const data = await getFile(id, file)
+
+  if (data === undefined) {
+    throw new Error(NOT_DOWNLOADED)
+  }
+
+  if (data instanceof Blob) {
+    return data
+  }
+
+  return typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data)
+}
+
+/** A Blob stays on disk (no second copy in JS memory while the recognizer is built); bytes are handed over as they are. */
+function place(file: string, src: Blob | Uint8Array) {
+  if (src instanceof Blob) {
+    mountBlob(m.FS, file, src)
+  } else {
+    m.FS.writeFile('/' + file, src, { canOwn: true })
+  }
+}
+
 async function load(model: { id: string; kind: Kind }, hint: string) {
   const roles = rolesOf(model.kind) // the model's files, tokens last
   // compiling the wasm and reading the model are independent: do both at once
-  const [mod, bufs] = await Promise.all([
+  const [mod, files] = await Promise.all([
     createSherpaModule(),
-    Promise.all(
-      roles.map(async f => {
-        const data = await getFile(model.id, f)
-
-        if (data === undefined) {
-          throw new Error(NOT_DOWNLOADED)
-        }
-
-        // stored as a Blob; older installs hold an ArrayBuffer (or a string)
-        if (data instanceof Blob) {
-          return new Uint8Array(await data.arrayBuffer())
-        }
-
-        return typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data)
-      }),
-    ),
+    Promise.all(roles.map(f => readFile(model.id, f))),
   ])
   m = mod
-  roles.forEach((f, i) => m.FS.writeFile('/' + f, bufs[i], { canOwn: true }))
+  roles.forEach((f, i) => place(f, files[i]!))
   // asr_create(kind, a, b, c, tokens, lang): unused file slots stay NULL, Whisper language "" = detect it
   const paths = roles.map(f => m.stringToNewUTF8('/' + f))
   const tokens = paths.pop()!
