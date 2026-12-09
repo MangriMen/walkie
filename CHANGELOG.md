@@ -4,6 +4,12 @@ All notable changes to the app are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-10
+
+### Changed
+
+- Loading a speech model takes less memory: the model files are read from disk as the recognizer needs them instead of being copied into memory first. On a Pixel 8 the peak while loading GigaAM v4 drops from about 746 MB to 541 MB; loading takes about 0.4 s longer.
+
 ## [1.0.0] - 2026-12-10
 
 The first version submitted for review in the Even Hub.
@@ -197,7 +203,8 @@ The first version submitted for review in the Even Hub.
 
 - Initial private build: voice to text rooms, end-to-end encrypted.
 
-[Unreleased]: https://github.com/MangriMen/walkie/compare/v1.0.0...HEAD
+[Unreleased]: https://github.com/MangriMen/walkie/compare/v1.0.1...HEAD
+[1.0.1]: https://github.com/MangriMen/walkie/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/MangriMen/walkie/compare/v0.1.1...v1.0.0
 [0.1.1]: https://github.com/MangriMen/walkie/compare/v0.1.0...v0.1.1
 [0.1.0]: https://github.com/MangriMen/walkie/compare/v0.0.17...v0.1.0
