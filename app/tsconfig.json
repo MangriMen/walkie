@@ -26,6 +26,6 @@
     "paths": { "@/*": ["./src/*"] }
   },
   "include": [
-    "src", "test"
+    "src"
   ]
 }

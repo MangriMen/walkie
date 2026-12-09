@@ -133,6 +133,8 @@
     {
       "files": [
         "**/test/**",
+        "**/*.test.ts",
+        "**/*.test.tsx",
         "test/**"
       ],
       "rules": {

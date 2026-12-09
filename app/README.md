@@ -9,7 +9,7 @@ bun run build    # tsc --noEmit + vite build into dist/
 bun run check    # tsc (tests, oxlint and oxfmt run from the repo root: bun run check there covers everything)
 ```
 
-The wasm files (`src/platform/sherpa/asr.js|wasm`, not in git) are built as described in [wasm/README.md](../wasm/README.md). Tests (vitest) run from the repo root: `bunx vitest run app` (`relay.test.ts` starts server-node itself; `architecture.test.ts` enforces the import rules of `src/` below); the phone screen alone, in happy-dom: `bunx vitest run --project ui` (`test/ui-*.test.ts`, helpers in `test/ui-dom.ts`).
+The wasm files (`src/platform/sherpa/asr.js|wasm`, not in git) are built as described in [wasm/README.md](../wasm/README.md). Tests (vitest) run from the repo root: `bunx vitest run app` (`features/room/test/relay-server.test.ts` starts server-node itself; `src/architecture.test.ts` enforces the import rules of `src/` below); the phone screen alone, in happy-dom: `bunx vitest run --project ui` (`src/app/ui/test/*.test.ts`, helpers in `src/app/ui/test/dom.ts`). Tests sit next to the code (`x.ts` + `x.test.ts`; two for one file get a suffix: `localStt.pcm.test.ts`); a test across several files of a module is in that module's `test/` folder, one across modules is in `app/test/`.
 
 ## `src/`
 
@@ -30,15 +30,16 @@ What the app knows lives in one store (`features/status`). The controllers in `a
 | `platform/` | `bridge.ts`: one queue for the bridge calls that must not overlap (page rebuilds and text updates, bridge storage, user info). The mic (`audioControl`), the battery (`getDeviceInfo`), the camera and the album call the bridge directly: the mic must not wait up to 8 s behind a hung render. `sherpa/`: the generated `asr.js` / `asr.wasm` (git-ignored) and their types. |
 | `shared/` | Modules, each a folder with `index.ts`, imported as `@/shared/<name>`. `i18n` (`i18n.ts`: language and clock preferences, `t`; `en.ts`, `ru.ts`: the interface texts), `log`, `utils` (`util.ts`: `utcDay`, `abortable`, `fallbackUid`; `timers.ts`: timers cancelled together, `createSoonest`: one run waiting, the sooner one wins; `teardown.ts`: what stops when the page goes away), `ui-kit` (the small Solid components and DOM helpers: `Sheet`, `Seg`, `Progress`, `Check`, `icons`, `copied`, `dom`, `text`). |
 
-Rules (checked by `test/architecture.test.ts`):
+Rules (checked by `architecture.test.ts`):
 
 - Imports go one way: `app` -> `features` -> `platform`, `shared`. `platform` imports only `platform` and `shared`, `shared` only `shared`.
 - Another module is imported only through its `index.ts` with the alias `@/`: `@/features/room`, `@/features/room/ui`, `@/shared/i18n`, `@/app/ui`. `@/platform/bridge` is a plain file. The alias is set in `tsconfig.json` (paths), `vite.config.ts` and the root `vitest.config.mts`.
 - Inside a module imports are relative and point at files (not at the module's own `index.ts`).
-- A feature has `index.ts` and only the folders `api/ model/ lib/ ui/`, one level deep. `api/` talks to the outside (the relay socket, bridge storage, IndexedDB, the network). `model/` is plain code: types, pure functions, protocol rules. `lib/` holds the controllers and factories (`create*`). `ui/` is the phone screen's part of the feature: Solid components and signals.
+- A feature has `index.ts` and only the folders `api/ model/ lib/ ui/` (and `test/` for tests across its files), one level deep. `api/` talks to the outside (the relay socket, bridge storage, IndexedDB, the network). `model/` is plain code: types, pure functions, protocol rules. `lib/` holds the controllers and factories (`create*`). `ui/` is the phone screen's part of the feature: Solid components and signals.
 - `shared/` is made of modules (a folder with `index.ts`), no loose files.
 - No UI in non-UI code: `api/ model/ lib/` never import `ui/`, and the `ui` entry (`@/features/x/ui`) is imported only by `app/` or by another feature's `ui/`. So `@/features/x` loads without Solid in the node tests.
 - No cycles among the features and the shared modules.
+- Tests follow the layers too (a test in a feature does not import `app/`; such a test is in `app/`), use `@/` across modules, and may import any file of another module (not only its `index.ts`) to build their rig. Code never imports a test.
 
 ## The phone screen (`app/ui/` and `features/<name>/ui/`)
 
@@ -50,6 +51,7 @@ app/ui/
   App.tsx         mountUi(root, { store }) -> { connect(intents), fillForm, putBack, showFeed, speech }; the root component
   Bar.tsx, Settings.tsx
   styles.css
+  test/           the screen's tests in happy-dom (dom.ts: mount, find, press) 
 features/room/ui/       Join (+ joinForm.ts: the fields), QrSheet, Say
 features/speech/ui/     Models, ModelRow, FindModels, speechModels.ts (the speech models as speechSettings.ts tells them (SpeechView), the sheet's actions (SpeechActions))
 features/messages/ui/   Feed
@@ -60,7 +62,7 @@ shared/ui-kit/          Sheet (native <dialog>), Seg (radio group), Progress, Ch
 
 - Data comes in from the store (`useStore` + `select` from `@/features/status/ui`, `phoneStatus` from `@/features/status`) or through what `mountUi` returns: `showFeed` (handed to `features/messages`) and `speech.show` / `speech.progress` (handed to `features/speech`'s `createSpeechSettings`); their signals are made in `mountUi` and passed down as props. What the user does goes out through `intents` (`join`, `leave`, `say`, `scan`, `speech`), connected with `ui.connect()` once the controllers exist. A tap before that does nothing.
 - Native state stays native: a `<dialog>` or `<details>` keeps its own open state and is opened through a ref (`createSheet()`); typed text is a signal (the join fields, the message draft) so the app can fill it (`fillForm`, `putBack`).
-- Solid 2 applies writes in a microtask (`flush()` applies them now). The tests draw pending updates before they look (`redraw()` in `test/ui-dom.ts`).
+- Solid 2 applies writes in a microtask (`flush()` applies them now). The tests draw pending updates before they look (`redraw()` in `app/ui/test/dom.ts`).
 
 Files in the app root: `app.json` (manifest: `network` permission with the relay and Hugging Face whitelist, `g2-microphone`), `.env.example` (`VITE_RELAY_URL`, the default relay), the store icon, texts and screenshots live in `../assets/`.
 
@@ -73,7 +75,7 @@ oxlint (`.oxlintrc.json` in the repo root) enforces the structure, not only corr
 - Size: a function at most 60 lines (`max-lines-per-function`, blank lines and comments not counted), 25 statements (`max-statements`), complexity 12, nesting depth 3, 3 nested callbacks, 4 parameters (`max-params`); a file at most 300 lines (`max-lines`). Above that a function is cut into named steps, nesting is flattened with an early `return`.
 - Readability: `no-nested-ternary`, `no-negated-condition`, `no-else-return`, `no-lonely-if`, `no-shadow`, `prefer-const`, `no-param-reassign` (a parameter is not reassigned; changing an object passed in is allowed), `no-use-before-define` (functions may be declared below their use: the file reads top-down, helpers last).
 
-Tests (`*/test/**`, `test/`) are exempt from the size rules (`describe` blocks are long by nature); braces and blank lines apply there too. A factory keeps its state and short inner functions in one closure; a longer one is cut by responsibility (`features/room/api/relay.ts` = `link.ts` + `ping.ts` + `frames.ts` + `outbox.ts` + `inbox.ts`), not into helpers for the line count. Two state machines stay whole on purpose, so that the table of transitions at the top of the file and the code are read on one screen: `createPtt` (`features/speech/lib/ptt.ts`) and `createLink` (`features/room/model/link.ts`) carry `// oxlint-disable-next-line eslint/max-lines-per-function -- <reason>`. Any other exception is such a comment, with the reason after `--`.
+Tests (`*.test.ts`, `test/` folders) are exempt from the size rules (`describe` blocks are long by nature); braces and blank lines apply there too. A factory keeps its state and short inner functions in one closure; a longer one is cut by responsibility (`features/room/api/relay.ts` = `link.ts` + `ping.ts` + `frames.ts` + `outbox.ts` + `inbox.ts`), not into helpers for the line count. Two state machines stay whole on purpose, so that the table of transitions at the top of the file and the code are read on one screen: `createPtt` (`features/speech/lib/ptt.ts`) and `createLink` (`features/room/model/link.ts`) carry `// oxlint-disable-next-line eslint/max-lines-per-function -- <reason>`. Any other exception is such a comment, with the reason after `--`.
 
 Braces and blank lines are fixed by the linter itself; formatting is oxfmt's:
 

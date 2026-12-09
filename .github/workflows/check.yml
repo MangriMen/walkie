@@ -12,7 +12,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - uses: oven-sh/setup-bun@v2
-      - uses: actions/setup-node@v4 # server-node runs on node (>=22.18, TypeScript without a build step); app/test/relay.test.ts starts it
+      - uses: actions/setup-node@v4 # server-node runs on node (>=22.18, TypeScript without a build step); app/src/features/room/test/relay-server.test.ts starts it
         with:
           node-version: 24
       - run: bun install --frozen-lockfile
