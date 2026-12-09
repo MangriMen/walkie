@@ -145,6 +145,8 @@ export const RU: Record<Key, string> = {
     'сервер на сегодня заполнен, попробуйте завтра',
   'srv.too many connections, wait a few minutes':
     'слишком много подключений, подождите несколько минут',
+  'srv.too many attempts, wait a few minutes': 'слишком много попыток, подождите несколько минут',
+  'srv.server error': 'ошибка сервера',
   'srv.too many rooms, wait a few minutes': 'слишком много комнат, подождите несколько минут',
   'srv.too many open connections': 'слишком много открытых подключений с вашего адреса',
   'srv.bad room code': 'неверный код комнаты',

@@ -7,6 +7,7 @@ import {
   type Att,
   CLOSE_BUSY,
   CLOSE_DENIED,
+  ERR_BLOCKED,
   ERR_DENIED,
   ERR_RELAY_FULL,
   ERR_TOO_MANY_CONNECTS,
@@ -31,7 +32,7 @@ export interface GateState {
 export const WINDOW_MS = 10 * 60 * 1000
 export const KEY_FAILS_MAX = 10 // wrong access keys from one IP per window; then every attempt is refused
 export const TRUSTED_FACTOR = 4 // per-IP limits for connections with a valid access key (people behind one NAT)
-export const BLOCKED = 'too many attempts, wait a few minutes' // refused for guessing keys (CLOSE_BUSY)
+export const BLOCKED = ERR_BLOCKED
 export const MAX_TRACKED = 5000 // entries per map; beyond it the least useful ones are dropped (see trim)
 export const TOTAL_STEP = 10 // the daily total is persisted every this many connections
 export const MSG_STEP = 100 // an IP's message count is persisted every this many messages

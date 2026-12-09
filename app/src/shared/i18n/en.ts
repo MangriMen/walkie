@@ -153,6 +153,8 @@ export const EN = {
   'srv.relay is full for today, try again tomorrow':
     'the server is full for today, try again tomorrow',
   'srv.too many connections, wait a few minutes': 'too many connections, wait a few minutes',
+  'srv.too many attempts, wait a few minutes': 'too many attempts, wait a few minutes',
+  'srv.server error': 'server error',
   'srv.too many rooms, wait a few minutes': 'too many rooms, wait a few minutes',
   'srv.too many open connections': 'too many open connections from your address',
   'srv.bad room code': 'bad room code',

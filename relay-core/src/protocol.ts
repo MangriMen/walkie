@@ -45,6 +45,8 @@ export const ERR_RELAY_FULL = 'relay is full for today, try again tomorrow'
 export const ERR_TOO_MANY_CONNECTS = 'too many connections, wait a few minutes'
 export const ERR_TOO_MANY_ROOMS = 'too many rooms, wait a few minutes'
 export const ERR_TOO_MANY_OPEN = 'too many open connections'
+export const ERR_BLOCKED = 'too many attempts, wait a few minutes' // refused for guessing keys (CLOSE_BUSY)
+export const ERR_SERVER = 'server error' // close reason when the relay failed on a frame (Node relay, code 1011)
 
 export const CLOSE_BAD_ROOM = 4400
 export const CLOSE_DENIED = 4401
@@ -68,6 +70,8 @@ export const CLIENT_MESSAGES: readonly string[] = [
   ERR_TOO_MANY_ROOMS,
   ERR_TOO_MANY_OPEN,
   IP_DAY_LIMIT,
+  ERR_BLOCKED,
+  ERR_SERVER,
 ]
 
 /** Per-connection state. Plain data: the Cloudflare adapter keeps it in a WebSocket attachment across hibernation. */

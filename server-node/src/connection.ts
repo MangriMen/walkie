@@ -7,7 +7,7 @@ import type { WebSocket } from 'ws'
 
 import { type AdmissionGate, budgetAtt } from '../../relay-core/src/gate.ts'
 import { type Limits, utcDay } from '../../relay-core/src/limits.ts'
-import { membersFrame } from '../../relay-core/src/protocol.ts'
+import { ERR_SERVER, membersFrame } from '../../relay-core/src/protocol.ts'
 import { type Result, fanOut, handleFrame, newAtt } from '../../relay-core/src/room.ts'
 import { type Admission, type Entry, createAdmission } from './admission.ts'
 import type { Config } from './config.ts'
@@ -94,7 +94,7 @@ function received(r: Relay, s: Served, raw: string) {
   } catch (err) {
     // a bug in the rules must cost this socket, not the process (every room lives in its memory)
     console.error('frame handling failed:', err)
-    s.ws.close(1011, 'server error')
+    s.ws.close(1011, ERR_SERVER)
   }
 }
 
