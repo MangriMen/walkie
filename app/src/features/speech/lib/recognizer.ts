@@ -1,3 +1,7 @@
+import { type AppStore, type State, withError } from '@/features/status'
+import { t } from '@/shared/i18n'
+import { errText } from '@/shared/utils'
+
 // The speech recognizer on the phone: loads the chosen model, loads it again when the choice changes, and writes what
 // went wrong into the store (the phone status line shows it). The push-to-talk listens to it: talk.ts binds them.
 //
@@ -13,11 +17,8 @@
 // start() replaces the model in use: the old one is closed, and its loading, when it ends, reports nothing.
 // A recognition error is written into the store at once, also before the page exists (the redraw draws it then).
 import type { ModelInfo } from '../api/modelStore'
-import { type LocalStt, startLocalStt } from './localStt'
-import { t } from '@/shared/i18n'
-import { errText } from '@/shared/utils'
 import { langLabel } from '../model/label'
-import { type AppStore, type State, withError } from '@/features/status'
+import { type LocalStt, startLocalStt } from './localStt'
 
 export type ModelState = 'unchosen' | 'loading' | 'ready' | 'missing' | 'failed'
 
@@ -56,7 +57,10 @@ type Phase =
 function patchOf(p: Phase, s: State): Partial<State> {
   switch (p.kind) {
     case 'unchosen':
-      return { modelLabel: '', ...withError(s, 'model', () => t('pickModel', { chip: t('chooseChip') })) }
+      return {
+        modelLabel: '',
+        ...withError(s, 'model', () => t('pickModel', { chip: t('chooseChip') })),
+      }
     case 'loading':
       return { modelLabel: () => langLabel(p.model) }
     case 'ready':

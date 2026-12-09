@@ -1,7 +1,17 @@
 // The two status texts derived from the state: the glasses header (one line) and the phone status line. Pure: they
 // draw nothing and depend on nothing but the state, the clock given (ms, Date.now()) and the language.
 import { type Key, lang, t, tr } from '@/shared/i18n'
-import { type Conn, type State, limitNow, msg, noteNow, roomLeftNow, roomLow, topError } from './model'
+
+import {
+  type Conn,
+  type State,
+  limitNow,
+  msg,
+  noteNow,
+  roomLeftNow,
+  roomLow,
+  topError,
+} from './model'
 
 // --- types ---
 
@@ -26,7 +36,12 @@ export interface HeaderLine {
 /** The phone: the notice under the join form (outside a room), or the status line (the dot, why, the check code). */
 export type PhoneStatus =
   | { kind: 'notice'; text: string }
-  | { kind: 'status'; dot: 'connecting' | 'listening' | 'paused' | 'error'; text: string; check: string }
+  | {
+      kind: 'status'
+      dot: 'connecting' | 'listening' | 'paused' | 'error'
+      text: string
+      check: string
+    }
 
 // --- constants ---
 
@@ -50,7 +65,10 @@ export function framed(text: string, corner: string, view: HeaderView): Omit<Hea
   }
 
   if (view.kind === 'history') {
-    return { left: `${text} · -${view.top}${view.pending ? ` · +${view.pending}` : ''}`, right: [corner] }
+    return {
+      left: `${text} · -${view.top}${view.pending ? ` · +${view.pending}` : ''}`,
+      right: [corner],
+    }
   }
 
   // the feed reads newest first: with two messages or more the right end says where the older ones are, after the battery
@@ -116,7 +134,10 @@ export function phoneStatus(s: State, now: number): PhoneStatus {
   }
 
   const check = s.roomLabel === '…' ? '' : s.roomLabel // '…' = the key is still being derived
-  const line = (dot: Extract<PhoneStatus, { kind: 'status' }>['dot'], text: string): PhoneStatus => ({
+  const line = (
+    dot: Extract<PhoneStatus, { kind: 'status' }>['dot'],
+    text: string,
+  ): PhoneStatus => ({
     kind: 'status',
     dot,
     text,
@@ -157,7 +178,9 @@ export function phoneStatus(s: State, now: number): PhoneStatus {
 
 /** Connected: "only you here", the messages left today, the battery, a slow key derivation; joined by dots. */
 function connectedLine(s: State, now: number): string {
-  return [s.members === 1 ? t('onlyYou') : '', quotaLine(s, now), batteryLine(s), cryptoLine(s)].filter(Boolean).join(' · ')
+  return [s.members === 1 ? t('onlyYou') : '', quotaLine(s, now), batteryLine(s), cryptoLine(s)]
+    .filter(Boolean)
+    .join(' · ')
 }
 
 /** "1234 messages left today" once the relay has said so. */

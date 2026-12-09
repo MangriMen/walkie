@@ -1,5 +1,6 @@
 // The buffer of one recording: whole 16-bit samples go out, a sample cut in half stays for the next chunk.
 import { expect, test } from 'vitest'
+
 import { createPcmBuffer } from '../src/features/speech/lib/localStt'
 
 const bytes = (n: number, from = 0) => Uint8Array.from({ length: n }, (_, i) => (from + i) & 0xff)

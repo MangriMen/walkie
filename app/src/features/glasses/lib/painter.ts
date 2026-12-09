@@ -2,11 +2,21 @@
 // view after a feed change and the frame for it: feedView.ts; the writes: writer.ts. What the reader does (swipes,
 // hiding the text): display.ts.
 import type { EvenAppBridge } from '@evenrealities/even_hub_sdk'
-import { createSoonest } from '@/shared/utils'
+
 import type { HeaderLine, HeaderView } from '@/features/status'
-import type { DisplayOptions } from './display'
-import { type Feed, type FeedChange, LIVE_VIEW, type View, afterChange, feedRows, render } from '../model/feedView'
+import { createSoonest } from '@/shared/utils'
+
 import { type Container, type Writer, createWriter } from '../api/writer'
+import {
+  type Feed,
+  type FeedChange,
+  LIVE_VIEW,
+  type View,
+  afterChange,
+  feedRows,
+  render,
+} from '../model/feedView'
+import type { DisplayOptions } from './display'
 
 export interface Painter {
   /** The view on the glasses (or about to be: a redraw may be waiting). */
@@ -21,6 +31,11 @@ export interface Painter {
 }
 
 const REDRAW_MS = 120 // debounce display writes: the BLE render queue is slow
+
+/** What one redraw looks at: the feed as it is now, the writer's limit, the clock and the alert setting. */
+function sceneOf(list: Feed['list'], limit: number, now: number, opts: DisplayOptions) {
+  return { list, rows: feedRows(list), limit, now, alert: opts.alert?.() ?? true }
+}
 
 export function createPainter(
   bridge: EvenAppBridge,
@@ -50,7 +65,7 @@ export function createPainter(
   function redraw() {
     const list = feed.list
     const now = performance.now()
-    const scene = { list, rows: feedRows(list), limit: writer.limit, now, alert: opts.alert?.() ?? true }
+    const scene = sceneOf(list, writer.limit, now, opts)
     view = afterChange(view, takeChange(), scene, m => opts.mine?.(m) ?? false)
 
     const frame = render(scene, view, header)

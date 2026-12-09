@@ -1,11 +1,11 @@
+import type { ModelInfo } from '../api/modelStore'
 // On-phone speech recognition: same SttClient interface as stt.ts, but the audio never leaves the device.
 // A sherpa-onnx model (see modelStore.ts) runs in a Web Worker; see worker.ts. A recording is cut into chunks at pauses
 // (energy.ts); which answer belongs where, and when the text is whole: transcript.ts.
 import { PauseDetector, energy } from '../model/energy'
 import type { SttClient } from '../model/stt'
-import type { Reply, Request } from './worker'
-import type { ModelInfo } from '../api/modelStore'
 import { createTranscript } from '../model/transcript'
+import type { Reply, Request } from './worker'
 
 export interface LocalStt extends SttClient {
   /** Resolves when the model is loaded (rejects with the reason if not). */

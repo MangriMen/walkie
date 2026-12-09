@@ -2,15 +2,14 @@
 // by language, the Whisper language, an error line, and finding more models. It opens by itself once while no model
 // is ready to use.
 import { For, Show, createEffect, createMemo } from 'solid-js'
+
+import { Seg, Sheet, type SheetControl, IconMic, t, worded } from '@/shared/ui-kit'
+
 import { LANG_NAMES } from '../api/modelStore'
 import { langLabel } from '../model/label'
-import { Seg } from '@/shared/ui-kit'
-import { Sheet, type SheetControl } from '@/shared/ui-kit'
-import { IconMic } from '@/shared/ui-kit'
-import type { Speech, SpeechActions, SpeechRow } from './speechModels'
-import { t, worded } from '@/shared/ui-kit'
 import { FindModels } from './FindModels'
 import { ModelRow, sizeText } from './ModelRow'
+import type { Speech, SpeechActions, SpeechRow } from './speechModels'
 
 /** First run: three big choices by language, each one a recommended model; one tap picks it and starts the download. */
 const WELCOME = [
@@ -88,7 +87,13 @@ export function ModelsSheet(props: ModelsProps) {
       <div id="speechRows" class="models">
         <For each={groupsOf(shown().rows)} keyed={g => g.lang}>
           {g => (
-            <ModelGroup lang={g().lang} rows={g().rows} activeId={shown().activeId} live={props.live} actions={props.actions} />
+            <ModelGroup
+              lang={g().lang}
+              rows={g().rows}
+              activeId={shown().activeId}
+              live={props.live}
+              actions={props.actions}
+            />
           )}
         </For>
       </div>
@@ -120,7 +125,8 @@ function WhisperLang(props: { lang: string | null; onPick(lang: string): void })
 }
 
 function Welcome(props: { rows: SpeechRow[]; onPick(id: string): void }) {
-  const cards = () => WELCOME.flatMap(w => props.rows.filter(r => r.id === w.id).map(r => ({ ...w, row: r })))
+  const cards = () =>
+    WELCOME.flatMap(w => props.rows.filter(r => r.id === w.id).map(r => ({ ...w, row: r })))
 
   return (
     <div id="welcome" class="welcome">
@@ -129,7 +135,9 @@ function Welcome(props: { rows: SpeechRow[]; onPick(id: string): void }) {
         {c => (
           <button type="button" class="welcome-card" onClick={() => props.onPick(c.row.id)}>
             <span class="model-title">{t(c.label)}</span>
-            <span class="model-note">{[c.row.title, sizeText(c.row.bytes), c.tag && t(c.tag)].filter(Boolean).join(' · ')}</span>
+            <span class="model-note">
+              {[c.row.title, sizeText(c.row.bytes), c.tag && t(c.tag)].filter(Boolean).join(' · ')}
+            </span>
           </button>
         )}
       </For>
@@ -148,13 +156,21 @@ interface GroupProps {
 }
 
 function ModelGroup(props: GroupProps) {
-  const name = () => (props.lang === 'multi' ? t('manyLangs') : (LANG_NAMES[props.lang] ?? props.lang.toUpperCase()))
+  const name = () =>
+    props.lang === 'multi' ? t('manyLangs') : (LANG_NAMES[props.lang] ?? props.lang.toUpperCase())
 
   return (
     <section class="group">
       <h3>{name()}</h3>
       <For each={props.rows} keyed={r => r.id}>
-        {r => <ModelRow row={r()} active={r().id === props.activeId} live={props.live[r().id]} actions={props.actions} />}
+        {r => (
+          <ModelRow
+            row={r()}
+            active={r().id === props.activeId}
+            live={props.live[r().id]}
+            actions={props.actions}
+          />
+        )}
       </For>
     </section>
   )

@@ -55,7 +55,12 @@ export const newAtt = (limits: Limits, now: number): Att => ({
 
 /** Sends the frames of a Result: `self` to the sender, `all` to every joined socket, `others` to the joined ones but
  *  the sender. `joined` = the joined sockets after the state change; closing and timers stay with the adapter. */
-export function fanOut<S>(res: Result, sender: S, joined: S[], send: (to: S, frame: object) => void) {
+export function fanOut<S>(
+  res: Result,
+  sender: S,
+  joined: S[],
+  send: (to: S, frame: object) => void,
+) {
   const sendAll = (to: S[], frames: object[] = []) => {
     for (const s of to) {
       for (const m of frames) {
@@ -90,7 +95,10 @@ export function handleFrame(raw: string, att: Att, ctx: Ctx): Result {
   }
 
   // Every other frame costs a token (join, leave and junk too): leave + join on one socket must not refill the burst.
-  const tokens = Math.min(ctx.limits.sayBurst, att.tokens + ((ctx.now - att.at) / 1000) * ctx.limits.sayRate)
+  const tokens = Math.min(
+    ctx.limits.sayBurst,
+    att.tokens + ((ctx.now - att.at) / 1000) * ctx.limits.sayRate,
+  )
 
   if (tokens < 1) {
     return slowDown({ ...att, tokens, at: ctx.now })
@@ -107,7 +115,9 @@ function slowDown(att: Att): Result {
   const strikes = (att.strikes ?? 0) + 1
   const slow = err({ ...att, strikes }, ERR_SLOW)
 
-  return strikes >= STRIKES_MAX ? { ...slow, close: { code: CLOSE_BUSY, reason: 'too many requests' } } : slow
+  return strikes >= STRIKES_MAX
+    ? { ...slow, close: { code: CLOSE_BUSY, reason: 'too many requests' } }
+    : slow
 }
 
 /** The frame as a JSON object; null for anything else (not JSON, an array, a number...). */
@@ -129,7 +139,14 @@ function route(att: Att, data: Record<string, unknown>, ctx: Ctx): Result {
     case 'join':
       return att.joined ? nothing : join(att, data, ctx)
     case 'leave':
-      return att.joined ? { ...nothing, att: { ...att, joined: false }, left: true, others: [membersFrame(ctx.others)] } : nothing
+      return att.joined
+        ? {
+            ...nothing,
+            att: { ...att, joined: false },
+            left: true,
+            others: [membersFrame(ctx.others)],
+          }
+        : nothing
     case 'say':
       return att.joined ? say(att, data, ctx) : nothing
     default:
@@ -138,10 +155,12 @@ function route(att: Att, data: Record<string, unknown>, ctx: Ctx): Result {
 }
 
 /** Messages the room can still take today (the app shows it before the limit hits). */
-const roomLeft = (ctx: Ctx, day: string) => Math.max(0, ctx.limits.maxRoomMsgsDay - ctx.store.dayCount(day))
+const roomLeft = (ctx: Ctx, day: string) =>
+  Math.max(0, ctx.limits.maxRoomMsgsDay - ctx.store.dayCount(day))
 
 /** The sender's address has no messages left today (only when the adapter tracks a budget: `left` set). */
-const ipSpent = (att: Att, day: string) => att.left !== undefined && att.day === day && att.left <= 0
+const ipSpent = (att: Att, day: string) =>
+  att.left !== undefined && att.day === day && att.left <= 0
 
 /** A limit already reached ('' = none) is told at once, so the app can warn before anyone records or types a message. */
 function limitAtJoin(att: Att, ctx: Ctx, day: string): string {
@@ -192,7 +211,8 @@ function join(att: Att, data: Record<string, unknown>, ctx: Ctx): Result {
 }
 
 /** Base64 of at least an iv and a tag. */
-const isCipher = (c: unknown): c is string => typeof c === 'string' && c.length >= MIN_CIPHER && B64.test(c)
+const isCipher = (c: unknown): c is string =>
+  typeof c === 'string' && c.length >= MIN_CIPHER && B64.test(c)
 
 /**
  * The sender's address budget with this message spent; null = nothing left today. Without a budget (`left` unset)

@@ -9,7 +9,10 @@ Object.defineProperty(globalThis, 'navigator', { value: { language: 'en' }, conf
 
 Object.assign(globalThis, {
   window: globalThis,
-  localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
+  localStorage: {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => void mem.set(k, v),
+  },
   document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' },
 })
 
@@ -31,7 +34,12 @@ interface Fake {
 const started: Fake[] = []
 
 vi.doMock('../src/features/speech/lib/localStt', () => ({
-  startLocalStt(m: { id: string }, _hint: string, onText: (t: string) => void, onError: (e: unknown) => void) {
+  startLocalStt(
+    m: { id: string },
+    _hint: string,
+    onText: (t: string) => void,
+    onError: (e: unknown) => void,
+  ) {
     let resolve!: () => void
     let reject!: (e: unknown) => void
     const ready = new Promise<void>((res, rej) => ((resolve = res), (reject = rej)))
@@ -65,7 +73,8 @@ const { createRecognizer } = await import('../src/features/speech/lib/recognizer
 const { connectRedraw } = await import('../src/app/redraw')
 const { createTalk } = await import('../src/features/speech/lib/talk')
 const { glassesHeader, phoneStatus } = await import('../src/features/status/model/status')
-const { initialState, msg, noteOf, topError, withError } = await import('../src/features/status/model/model')
+const { initialState, msg, noteOf, topError, withError } =
+  await import('../src/features/status/model/model')
 const { createStore } = await import('../src/features/status/model/store')
 type State = import('../src/features/status/model/model').State
 type PhoneStatus = import('../src/features/status/model/status').PhoneStatus
@@ -79,7 +88,8 @@ const flush = () => vi.advanceTimersByTimeAsync(0)
 const silent = vi.spyOn(console, 'error').mockImplementation(() => {})
 
 const pageError = () => t('pageError')
-const fmt = (p: PhoneStatus) => (p.kind === 'notice' ? `notice:${p.text}` : `${p.dot}:${p.text}:${p.check}`)
+const fmt = (p: PhoneStatus) =>
+  p.kind === 'notice' ? `notice:${p.text}` : `${p.dot}:${p.text}:${p.check}`
 
 /**
  * The parts in main.ts order: the store and the recognizer at once (the model starts loading); boot() is what main.ts
@@ -88,7 +98,13 @@ const fmt = (p: PhoneStatus) => (p.kind === 'notice' ? `notice:${p.text}` : `${p
 function parts() {
   const said: string[] = []
   const mic: boolean[] = []
-  const store = createStore<State>({ ...initialState(), room: 'X', roomLabel: 'ABCD', conn: { kind: 'ok' }, members: 2 })
+  const store = createStore<State>({
+    ...initialState(),
+    room: 'X',
+    roomLabel: 'ABCD',
+    conn: { kind: 'ok' },
+    members: 2,
+  })
   const rec = createRecognizer({ store, choice: speech })
 
   function boot() {
@@ -313,12 +329,18 @@ describe('which error the phone shows: the glasses page first, then the model, t
     started[0].onError(new Error('decoder crashed'))
     started[0].reject(new Error('out of memory'))
     await flush()
-    expect(a.line(), 'the model failed after an STT error').toBe(`error:${t('modelFailed', { err: 'out of memory' })}:ABCD`)
+
+    expect(a.line(), 'the model failed after an STT error').toBe(
+      `error:${t('modelFailed', { err: 'out of memory' })}:ABCD`,
+    )
 
     const b = rig()
     started[1].reject(new Error('out of memory'))
     await flush()
     started[1].onError(new Error('decoder crashed'))
-    expect(b.line(), 'an STT error after the model failed').toBe(`error:${t('modelFailed', { err: 'out of memory' })}:ABCD`)
+
+    expect(b.line(), 'an STT error after the model failed').toBe(
+      `error:${t('modelFailed', { err: 'out of memory' })}:ABCD`,
+    )
   })
 })

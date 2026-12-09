@@ -7,6 +7,7 @@ import {
   MenuContainerProperty,
   MenuItemProperty,
 } from '@evenrealities/even_hub_sdk'
+
 import { PAD } from './rows'
 
 // --- types ---
@@ -31,15 +32,35 @@ function pageOf(head: string, menu: MenuItem[]) {
   return {
     containerTotalNum: 2,
     textObject: [
-      new TextContainerProperty({ ...box, ...BODY, yPosition: HEAD_H, height: 288 - HEAD_H, content: ' ', isEventCapture: 1 }),
-      new TextContainerProperty({ ...box, ...HEAD, yPosition: 0, height: HEAD_H, content: head, isEventCapture: 0 }),
+      new TextContainerProperty({
+        ...box,
+        ...BODY,
+        yPosition: HEAD_H,
+        height: 288 - HEAD_H,
+        content: ' ',
+        isEventCapture: 1,
+      }),
+      new TextContainerProperty({
+        ...box,
+        ...HEAD,
+        yPosition: 0,
+        height: HEAD_H,
+        content: head,
+        isEventCapture: 0,
+      }),
     ],
-    menuObject: new MenuContainerProperty({ menuItems: menu.map(m => new MenuItemProperty({ itemID: m.id, itemName: m.name })) }),
+    menuObject: new MenuContainerProperty({
+      menuItems: menu.map(m => new MenuItemProperty({ itemID: m.id, itemName: m.name })),
+    }),
   }
 }
 
 /** Creates the page with `head` on it. false = the glasses page could not be created. */
-export async function createPage(bridge: EvenAppBridge, head: string, menu: MenuItem[]): Promise<boolean> {
+export async function createPage(
+  bridge: EvenAppBridge,
+  head: string,
+  menu: MenuItem[],
+): Promise<boolean> {
   const page = pageOf(head, menu)
   let created: number
 
@@ -68,6 +89,10 @@ export async function createPage(bridge: EvenAppBridge, head: string, menu: Menu
 }
 
 /** Builds the page again (e.g. with the menu in another language). The containers start empty but for `head`. */
-export async function rebuildPage(bridge: EvenAppBridge, head: string, menu: MenuItem[]): Promise<boolean> {
+export async function rebuildPage(
+  bridge: EvenAppBridge,
+  head: string,
+  menu: MenuItem[],
+): Promise<boolean> {
   return !!(await bridge.rebuildPageContainer(new RebuildPageContainer(pageOf(head, menu))))
 }

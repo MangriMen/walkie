@@ -1,6 +1,7 @@
 // Run: bun run test from the repo root. A QR code with the room secret is read back from its pixels.
 import qrcode from 'qrcode-generator'
 import { expect, test } from 'vitest'
+
 import { decodePixels, secretFromQr } from '../src/features/room/api/scan'
 
 /** RGBA pixels of a QR code: black modules on white, `scale` px per module, a 4-module quiet zone. */
@@ -29,7 +30,10 @@ function pixels(text: string, scale: number) {
 test('the secret is read back from a QR picture, big or small', async () => {
   for (const scale of [3, 6, 10]) {
     const { data, size } = pixels('7Q0S-JFJN-07CV-49XK', scale)
-    expect(await decodePixels(data, size, size), `${scale} px per module`).toBe('7Q0S-JFJN-07CV-49XK')
+
+    expect(await decodePixels(data, size, size), `${scale} px per module`).toBe(
+      '7Q0S-JFJN-07CV-49XK',
+    )
   }
 })
 

@@ -3,8 +3,21 @@
 // (choose, download, progress, cancel, delete), the Whisper language, the note line, and finding more models.
 // No network: the app side (the speech intents) is a stub.
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
+
 import { BUILTIN } from '../src/features/speech/api/modelStore'
-import { $, button, buttons, mount, pressEnter, radio, redraw, settle, typeInto, visible, type Ui } from './ui-dom'
+import {
+  $,
+  button,
+  buttons,
+  mount,
+  pressEnter,
+  radio,
+  redraw,
+  settle,
+  typeInto,
+  visible,
+  type Ui,
+} from './ui-dom'
 
 type Rows = Parameters<Ui['speech']['show']>[0]
 type Row = Rows[number]
@@ -283,7 +296,10 @@ describe('finding more models', () => {
 
   it('says where models come from before any search', () => {
     expect(query().placeholder).toBe('Name or Hugging Face link')
-    expect(note().textContent).toBe('Models come from Hugging Face (sherpa-onnx format) and need internet.')
+
+    expect(note().textContent).toBe(
+      'Models come from Hugging Face (sherpa-onnx format) and need internet.',
+    )
   })
 
   it('a name is searched; each repo found has Add, or a disabled Added', async () => {
@@ -342,7 +358,11 @@ describe('finding more models', () => {
     search('github.com/owner/repo')
     await settle()
     expect(h.add).not.toHaveBeenCalled()
-    expect(note().textContent).toBe('Not a Hugging Face repo: use owner/name or a huggingface.co link.')
+
+    expect(note().textContent).toBe(
+      'Not a Hugging Face repo: use owner/name or a huggingface.co link.',
+    )
+
     expect(note().classList.contains('err')).toBe(true) // contract
   })
 

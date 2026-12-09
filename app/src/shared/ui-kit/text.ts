@@ -1,6 +1,7 @@
 // The words on the screen follow the language and the clock format. t() here is shared/i18n's t() read through a
 // signal that every change of either bumps, so whatever a component draws with it is drawn again.
 import { createSignal } from 'solid-js'
+
 import { type Key, getLangPref, onI18n, t as translate } from '@/shared/i18n'
 
 const [version, setVersion] = createSignal(0)

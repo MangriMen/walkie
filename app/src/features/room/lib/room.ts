@@ -2,16 +2,17 @@
 // relay of the room: roomLink.ts (a newer join or Leave aborts a join still waiting, and closes the relay before).
 // What the relay reports goes to the store through roomEvents.ts; what is kept between starts, through roomStorage.ts.
 import type { EvenAppBridge } from '@evenrealities/even_hub_sdk'
+
 import type { Display } from '@/features/glasses'
-import { secretOk } from '../model/crypto'
+import type { Messages } from '@/features/messages'
 import type { Ptt } from '@/features/speech'
 import type { AppStore, Msg } from '@/features/status'
-import type { Messages } from '@/features/messages'
-import { createRoomEvents, linkPatch } from './roomEvents'
-import { createDraft, formNotice } from '../model/roomForm'
-import { createRoomLink } from './roomLink'
+
 import { createRoomStorage } from '../api/roomStorage'
-import type { JoinForm } from '../model/roomForm'
+import { secretOk } from '../model/crypto'
+import { createDraft, formNotice, type JoinForm } from '../model/roomForm'
+import { createRoomEvents, linkPatch } from './roomEvents'
+import { createRoomLink } from './roomLink'
 
 /** What the room shows on the phone besides the store (main.ts hands in the ui functions). */
 export interface RoomView {
@@ -32,6 +33,22 @@ export interface RoomDeps {
 
 export type Room = ReturnType<typeof createRoom>
 
+/** Sends a transcript or a typed text. false = not sent (the daily limit, or not connected right now). */
+function sayText(
+  link: ReturnType<typeof createRoomLink>,
+  draft: ReturnType<typeof createDraft>,
+  text: string,
+  fromField: boolean,
+): boolean {
+  const sent = link.say(text)
+
+  if (sent && fromField) {
+    draft.keep(text)
+  }
+
+  return sent
+}
+
 export function createRoom({ bridge, store, messages, ptt, display, view }: RoomDeps) {
   const storage = createRoomStorage(bridge)
   const draft = createDraft()
@@ -50,7 +67,16 @@ export function createRoom({ bridge, store, messages, ptt, display, view }: Room
     link.stop() // the room we are in, or the join still waiting
     messages.clear()
     touched = true
-    store.set({ room: code, roomLabel: '…', members: 0, joinNotice: notice, limit: '', roomLeft: -1, roomCap: 0 })
+
+    store.set({
+      room: code,
+      roomLabel: '…',
+      members: 0,
+      joinNotice: notice,
+      limit: '',
+      roomLeft: -1,
+      roomCap: 0,
+    })
   }
 
   /** Back to the join screen; `notice` says why when it was not a tap on Leave. */
@@ -97,17 +123,6 @@ export function createRoom({ bridge, store, messages, ptt, display, view }: Room
     }
   }
 
-  /** Sends a transcript or a typed text. false = not sent (the daily limit, or not connected right now). */
-  function say(text: string, fromField = false): boolean {
-    const sent = link.say(text)
-
-    if (sent && fromField) {
-      draft.keep(text)
-    }
-
-    return sent
-  }
-
   // --- the public object ---
 
   return {
@@ -115,7 +130,7 @@ export function createRoom({ bridge, store, messages, ptt, display, view }: Room
     /** The Leave button. */
     leave: () => leave(),
     restore,
-    say,
+    say: (text: string, fromField = false) => sayText(link, draft, text, fromField),
     /** The app is back in the foreground: reconnect now, or check the link. */
     wake: link.wake,
     /** The page goes away. */

@@ -39,7 +39,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     open,
     origins: commaList(env.ALLOWED_ORIGINS),
     // TRUST_PROXY=1 = a proxy on this machine, or a comma list of their IPs
-    proxies: env.TRUST_PROXY === '1' ? ['127.0.0.1', '::1'] : commaList(env.TRUST_PROXY).map(plainIp),
+    proxies:
+      env.TRUST_PROXY === '1' ? ['127.0.0.1', '::1'] : commaList(env.TRUST_PROXY).map(plainIp),
     staticDir: env.STATIC_DIR,
     ipSockets: positive(env.IP_SOCKETS, 50),
     limits,
@@ -64,7 +65,10 @@ function nodeLimits(env: NodeJS.ProcessEnv): Limits {
 /** A RELAY_KEY the app cannot send as a subprotocol stops the process. */
 function checkKey(key: string | undefined) {
   if (key && (key.length < KEY_MIN || !KEY_RE.test(key))) {
-    console.error(`RELAY_KEY must be ${KEY_MIN}-64 characters of A-Z a-z 0-9 . _ ~ - (the app sends it as a subprotocol)`)
+    console.error(
+      `RELAY_KEY must be ${KEY_MIN}-64 characters of A-Z a-z 0-9 . _ ~ - (the app sends it as a subprotocol)`,
+    )
+
     process.exit(1)
   }
 }
@@ -83,7 +87,9 @@ function listenHost(host: string | undefined, key: string | undefined, open: boo
     process.exit(1)
   }
 
-  console.log('No RELAY_KEY: listening on this computer only. For Wi-Fi/LAN set RELAY_KEY (16+ characters) or OPEN_RELAY=1.')
+  console.log(
+    'No RELAY_KEY: listening on this computer only. For Wi-Fi/LAN set RELAY_KEY (16+ characters) or OPEN_RELAY=1.',
+  )
 
   return host ?? '127.0.0.1'
 }

@@ -1,6 +1,8 @@
 // Run: bun run test from the repo root. The energy check that drops silent recordings before they are decoded.
 import { readFileSync } from 'node:fs'
+
 import { expect, test } from 'vitest'
+
 import { energy } from '../src/features/speech/model/energy'
 
 const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()
@@ -14,7 +16,11 @@ interface Tone {
 }
 
 /** `ms` of audio: `amp` * random noise, plus the tone if given. */
-function clip(ms: number, amp: number, { amp: tone, from, to }: Tone = { amp: 0, from: 0, to: 0 }): Uint8Array {
+function clip(
+  ms: number,
+  amp: number,
+  { amp: tone, from, to }: Tone = { amp: 0, from: 0, to: 0 },
+): Uint8Array {
   const n = (RATE * ms) / 1000
   const s = new Int16Array(n)
   let seed = 1
@@ -32,12 +38,21 @@ function clip(ms: number, amp: number, { amp: tone, from, to }: Tone = { amp: 0,
 test('silence and quiet hiss are not speech', () => {
   ok(!energy(clip(1000, 0)).speech, 'digital silence')
   ok(!energy(clip(1000, 60)).speech, 'quiet room noise')
-  ok(!energy(new Uint8Array(0)).speech && !energy(new Uint8Array(100)).speech, 'empty or tiny input')
+
+  ok(
+    !energy(new Uint8Array(0)).speech && !energy(new Uint8Array(100)).speech,
+    'empty or tiny input',
+  )
 })
 
 test('a short word is speech, even over steady noise', () => {
   ok(energy(clip(500, 30, { amp: 3000, from: 100, to: 400 })).speech, 'a 300 ms word in 0.5 s')
-  ok(energy(clip(2000, 400, { amp: 4000, from: 800, to: 1000 })).speech, 'a 200 ms word over loud steady hiss')
+
+  ok(
+    energy(clip(2000, 400, { amp: 4000, from: 800, to: 1000 })).speech,
+    'a 200 ms word over loud steady hiss',
+  )
+
   ok(!energy(clip(2000, 400)).speech, 'the same hiss alone is not speech')
 })
 
@@ -47,7 +62,8 @@ test('odd byte offset and length do not break it', () => {
   shifted.set(base, 1)
 
   ok(
-    energy(shifted.subarray(1, shifted.length)).speech && energy(base.subarray(0, base.length - 1)).speech,
+    energy(shifted.subarray(1, shifted.length)).speech &&
+      energy(base.subarray(0, base.length - 1)).speech,
     'misaligned view and odd length',
   )
 })

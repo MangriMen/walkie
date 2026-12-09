@@ -1,6 +1,7 @@
 // What the app knows right now: the State type, its first value, and the values derived from it. Written through the
 // store (store.ts) by the controllers in app/; read by status.ts.
 import { utcDay } from '@/shared/utils'
+
 import type { Store } from './store'
 
 // --- types ---
@@ -12,7 +13,11 @@ export type Msg = string | (() => string)
 export type Phase = 'idle' | 'rec' | 'stt'
 
 /** The link to the room. A fatal error is not retried (Leave goes back); the others are, with the text as it is now. */
-export type Conn = { kind: 'none' } | { kind: 'connecting' } | { kind: 'ok' } | { kind: 'error'; text: Msg; fatal: boolean }
+export type Conn =
+  | { kind: 'none' }
+  | { kind: 'connecting' }
+  | { kind: 'ok' }
+  | { kind: 'error'; text: Msg; fatal: boolean }
 
 /** The errors for the phone status line, one per source ('' = none). The phone shows one: see topError(). */
 export interface Errors {
@@ -106,7 +111,8 @@ export function initialState(): State {
 export const msg = (m: Msg) => (typeof m === 'function' ? m() : m)
 
 /** A note shown for NOTE_MS from now; '' = none. */
-export const noteOf = (text: string, now = Date.now()): Note => (text ? { text, until: now + NOTE_MS } : NO_NOTE)
+export const noteOf = (text: string, now = Date.now()): Note =>
+  text ? { text, until: now + NOTE_MS } : NO_NOTE
 
 /** The patch that sets the error of one source ('' clears it). */
 export const withError = (s: State, source: keyof Errors, text: Msg): Pick<State, 'errors'> => ({
@@ -122,10 +128,12 @@ export const topError = (s: State): Msg => s.errors.page || s.errors.model || s.
 export const noteNow = (s: State, now: number) => (now < s.note.until ? s.note.text : '')
 
 /** The daily limit that is still in force ('' = none): it ends with the UTC day. */
-export const limitNow = (s: State, now = Date.now()) => (s.limit && s.limitDay === utcDay(now) ? s.limit : '')
+export const limitNow = (s: State, now = Date.now()) =>
+  s.limit && s.limitDay === utcDay(now) ? s.limit : ''
 
 /** Messages the room can still take today, -1 when unknown (the count belongs to one UTC day). */
-export const roomLeftNow = (s: State, now = Date.now()) => (s.roomLeftDay === utcDay(now) ? s.roomLeft : -1)
+export const roomLeftNow = (s: State, now = Date.now()) =>
+  s.roomLeftDay === utcDay(now) ? s.roomLeft : -1
 
 /** The room is within a tenth of its daily limit (or 50 messages): worth a word on the glasses. */
 export function roomLow(s: State, now = Date.now()): boolean {

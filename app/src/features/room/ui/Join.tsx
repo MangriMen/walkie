@@ -1,15 +1,14 @@
+import type { JSX } from '@solidjs/web'
 // The join screen: the room secret (typed, scanned from a QR photo, or a new one), the hint or the error under the
 // form, and the folded server and access key.
 import { createSignal } from 'solid-js'
-import type { JSX } from '@solidjs/web'
-import { formatSecret, generateSecret, secretOk } from '../model/crypto'
-import type { PhotoScan } from '../model/roomForm'
+
 import type { Key } from '@/shared/i18n'
-import { IconCamera, IconImage } from '@/shared/ui-kit'
-import { keepFieldVisible } from '@/shared/ui-kit'
-import { t } from '@/shared/ui-kit'
+import { IconCamera, IconImage, keepFieldVisible, t } from '@/shared/ui-kit'
+
+import { formatSecret, generateSecret, secretOk } from '../model/crypto'
+import type { PhotoScan, JoinForm } from '../model/roomForm'
 import { type JoinFields, followApp } from './joinForm'
-import type { JoinForm } from '../model/roomForm'
 
 interface JoinProps {
   fields: JoinFields
@@ -63,16 +62,19 @@ export function Join(props: JoinProps) {
   }
 
   return (
-    <form id="joinForm" class="join" hidden={props.room !== ''} ref={keepFieldVisible} onSubmit={submit}>
+    <form
+      id="joinForm"
+      class="join"
+      hidden={props.room !== ''}
+      ref={keepFieldVisible}
+      onSubmit={submit}
+    >
       <label for="room">{t('roomSecret')}</label>
       <div class="combo code">
         <SecretField ref={props.fields.secretRef} value={props.fields.secret()} onTyped={typed} />
         <button type="submit">{t('join')}</button>
       </div>
-      <div class="scan">
-        <ScanButton scan={props.scan?.camera} label={t('scanQr')} icon={<IconCamera />} onDone={scanned} />
-        <ScanButton scan={props.scan?.album} label={t('scanAlbum')} icon={<IconImage />} onDone={scanned} />
-      </div>
+      <ScanButtons scan={props.scan} onDone={scanned} />
       <div class="or">
         <span>{t('or')}</span>
       </div>
@@ -89,14 +91,21 @@ export function Join(props: JoinProps) {
 }
 
 /** The secret: a typed or pasted code gets its dashes by itself; the caret stays after the same letter. */
-function SecretField(props: { value: string; ref(el: HTMLInputElement): void; onTyped(value: string): void }) {
+function SecretField(props: {
+  value: string
+  ref(el: HTMLInputElement): void
+  onTyped(value: string): void
+}) {
   function typed(e: InputEvent & { currentTarget: HTMLInputElement }) {
     const input = e.currentTarget
     const v = input.value
     const formatted = formatSecret(v)
 
     if (formatted !== v) {
-      const caret = caretAfter(formatted, v.slice(0, input.selectionStart ?? v.length).replace(/-/g, '').length)
+      const caret = caretAfter(
+        formatted,
+        v.slice(0, input.selectionStart ?? v.length).replace(/-/g, '').length,
+      )
       input.value = formatted
       input.setSelectionRange(caret, caret)
     }
@@ -137,8 +146,33 @@ function caretAfter(formatted: string, chars: number): number {
   return pos
 }
 
+/** The two ways to scan a secret: the camera and a photo from the album. */
+function ScanButtons(props: { scan?: JoinProps['scan']; onDone(secret: string | null): void }) {
+  return (
+    <div class="scan">
+      <ScanButton
+        scan={props.scan?.camera}
+        label={t('scanQr')}
+        icon={<IconCamera />}
+        onDone={props.onDone}
+      />
+      <ScanButton
+        scan={props.scan?.album}
+        label={t('scanAlbum')}
+        icon={<IconImage />}
+        onDone={props.onDone}
+      />
+    </div>
+  )
+}
+
 /** "Scan QR" or "From photo": only once the app gives the scanner; disabled while a scan runs. */
-function ScanButton(props: { scan?: PhotoScan; label: string; icon: JSX.Element; onDone(secret: string | null): void }) {
+function ScanButton(props: {
+  scan?: PhotoScan
+  label: string
+  icon: JSX.Element
+  onDone(secret: string | null): void
+}) {
   const [busy, setBusy] = createSignal(false)
 
   async function run() {

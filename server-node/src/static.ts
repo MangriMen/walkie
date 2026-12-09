@@ -1,7 +1,7 @@
+import { readFile } from 'node:fs/promises'
 // The HTTP side of the Node relay: a plain answer, or with STATIC_DIR (LAN mode) the files of a built page.
 // staticFile maps the URL path to a file inside the directory, or null.
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { readFile } from 'node:fs/promises'
 import { extname, resolve, sep } from 'node:path'
 
 export const TYPES: Record<string, string> = {
@@ -30,23 +30,27 @@ export function staticFile(dir: string, url: string): string | null {
   }
 
   const root = resolve(dir)
-  const file = resolve(root, `.${path.endsWith('/') || path.endsWith('\\') ? `${path}index.html` : path}`)
+  const file = resolve(
+    root,
+    `.${path.endsWith('/') || path.endsWith('\\') ? `${path}index.html` : path}`,
+  )
 
   return file.startsWith(root + sep) ? file : null
 }
 
 /** The request handler of the HTTP server; `dir` = STATIC_DIR (unset: only the plain answer). */
-export const httpHandler = (dir: string | undefined) => async (req: IncomingMessage, res: ServerResponse) => {
-  try {
-    await serve(dir, req, res)
-  } catch {
-    if (!res.headersSent) {
-      res.writeHead(400)
-    }
+export const httpHandler =
+  (dir: string | undefined) => async (req: IncomingMessage, res: ServerResponse) => {
+    try {
+      await serve(dir, req, res)
+    } catch {
+      if (!res.headersSent) {
+        res.writeHead(400)
+      }
 
-    res.end()
+      res.end()
+    }
   }
-}
 
 async function serve(dir: string | undefined, req: IncomingMessage, res: ServerResponse) {
   if (!dir || (req.method !== 'GET' && req.method !== 'HEAD')) {
@@ -63,7 +67,10 @@ async function serve(dir: string | undefined, req: IncomingMessage, res: ServerR
     }
 
     const body = await readFile(file)
-    res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(body)
+
+    res
+      .writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' })
+      .end(body)
   } catch {
     res.writeHead(404).end('not found')
   }

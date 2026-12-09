@@ -1,14 +1,18 @@
 // The settings sheet: the language, the time format, the mark for new messages while the text is hidden, the log,
 // and Leave room (in a room only).
 import { createSignal } from 'solid-js'
+
 import { getAlertPref, setAlertPref } from '@/features/glasses'
-import { type ClockPref, type LangPref, getClockPref, getLangPref, setClockPref, setLangPref } from '@/shared/i18n'
+import {
+  type ClockPref,
+  type LangPref,
+  getClockPref,
+  getLangPref,
+  setClockPref,
+  setLangPref,
+} from '@/shared/i18n'
 import { logText } from '@/shared/log'
-import { createCopied } from '@/shared/ui-kit'
-import { Seg } from '@/shared/ui-kit'
-import { Sheet, type SheetControl } from '@/shared/ui-kit'
-import { copyText } from '@/shared/ui-kit'
-import { t, worded } from '@/shared/ui-kit'
+import { createCopied, Seg, Sheet, type SheetControl, copyText, t, worded } from '@/shared/ui-kit'
 
 export function Settings(props: { control: SheetControl; inRoom: boolean; onLeave(): void }) {
   const [alert, setAlert] = createSignal(getAlertPref())
@@ -55,7 +59,13 @@ export function Settings(props: { control: SheetControl; inRoom: boolean; onLeav
         onPick={v => pickAlert(v === 'on')}
       />
       <Log />
-      <button id="leaveSettings" type="button" class="danger-row" hidden={!props.inRoom} onClick={leave}>
+      <button
+        id="leaveSettings"
+        type="button"
+        class="danger-row"
+        hidden={!props.inRoom}
+        onClick={leave}
+      >
         {t('leaveRoom')}
       </button>
     </Sheet>
@@ -91,7 +101,14 @@ function Log() {
     <details id="logBox" class="adv" onToggle={e => e.currentTarget.open && fill()}>
       <summary>{t('logTitle')}</summary>
       <p class="sub">{t('logHint')}</p>
-      <textarea id="logText" ref={el => (area = el)} readonly rows="8" spellcheck="false" aria-label={t('logTitle')} />
+      <textarea
+        id="logText"
+        ref={el => (area = el)}
+        readonly
+        rows="8"
+        spellcheck="false"
+        aria-label={t('logTitle')}
+      />
       <div class="room-share">
         <button id="logCopy" type="button" class="ghost small" onClick={copy}>
           {copied() ? t('copied') : t('copy')}

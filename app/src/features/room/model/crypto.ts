@@ -1,3 +1,5 @@
+import { gcm } from '@noble/ciphers/aes.js'
+import { randomBytes } from '@noble/ciphers/utils.js'
 // End-to-end encryption of room messages. The relay (and Cloudflare) see only the room id and ciphertext.
 //
 // Everything is derived from one room secret (a generated code or a phrase the users agree on):
@@ -16,8 +18,6 @@ import { hkdf } from '@noble/hashes/hkdf.js'
 import { hmac } from '@noble/hashes/hmac.js'
 import { pbkdf2Async } from '@noble/hashes/pbkdf2.js'
 import { sha256 } from '@noble/hashes/sha2.js'
-import { gcm } from '@noble/ciphers/aes.js'
-import { randomBytes } from '@noble/ciphers/utils.js'
 
 export const MIN_SECRET = 12 // characters, after normalizing
 export const ROUNDS = 600_000
@@ -126,14 +126,24 @@ let usedPath: 'fast' | 'slow' = 'slow' // what the last pbkdf2() really used
 
 /** PBKDF2 through WebCrypto if there is any and it works (an old WebView may have it and still fail), else noble.
  *  Exported for the test that compares the two. */
-export async function pbkdf2(secret: string, rounds: number, forceNoble = false): Promise<Uint8Array> {
+export async function pbkdf2(
+  secret: string,
+  rounds: number,
+  forceNoble = false,
+): Promise<Uint8Array> {
   const subtle = forceNoble ? undefined : globalThis.crypto?.subtle
 
   if (subtle) {
     try {
-      const base = await subtle.importKey('raw', enc.encode(secret), 'PBKDF2', false, ['deriveBits'])
+      const base = await subtle.importKey('raw', enc.encode(secret), 'PBKDF2', false, [
+        'deriveBits',
+      ])
       const bits = new Uint8Array(
-        await subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: SALT, iterations: rounds }, base, 256),
+        await subtle.deriveBits(
+          { name: 'PBKDF2', hash: 'SHA-256', salt: SALT, iterations: rounds },
+          base,
+          256,
+        ),
       )
       usedPath = 'fast'
 
@@ -148,7 +158,8 @@ export async function pbkdf2(secret: string, rounds: number, forceNoble = false)
   return pbkdf2Async(sha256, enc.encode(secret), SALT, { c: rounds, dkLen: 32 })
 }
 
-const expand = (master: Uint8Array, info: string, length: number) => hkdf(sha256, master, undefined, enc.encode(info), length)
+const expand = (master: Uint8Array, info: string, length: number) =>
+  hkdf(sha256, master, undefined, enc.encode(info), length)
 
 /** How the last key derivation ran: WebCrypto ('fast') or the pure-JS fallback ('slow'), and how long it took. */
 export interface CryptoInfo {
@@ -175,7 +186,9 @@ export async function deriveRoom(secret: string, rounds = ROUNDS): Promise<RoomK
     tag(uid) {
       const h = hmac(sha256, tagKey, enc.encode(String(uid)))
 
-      return h[0] * 2 ** 40 + h[1] * 2 ** 32 + h[2] * 2 ** 24 + h[3] * 2 ** 16 + h[4] * 2 ** 8 + h[5] // 48 bits: a safe integer
+      return (
+        h[0] * 2 ** 40 + h[1] * 2 ** 32 + h[2] * 2 ** 24 + h[3] * 2 ** 16 + h[4] * 2 ** 8 + h[5]
+      ) // 48 bits: a safe integer
     },
     encrypt(m) {
       const plain = enc.encode(JSON.stringify(m))
@@ -197,7 +210,9 @@ export async function deriveRoom(secret: string, rounds = ROUNDS): Promise<RoomK
           return null
         }
 
-        const m = JSON.parse(dec.decode(gcm(key, raw.subarray(0, 12), aad).decrypt(raw.subarray(12))))
+        const m = JSON.parse(
+          dec.decode(gcm(key, raw.subarray(0, 12), aad).decrypt(raw.subarray(12))),
+        )
         const ok =
           typeof m?.u === 'number' &&
           typeof m.n === 'string' &&

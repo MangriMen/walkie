@@ -41,4 +41,6 @@ export const IconMic = () => (
   />
 )
 
-export const IconTrash = () => <Icon size={18} d="M9 3h6l1 2h4v2H4V5h4l1-2Zm-3 6h12l-1 11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L6 9Z" />
+export const IconTrash = () => (
+  <Icon size={18} d="M9 3h6l1 2h4v2H4V5h4l1-2Zm-3 6h12l-1 11a2 2 0 0 1-2 2H9a2 2 0 0 1-2-2L6 9Z" />
+)

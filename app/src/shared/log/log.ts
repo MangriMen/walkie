@@ -22,7 +22,11 @@ const show = (v: unknown): string => {
 
 function add(level: string, args: unknown[]) {
   // the Even SDK logs every 100 ms microphone frame (a 400-character line each): 30 s of recording would push everything else out
-  if (typeof args[0] === 'string' && args[0].startsWith('[EvenAppBridge]') && show(args[1]).includes('audioPcm')) {
+  if (
+    typeof args[0] === 'string' &&
+    args[0].startsWith('[EvenAppBridge]') &&
+    show(args[1]).includes('audioPcm')
+  ) {
     return
   }
 

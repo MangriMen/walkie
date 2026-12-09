@@ -85,5 +85,8 @@ export interface Liveness {
 }
 
 /** The adapters drop a socket that went silent (dead link, sleeping phone) or does not join. */
-export const isStale = ({ joined, lastFrame, unjoinedSince }: Liveness, now: number, limits: Limits) =>
-  now - lastFrame > limits.idleMs || (!joined && now - unjoinedSince > limits.unjoinedMs)
+export const isStale = (
+  { joined, lastFrame, unjoinedSince }: Liveness,
+  now: number,
+  limits: Limits,
+) => now - lastFrame > limits.idleMs || (!joined && now - unjoinedSince > limits.unjoinedMs)

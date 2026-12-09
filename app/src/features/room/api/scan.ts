@@ -9,7 +9,11 @@ import { secretOk } from '../model/crypto'
 const SIDES = [1280, 800, 480]
 
 /** The text of the QR code in the RGBA pixels, or null. */
-export async function decodePixels(data: Uint8ClampedArray, width: number, height: number): Promise<string | null> {
+export async function decodePixels(
+  data: Uint8ClampedArray,
+  width: number,
+  height: number,
+): Promise<string | null> {
   const { default: jsQR } = await import('jsqr')
 
   return jsQR(data, width, height, { inversionAttempts: 'attemptBoth' })?.data ?? null
@@ -46,7 +50,11 @@ export async function scanPhoto(mimeType: string, base64: string): Promise<strin
       canvas.width = Math.round(bitmap.width * k)
       canvas.height = Math.round(bitmap.height * k)
       ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height)
-      const text = await decodePixels(ctx.getImageData(0, 0, canvas.width, canvas.height).data, canvas.width, canvas.height)
+      const text = await decodePixels(
+        ctx.getImageData(0, 0, canvas.width, canvas.height).data,
+        canvas.width,
+        canvas.height,
+      )
 
       if (text) {
         sawQr = true

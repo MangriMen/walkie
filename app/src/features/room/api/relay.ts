@@ -9,7 +9,9 @@
 //
 // After close() no callback of the options is called: every report goes through one gate.
 import { KEY_RE, PROTOCOL } from 'walkie-relay-core/protocol'
+
 import type { RelayMsg } from '@/features/messages'
+
 import type { RoomKeys } from '../model/crypto'
 import { relayFrames } from '../model/frames'
 import { createInbox } from '../model/inbox'
@@ -91,7 +93,9 @@ export function relayUrl(typed: string): string {
   }
 
   const bare = t.replace(/^https?:\/\//i, '')
-  const secure = /^https:/i.test(t) || !/^(\d{1,3}(\.\d{1,3}){3}|localhost|[^/]*\.local)(:\d+)?(\/|$)/i.test(bare) // plain ws only for LAN-looking hosts
+  const secure =
+    /^https:/i.test(t) ||
+    !/^(\d{1,3}(\.\d{1,3}){3}|localhost|[^/]*\.local)(:\d+)?(\/|$)/i.test(bare) // plain ws only for LAN-looking hosts
 
   return `${secure ? 'wss' : 'ws'}://${bare}`
 }
@@ -112,7 +116,10 @@ export function startRelay(o: RelayOpts): RelayClient {
   })
 
   /** Every callback goes out through here: after close() nothing is reported. */
-  function report<K extends keyof RelayEvents>(name: K, ...args: Parameters<NonNullable<RelayEvents[K]>>) {
+  function report<K extends keyof RelayEvents>(
+    name: K,
+    ...args: Parameters<NonNullable<RelayEvents[K]>>
+  ) {
     if (link.phase === 'closed') {
       return
     }

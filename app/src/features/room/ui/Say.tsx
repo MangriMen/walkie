@@ -1,7 +1,7 @@
 // Typing instead of talking: the message field and Send. A message the app could not send stays in the field.
 import { createSignal } from 'solid-js'
-import { IconSend } from '@/shared/ui-kit'
-import { t } from '@/shared/ui-kit'
+
+import { IconSend, t } from '@/shared/ui-kit'
 
 export type Draft = ReturnType<typeof createDraft>
 
@@ -39,7 +39,12 @@ export function Say(props: { draft: Draft; hidden: boolean; onSay(text: string):
 
   return (
     // Send is quiet while there is nothing but spaces (:placeholder-shown would count them as text)
-    <form id="sayForm" class={['combo', { blank: !props.draft.text().trim() }]} hidden={props.hidden} onSubmit={send}>
+    <form
+      id="sayForm"
+      class={['combo', { blank: !props.draft.text().trim() }]}
+      hidden={props.hidden}
+      onSubmit={send}
+    >
       <input
         id="say"
         ref={el => (field = el)}

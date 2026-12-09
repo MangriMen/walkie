@@ -25,9 +25,17 @@ interface Write {
   ok: boolean
 }
 const bytes = (s: string) => new TextEncoder().encode(s).length
-const msg = (text: string, name = 'Ann'): Msg => ({ id: 0, uid: name === 'Me' ? 7 : 1, name, text, ts: 0 })
+const msg = (text: string, name = 'Ann'): Msg => ({
+  id: 0,
+  uid: name === 'Me' ? 7 : 1,
+  name,
+  text,
+  ts: 0,
+})
 const long = (n: number) =>
-  Array.from({ length: n }, (_, i) => msg(`сообщение номер ${i + 1}, достаточно длинное чтобы занять строку`))
+  Array.from({ length: n }, (_, i) =>
+    msg(`сообщение номер ${i + 1}, достаточно длинное чтобы занять строку`),
+  )
 
 /** The feed as messages/lib/messages.ts keeps it: an added message is counted, clear() starts a new generation. */
 function feedOf(msgs: Msg[]) {
@@ -81,7 +89,8 @@ function rig(feed: FakeFeed, answer: (w: Omit<Write, 'ok'>) => boolean | 'throw'
     feed,
     { mine: m => m.name === 'Me', alert: () => true },
   )
-  const last = (id: number, ok = false) => writes.filter(w => w.id === id && (!ok || w.ok)).at(-1)?.content ?? ''
+  const last = (id: number, ok = false) =>
+    writes.filter(w => w.id === id && (!ok || w.ok)).at(-1)?.content ?? ''
 
   return {
     d,
@@ -127,7 +136,11 @@ describe('history', () => {
     await settle()
     // "newer" shows the screen above the top of the page left (as without the new messages): its last 3 rows are there
     const rows = (s: string) => s.split('\n')
-    expect(rows(body()).slice(5, 8), 'the rows above the place, not the new messages').toEqual(rows(second).slice(0, 3))
+
+    expect(rows(body()).slice(5, 8), 'the rows above the place, not the new messages').toEqual(
+      rows(second).slice(0, 3),
+    )
+
     expect(body()).not.toContain('новое')
     expect(head()).toMatch(/ · \+2$/)
 

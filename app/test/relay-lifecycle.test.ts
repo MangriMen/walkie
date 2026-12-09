@@ -57,7 +57,8 @@ const listen = (prefix: string) => ({
     set.add(fn)
     listeners.set(prefix + type, set)
   },
-  removeEventListener: (type: string, fn: () => void) => void listeners.get(prefix + type)?.delete(fn),
+  removeEventListener: (type: string, fn: () => void) =>
+    void listeners.get(prefix + type)?.delete(fn),
 })
 const doc = { ...listen('doc:'), visibilityState: 'visible' }
 
@@ -117,7 +118,8 @@ function start(url = 'ws://127.0.0.1:1', hook: (name: string, client: Client) =>
     onLimit: m => note(`limit ${m}`),
     onQuota: n => note(`quota ${n}`),
     onUndelivered: n => note(`undelivered ${n}`),
-    onState: (ok, err, fatal) => note(`state ${ok ? 'ok' : 'down'}${err ? ` "${err}"` : ''}${fatal ? ' fatal' : ''}`),
+    onState: (ok, err, fatal) =>
+      note(`state ${ok ? 'ok' : 'down'}${err ? ` "${err}"` : ''}${fatal ? ' fatal' : ''}`),
   })
 
   function note(s: string) {
@@ -177,7 +179,11 @@ describe('reconnecting', () => {
     sockets[0].drop(1000) // the close event of that socket reports nothing more
     vi.advanceTimersByTime(1000)
     sockets[1].drop()
-    expect(states(log).at(-1), 'a plain drop keeps the last refusal').toBe('state down "room is full"')
+
+    expect(states(log).at(-1), 'a plain drop keeps the last refusal').toBe(
+      'state down "room is full"',
+    )
+
     vi.advanceTimersByTime(2000)
     connect(sockets[2])
     sockets[2].drop()
@@ -243,7 +249,11 @@ describe('reconnecting', () => {
       sockets[0].receive({ type: 'pong' })
     }
 
-    expect(sockets[0].sent.filter(s => s.includes('ping')).length, 'pinged every 10 s').toBeGreaterThan(5)
+    expect(
+      sockets[0].sent.filter(s => s.includes('ping')).length,
+      'pinged every 10 s',
+    ).toBeGreaterThan(5)
+
     expect(states(log)).toEqual(['state ok'])
 
     vi.advanceTimersByTime(30_000) // a ping goes out, no answer for 20 s
@@ -301,7 +311,13 @@ describe('after close()', () => {
     client.close()
     expect(sockets[0].sent.at(-1)).toBe('{"type":"leave"}')
     expect(sockets[0].closedByClient).toBe(true)
-    sockets[0].receive({ type: 'msg', id: 1, c: keys.encrypt({ u: 9, n: 'Bob', t: 'late', c: 1, s: 0 }) })
+
+    sockets[0].receive({
+      type: 'msg',
+      id: 1,
+      c: keys.encrypt({ u: 9, n: 'Bob', t: 'late', c: 1, s: 0 }),
+    })
+
     sockets[0].drop(1000)
     vi.advanceTimersByTime(600_000)
     fire('online')

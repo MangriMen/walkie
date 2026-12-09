@@ -1,5 +1,6 @@
 // The room's check code in words: "check TTJN" / "код TTJN", the word quiet, the code in bold. Nothing without a code.
 import { Show } from 'solid-js'
+
 import { t } from './text'
 
 const MARK = '\u0001'

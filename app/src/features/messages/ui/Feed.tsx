@@ -1,6 +1,7 @@
 // The messages of the room, oldest first: the user's own on the right, the author line left out for the same author
 // within two minutes. Stays at the bottom while the reader is at the bottom.
 import { For, Show, createEffect, createMemo } from 'solid-js'
+
 import { clockText } from '@/shared/i18n'
 import { t, worded } from '@/shared/ui-kit'
 
@@ -32,7 +33,8 @@ interface Row {
 function rowsOf({ msgs, myUid }: FeedData): Row[] {
   return msgs.map((m, i) => {
     const prev = msgs[i - 1]
-    const cont = !!prev && prev.uid === m.uid && prev.name === m.name && m.ts - prev.ts < SAME_AUTHOR_S
+    const cont =
+      !!prev && prev.uid === m.uid && prev.name === m.name && m.ts - prev.ts < SAME_AUTHOR_S
 
     return { msg: m, mine: m.uid === myUid, cont }
   })
@@ -54,7 +56,13 @@ export function Feed(props: { feed: FeedData; hidden: boolean }) {
   }
 
   return (
-    <section id="feed" class="feed" hidden={props.hidden} ref={el => (box = el)} onScroll={scrolled}>
+    <section
+      id="feed"
+      class="feed"
+      hidden={props.hidden}
+      ref={el => (box = el)}
+      onScroll={scrolled}
+    >
       <Show when={rows().length > 0} fallback={<Empty />}>
         <For each={rows()} keyed={r => r.msg}>
           {r => <Message row={r()} />}

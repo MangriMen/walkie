@@ -4,7 +4,10 @@ import { expect, test, vi } from 'vitest'
 const mem = new Map<string, string>()
 
 Object.assign(globalThis, {
-  localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
+  localStorage: {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => void mem.set(k, v),
+  },
 })
 
 const { abortable, fallbackUid, load, save, utcDay } = await import('../src/shared/utils/util')
@@ -45,7 +48,10 @@ test('utcDay: the UTC date, not the local one', () => {
 
 test('abortable: the result when not aborted; at once the abort reason when aborted, the late result ignored', async () => {
   expect(await abortable(Promise.resolve(5), new AbortController().signal)).toBe(5)
-  await expect(abortable(Promise.reject(new Error('no subtle')), new AbortController().signal)).rejects.toThrow('no subtle')
+
+  await expect(
+    abortable(Promise.reject(new Error('no subtle')), new AbortController().signal),
+  ).rejects.toThrow('no subtle')
 
   const ctl = new AbortController()
   let finish!: (v: number) => void

@@ -34,7 +34,12 @@ export const roomParam = (url: URL) => (url.searchParams.get('room') ?? '').toUp
 
 /** Checks that cost nothing and touch no state: subprotocol, room code, origin. null = let in.
  *  The access key is checked by `keyCheck` and counted by the AdmissionGate (guessing is throttled per IP). */
-export function checkEntry(offered: string[], room: string, origin?: string | null, allowedOrigins?: string[]): Refusal | null {
+export function checkEntry(
+  offered: string[],
+  room: string,
+  origin?: string | null,
+  allowedOrigins?: string[],
+): Refusal | null {
   if (!offered.includes(PROTOCOL)) {
     return { message: ERR_OLD_CLIENT, code: CLOSE_OLD_CLIENT }
   }
@@ -109,7 +114,8 @@ export function ipKey(ip: string): string {
   const [head, tail] = a.split('::')
   const h = head ? head.split(':') : []
   const t = tail ? tail.split(':') : [] // no "::" (undefined) or nothing after it: no tail groups
-  const groups = tail === undefined ? h : [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t]
+  const groups =
+    tail === undefined ? h : [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t]
 
   return `${groups
     .slice(0, 4)

@@ -1,15 +1,24 @@
 // What goes over the link (link.ts): the join frame out, the relay's frames in. Protocol: relay-core/src/protocol.ts.
 // A frame moves the link (joined, a refusal retried with backoff, a fatal one) and is reported through the client's
 // callbacks; nothing in a frame is trusted.
-import { ERR_BAD_ROOM, ERR_DENIED, ERR_OLD_CLIENT, LIMIT_MESSAGES } from 'walkie-relay-core/protocol'
+import {
+  ERR_BAD_ROOM,
+  ERR_DENIED,
+  ERR_OLD_CLIENT,
+  LIMIT_MESSAGES,
+} from 'walkie-relay-core/protocol'
+
+import type { RelayEvents } from '../api/relay'
 import type { RoomKeys } from './crypto'
 import type { createInbox } from './inbox'
 import type { Link, LinkEvents } from './link'
 import type { createOutbox } from './outbox'
-import type { RelayEvents } from '../api/relay'
 
 /** Reports one callback of the client (none after close()). */
-export type Report = <K extends keyof RelayEvents>(name: K, ...args: Parameters<NonNullable<RelayEvents[K]>>) => void
+export type Report = <K extends keyof RelayEvents>(
+  name: K,
+  ...args: Parameters<NonNullable<RelayEvents[K]>>
+) => void
 
 /** What the frames work with: one client's link, its history, its unsent says and its callbacks. */
 export interface FramesDeps {
@@ -33,7 +42,8 @@ type Frame = any
 const FATAL = new Set([ERR_BAD_ROOM, ERR_DENIED, ERR_OLD_CLIENT])
 
 /** The relay's own answers that are a known daily limit (anything else is not trusted as one). */
-export const isLimit = (message: unknown): message is string => LIMIT_MESSAGES.includes(message as string)
+export const isLimit = (message: unknown): message is string =>
+  LIMIT_MESSAGES.includes(message as string)
 
 /** The link's events for one client: the join goes out on every new socket, its frames come in. */
 export function relayFrames(deps: FramesDeps): LinkEvents {
@@ -42,7 +52,16 @@ export function relayFrames(deps: FramesDeps): LinkEvents {
   return {
     open(sock) {
       const { lastSeenId, epoch } = s.inbox.position()
-      sock.send(JSON.stringify({ type: 'join', room: s.keys.roomId, uid: s.keys.tag(s.uid), lastSeenId, epoch }))
+
+      sock.send(
+        JSON.stringify({
+          type: 'join',
+          room: s.keys.roomId,
+          uid: s.keys.tag(s.uid),
+          lastSeenId,
+          epoch,
+        }),
+      )
     },
     frame: (sock, data) => received(s, sock, data),
     down: () => s.report('onState', false, s.lastError, false),

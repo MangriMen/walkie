@@ -1,6 +1,7 @@
 // Rooms of the Node relay, in memory: the registry, the sockets of each room, the timer that wipes an empty room,
 // and the daily message counts, which outlive a wiped room (leave + join must not reset the daily limit).
 import type { WebSocket } from 'ws'
+
 import { EMPTY_TTL_MS, utcDay } from '../../relay-core/src/limits.ts'
 import { type DayCount, MemoryStore } from '../../relay-core/src/memoryStore.ts'
 import type { Att } from '../../relay-core/src/protocol.ts'
@@ -19,7 +20,8 @@ export interface RoomState {
   timer?: ReturnType<typeof setTimeout>
 }
 
-export const joinedConns = (r: RoomState, except?: Conn) => [...r.conns].filter(c => c !== except && c.att.joined)
+export const joinedConns = (r: RoomState, except?: Conn) =>
+  [...r.conns].filter(c => c !== except && c.att.joined)
 
 /** A frame to one socket, if it is still open. */
 export function sendJson(ws: WebSocket, o: unknown) {
@@ -61,7 +63,10 @@ export class Rooms {
         this.days.set(id, (count = { day: '', n: 0 }))
       }
 
-      this.map.set(id, (r = { store: new MemoryStore(this.history, count), conns: new Set(), lastDrop: 0 }))
+      this.map.set(
+        id,
+        (r = { store: new MemoryStore(this.history, count), conns: new Set(), lastDrop: 0 }),
+      )
     }
 
     return r

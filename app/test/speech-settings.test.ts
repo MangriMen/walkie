@@ -7,7 +7,10 @@ const mem = new Map<string, string>()
 
 Object.assign(globalThis, {
   window: globalThis,
-  localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
+  localStorage: {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => void mem.set(k, v),
+  },
 })
 
 let handler!: import('../src/features/speech/model/speechView').SpeechActions // what the sheet asks for: the last rig's
@@ -37,7 +40,8 @@ vi.doMock('../src/features/speech/api/modelStore', () => ({
   resolveRepo: async () => ({ info: CUSTOM }),
 }))
 
-const { createSpeechSettings, loadSpeechChoice } = await import('../src/features/speech/lib/speechSettings')
+const { createSpeechSettings, loadSpeechChoice } =
+  await import('../src/features/speech/lib/speechSettings')
 
 const flush = () => new Promise(r => setTimeout(r, 0))
 

@@ -3,7 +3,9 @@
 // memory, a WebSocket server on an HTTP server, the reaper, and a clean stop. The rules are in ../../relay-core.
 import { createServer, type IncomingMessage } from 'node:http'
 import type { Duplex } from 'node:stream'
+
 import { WebSocketServer } from 'ws'
+
 import { pickProtocol } from '../../relay-core/src/entry.ts'
 import { AdmissionGate } from '../../relay-core/src/gate.ts'
 import { loadConfig } from './config.ts'
@@ -34,7 +36,9 @@ http.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
 })
 
 http.listen(cfg.port, cfg.host, () =>
-  console.log(`walkie relay on ${cfg.host}:${cfg.port}${accessNote()}${cfg.staticDir ? `, serving ${cfg.staticDir}` : ''}`),
+  console.log(
+    `walkie relay on ${cfg.host}:${cfg.port}${accessNote()}${cfg.staticDir ? `, serving ${cfg.staticDir}` : ''}`,
+  ),
 )
 
 /** Who may connect, for the startup line. */

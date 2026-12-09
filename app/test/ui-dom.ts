@@ -13,6 +13,7 @@
 // Solid applies updates in a microtask, as a browser does after each user event. So the helpers that look at the page
 // draw what is pending first, and the ones that type draw after typing; redraw() does it by hand.
 import { vi } from 'vitest'
+
 import type { Intents, Ui as Screen } from '../src/app/ui/index'
 import type { State } from '../src/features/status/model/model'
 
@@ -102,12 +103,19 @@ export function $<T extends Element = HTMLElement>(sel: string, root: ParentNode
 /** What a screen reader calls the element: its aria-label, else its text. */
 export const nameOf = (e: Element) => (e.getAttribute('aria-label') ?? e.textContent ?? '').trim()
 
-const matches = (text: string, name: string | RegExp) => (typeof name === 'string' ? text === name : name.test(text))
+const matches = (text: string, name: string | RegExp) =>
+  typeof name === 'string' ? text === name : name.test(text)
 
 /** The element with `role` (or that tag: button, input...) whose accessible name is `name`. Exactly one must match. */
-export function byRole<T extends HTMLElement = HTMLElement>(role: string, name: string | RegExp, root: ParentNode = document): T {
+export function byRole<T extends HTMLElement = HTMLElement>(
+  role: string,
+  name: string | RegExp,
+  root: ParentNode = document,
+): T {
   redraw()
-  const all = [...root.querySelectorAll<T>(`[role="${role}"], ${role}:not([role])`)].filter(e => matches(nameOf(e), name))
+  const all = [...root.querySelectorAll<T>(`[role="${role}"], ${role}:not([role])`)].filter(e =>
+    matches(nameOf(e), name),
+  )
 
   if (all.length !== 1) {
     throw new Error(`${all.length} ${role} elements named ${String(name)}`)
@@ -116,22 +124,28 @@ export function byRole<T extends HTMLElement = HTMLElement>(role: string, name: 
   return all[0]
 }
 
-export const button = (name: string | RegExp, root: ParentNode = document) => byRole<HTMLButtonElement>('button', name, root)
+export const button = (name: string | RegExp, root: ParentNode = document) =>
+  byRole<HTMLButtonElement>('button', name, root)
 
 /** The buttons named `name`, if any (for "is there such a button" checks). */
 export function buttons(name: string | RegExp, root: ParentNode = document) {
   redraw()
 
-  return [...root.querySelectorAll<HTMLButtonElement>('button')].filter(b => matches(nameOf(b), name))
+  return [...root.querySelectorAll<HTMLButtonElement>('button')].filter(b =>
+    matches(nameOf(b), name),
+  )
 }
 
 /** The radio named `option` in the radio group named `group`. */
-export const radio = (group: string, option: string) => byRole<HTMLElement>('radio', option, byRole('radiogroup', group))
+export const radio = (group: string, option: string) =>
+  byRole<HTMLElement>('radio', option, byRole('radiogroup', group))
 
 /** The field a <label> with this text points to. */
 export function field(label: string | RegExp): HTMLInputElement {
   redraw()
-  const all = [...document.querySelectorAll('label')].filter(l => matches((l.textContent ?? '').trim(), label))
+  const all = [...document.querySelectorAll('label')].filter(l =>
+    matches((l.textContent ?? '').trim(), label),
+  )
 
   if (all.length !== 1) {
     throw new Error(`${all.length} labels ${String(label)}`)

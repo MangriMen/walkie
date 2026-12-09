@@ -1,14 +1,19 @@
 // The top bar. Outside a room: the name and the tools. In a room: the room code (tap = copy), the tools, and the
 // status line under them (the dot says the state, the text why, then the check code).
 import { For, Show } from 'solid-js'
+
+import { SpeechChip, type Speech } from '@/features/speech/ui'
 import type { PhoneStatus } from '@/features/status'
-import { Check } from '@/shared/ui-kit'
-import { createCopied } from '@/shared/ui-kit'
-import { IconCheck, IconCopy, IconMenu, IconQr } from '@/shared/ui-kit'
-import { copyText } from '@/shared/ui-kit'
-import type { Speech } from '@/features/speech/ui'
-import { t } from '@/shared/ui-kit'
-import { SpeechChip } from '@/features/speech/ui'
+import {
+  Check,
+  createCopied,
+  IconCheck,
+  IconCopy,
+  IconMenu,
+  IconQr,
+  copyText,
+  t,
+} from '@/shared/ui-kit'
 
 type Line = Extract<PhoneStatus, { kind: 'status' }>
 

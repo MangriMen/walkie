@@ -5,7 +5,10 @@ const mem = new Map<string, string>()
 
 Object.assign(globalThis, {
   window: globalThis,
-  localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
+  localStorage: {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => void mem.set(k, v),
+  },
 })
 
 const { createPtt } = await import('../src/features/speech/lib/ptt')
@@ -19,7 +22,14 @@ function rig() {
   const log = { ended: 0, cancelled: 0, said: [] as string[] }
   const ptt = createPtt({
     mic() {},
-    recognizer: () => ({ begin() {}, end: () => log.ended++, cancel: () => log.cancelled++, sendPcm() {}, close() {} }) as never,
+    recognizer: () =>
+      ({
+        begin() {},
+        end: () => log.ended++,
+        cancel: () => log.cancelled++,
+        sendPcm() {},
+        close() {},
+      }) as never,
     outbox: () => ({ say: text => (log.said.push(text), true) }),
     changed() {},
   })
@@ -48,7 +58,12 @@ test('cancel during transcription: the recognizer is told, and the tail timer do
   await recordAndStop(ptt)
   ptt.cancel()
   await sleep(400)
-  ok(ptt.phase === 'idle' && log.cancelled === 1 && log.ended === 0, 'cancel in stt: recognizer cancelled, end() never called')
+
+  ok(
+    ptt.phase === 'idle' && log.cancelled === 1 && log.ended === 0,
+    'cancel in stt: recognizer cancelled, end() never called',
+  )
+
   ptt.onText('cancelled text')
   ok(log.said.length === 0, 'a cancelled transcript is not sent')
 })

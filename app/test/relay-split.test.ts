@@ -1,7 +1,12 @@
 // Run: bun run test from the repo root. A long transcript is split into messages of at most 500 characters.
 import { expect, test } from 'vitest'
 
-Object.assign(globalThis, { window: globalThis, document: { addEventListener() {} }, location: { host: 'x' } })
+Object.assign(globalThis, {
+  window: globalThis,
+  document: { addEventListener() {} },
+  location: { host: 'x' },
+})
+
 const { splitText } = await import('../src/features/room/api/relay')
 const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()
 

@@ -1,7 +1,9 @@
 // What the room keeps in the bridge storage: the server address and the access key (kept on their own, so they survive
 // Leave and are filled in at the next start even without a saved room), and the room to rejoin at the next start.
 import type { EvenAppBridge } from '@evenrealities/even_hub_sdk'
+
 import { queued } from '@/platform/bridge'
+
 import type { JoinForm } from '../model/roomForm'
 
 /** What was saved ('' = nothing). */
@@ -13,7 +15,8 @@ export type RoomStorage = ReturnType<typeof createRoomStorage>
 
 export function createRoomStorage(bridge: EvenAppBridge) {
   // The bridge calls go through the one queue (platform/bridge.ts): they must not overlap a page update.
-  const write = (name: string, value: string) => void queued(() => bridge.setLocalStorage(name, value))
+  const write = (name: string, value: string) =>
+    void queued(() => bridge.setLocalStorage(name, value))
   const read = async (name: string) => (await queued(() => bridge.getLocalStorage(name))) || ''
 
   return {

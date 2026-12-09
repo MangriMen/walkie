@@ -101,7 +101,9 @@ const refused = (code, protocols = offer()) =>
       msg = JSON.parse(e.data)
     }
 
-    ws.onclose = e => res(e.code >= 4400 && e.code < 4500 && msg?.type === 'error' ? msg.message : false)
+    ws.onclose = e =>
+      res(e.code >= 4400 && e.code < 4500 && msg?.type === 'error' ? msg.message : false)
+
     ws.onopen = () => setTimeout(() => ws.readyState === 1 && (ws.close(), res(false)), 1500)
   })
 
@@ -131,7 +133,12 @@ if (only === 'sockets') {
   }
 
   const over = await refused(room())
-  ok(over === 'too many open connections', `socket number ${cap + 1} from one IP is refused with a reason (${over})`)
+
+  ok(
+    over === 'too many open connections',
+    `socket number ${cap + 1} from one IP is refused with a reason (${over})`,
+  )
+
   held[0].ws.close()
   await sleep(300)
   const again = await open(room(), { uid: 5 })
@@ -207,7 +214,11 @@ if (only === 'budget') {
     await sleep(550) // under the per-connection rate (2/s)
   }
 
-  ok(sent === want - 2 && why === LIMIT, `budget shared across rooms and sockets: ${sent} + 2 of ${want}, then "${why}"`)
+  ok(
+    sent === want - 2 && why === LIMIT,
+    `budget shared across rooms and sockets: ${sent} + 2 of ${want}, then "${why}"`,
+  )
+
   ok(sawLimit, 'the last allowed message is followed by a limit frame')
   B.send('{"type":"ping"}')
   ok((await B.next())?.type === 'pong', 'the refused socket stays open')
@@ -222,7 +233,10 @@ if (only === 'budget') {
   process.exit(fails ? 1 : 0)
 }
 
-ok((await refused(room(), [])) === 'update the app', 'a client without the walkie-v2 subprotocol is told to update')
+ok(
+  (await refused(room(), [])) === 'update the app',
+  'a client without the walkie-v2 subprotocol is told to update',
+)
 
 ok(
   (await refused(room(), ['walkie-v1', 'k.whatever'])) === 'update the app',
@@ -233,19 +247,36 @@ ok((await refused('bad')) === 'bad room code', 'malformed room code is refused w
 ok((await refused('ABCDEFGH')) === 'bad room code', 'an old 8-character code is refused')
 
 if (key) {
-  ok((await refused(room(), ['walkie-v2'])) === 'access denied', 'no key is refused with a readable reason')
-  ok((await refused(room(), ['walkie-v2', 'k.wrong'])) === 'access denied', 'wrong key is refused with a readable reason')
+  ok(
+    (await refused(room(), ['walkie-v2'])) === 'access denied',
+    'no key is refused with a readable reason',
+  )
+
+  ok(
+    (await refused(room(), ['walkie-v2', 'k.wrong'])) === 'access denied',
+    'wrong key is refused with a readable reason',
+  )
 }
 
 const R = room()
 const a = await open(R, { uid: 1 })
 const j = await a.next()
-ok(j?.type === 'joined' && j.room === R && j.epoch && j.members === 1, 'join -> joined with epoch and member count')
+
+ok(
+  j?.type === 'joined' && j.room === R && j.epoch && j.members === 1,
+  'join -> joined with epoch and member count',
+)
+
 a.send({ type: 'say', c: P, cid: 1 })
 const m1 = await a.next()
 
 ok(
-  m1?.type === 'msg' && m1.id === 1 && m1.c === P && m1.cid === 1 && m1.uid === 1 && !('text' in m1),
+  m1?.type === 'msg' &&
+    m1.id === 1 &&
+    m1.c === P &&
+    m1.cid === 1 &&
+    m1.uid === 1 &&
+    !('text' in m1),
   'say is echoed to the sender as an opaque payload with id and cid',
 )
 
@@ -290,7 +321,11 @@ for (let i = 0; i < 12; i++) {
 }
 
 const burst = await e.all(800)
-ok(burst.some(m => m.message === 'slow down') && burst.filter(m => m.type === 'msg').length <= 7, 'burst limit: slow down')
+
+ok(
+  burst.some(m => m.message === 'slow down') && burst.filter(m => m.type === 'msg').length <= 7,
+  'burst limit: slow down',
+)
 
 // join and leave cost tokens too: leave + join on one socket does not refill the burst
 const Z = room()
@@ -306,7 +341,11 @@ for (let i = 0; i < 2; i++) {
 
 z.send({ type: 'say', c: P })
 const zr = await z.all(400)
-ok(zr.some(m => m.message === 'slow down') && !zr.some(m => m.type === 'msg'), 'leave + join does not refill the burst')
+
+ok(
+  zr.some(m => m.message === 'slow down') && !zr.some(m => m.type === 'msg'),
+  'leave + join does not refill the burst',
+)
 
 const f = await open(room())
 await f.next()
@@ -333,7 +372,12 @@ const t = await open(room())
 await t.next()
 t.send({ type: 'say', c: 'A'.repeat(3300) })
 const tl = await t.next()
-ok(tl?.type === 'error' && tl.message === 'message too long', 'a payload over the limit is refused, not cut')
+
+ok(
+  tl?.type === 'error' && tl.message === 'message too long',
+  'a payload over the limit is refused, not cut',
+)
+
 t.send({ type: 'say', c: 'not base64!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!!' })
 ok((await t.next())?.message === 'bad message', 'a payload that is not base64 is refused')
 t.send({ type: 'say', text: 'plain text' })
@@ -351,7 +395,11 @@ l1.ws.close()
 await sleep(300)
 const l2 = await open(L)
 const lj2 = await l2.next()
-ok(lj2.epoch !== lj.epoch && (await l2.all(300)).length === 0, 'last explicit leave deletes the room (new epoch, no history)')
+
+ok(
+  lj2.epoch !== lj.epoch && (await l2.all(300)).length === 0,
+  'last explicit leave deletes the room (new epoch, no history)',
+)
 
 // a socket that connected before the room was deleted must not bring the old history back
 const D = room()
@@ -370,7 +418,8 @@ early.send({ type: 'join', room: D, uid: 9 })
 const back = await early.all(500)
 
 ok(
-  back.some(m => m.type === '_closed') || (back.some(m => m.type === 'joined') && !back.some(m => m.type === 'msg')),
+  back.some(m => m.type === '_closed') ||
+    (back.some(m => m.type === 'joined') && !back.some(m => m.type === 'msg')),
   'a socket that predates a deleted room does not resurrect its history',
 )
 

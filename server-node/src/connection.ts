@@ -2,7 +2,9 @@
 // every frame through the core rules (handleFrame), and the Result applied: message budget, frames, close, room
 // timers. A drop tells the others and leaves the room to its timer.
 import type { IncomingMessage } from 'node:http'
+
 import type { WebSocket } from 'ws'
+
 import { type AdmissionGate, budgetAtt } from '../../relay-core/src/gate.ts'
 import { type Limits, utcDay } from '../../relay-core/src/limits.ts'
 import { membersFrame } from '../../relay-core/src/protocol.ts'
@@ -29,7 +31,12 @@ interface Served {
 }
 
 export function connectionHandler(cfg: Config, gate: AdmissionGate, rooms: Rooms, stats: Stats) {
-  const relay: Relay = { limits: cfg.limits, gate, rooms, admission: createAdmission(cfg, gate, rooms, stats) }
+  const relay: Relay = {
+    limits: cfg.limits,
+    gate,
+    rooms,
+    admission: createAdmission(cfg, gate, rooms, stats),
+  }
 
   return function onConnection(ws: WebSocket, req: IncomingMessage) {
     const now = Date.now()
@@ -49,7 +56,9 @@ function serve(r: Relay, ws: WebSocket, entry: Entry, now: number) {
   const { limits, gate } = r
   const room = r.rooms.open(entry.id)
   // per-IP message budget: the gate is in this process, so every message is reported at once
-  const budget = Number.isFinite(limits.ipMsgsDay) ? budgetAtt(gate.msgsLeft(entry.ip, now, limits, entry.key), now) : {}
+  const budget = Number.isFinite(limits.ipMsgsDay)
+    ? budgetAtt(gate.msgsLeft(entry.ip, now, limits, entry.key), now)
+    : {}
   const conn: Conn = { ws, att: { ...newAtt(limits, now), ...budget }, last: now, since: now }
   room.conns.add(conn)
   const s: Served = { ws, entry, room, conn }
@@ -94,7 +103,12 @@ function apply(r: Relay, { ws, entry, room, conn }: Served, res: Result) {
   const t = Date.now()
 
   conn.att = res.att.pend
-    ? { ...res.att, pend: 0, left: r.gate.spend(entry.ip, res.att.pend, t, r.limits, entry.key), day: utcDay(t) }
+    ? {
+        ...res.att,
+        pend: 0,
+        left: r.gate.spend(entry.ip, res.att.pend, t, r.limits, entry.key),
+        day: utcDay(t),
+      }
     : res.att
 
   fanOut(res, conn, joinedConns(room), (c, m) => sendJson(c.ws, m))

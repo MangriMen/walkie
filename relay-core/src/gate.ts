@@ -39,7 +39,8 @@ export const PERSIST_MAX = 1000 // entries per list in a snapshot
 export const BUDGET_SYNC = 20 // a room reports a socket's messages to the Gate every this many
 
 /** The room adapter should report `pend` to the Gate now: enough piled up, or the budget it knows of is spent. */
-export const needsSync = (a: Att) => (a.pend ?? 0) > 0 && ((a.pend ?? 0) >= BUDGET_SYNC || (a.left ?? 1) <= 0)
+export const needsSync = (a: Att) =>
+  (a.pend ?? 0) > 0 && ((a.pend ?? 0) >= BUDGET_SYNC || (a.left ?? 1) <= 0)
 
 /** The budget fields of a new connection's state: `left` messages today, nothing reported yet. */
 export const budgetAtt = (left: number, now: number) => ({ left, pend: 0, day: utcDay(now) })
@@ -76,7 +77,8 @@ function trim<V>(m: Map<string, V>, cheap: (v: V) => boolean) {
   }
 }
 
-const crossed = (before: number, after: number, step: number) => Math.floor(after / step) > Math.floor(before / step)
+const crossed = (before: number, after: number, step: number) =>
+  Math.floor(after / step) > Math.floor(before / step)
 
 /** Admission by connection: wrong-key throttle, per-IP rate, rooms per IP, a cap for the whole relay per day; and
  *  the per-IP daily message budget (rooms report messages with `spend`). IPs are counted by `ipKey` (IPv6 by /64).
@@ -92,7 +94,13 @@ export class AdmissionGate {
 
   /** null = let in, otherwise the refusal. `key`: see keyCheck ('ok' relaxes the per-IP limits). */
   // oxlint-disable-next-line eslint/max-params -- the gate API (ip, ..., now, limits, key) is shared by both relays and their tests
-  admit(ip: string, room: string, now: number, limits: Limits, key: KeyCheck = 'open'): Refusal | null {
+  admit(
+    ip: string,
+    room: string,
+    now: number,
+    limits: Limits,
+    key: KeyCheck = 'open',
+  ): Refusal | null {
     const k = ipKey(ip)
 
     if ((this.blocked.get(k) ?? 0) > now) {

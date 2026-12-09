@@ -4,6 +4,7 @@
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { dirname, join, normalize, relative, sep } from 'node:path'
 import { fileURLToPath } from 'node:url'
+
 import { describe, expect, test } from 'vitest'
 
 const SRC = fileURLToPath(new URL('../src', import.meta.url))
@@ -114,7 +115,9 @@ function importBreak(file: string, { spec, target }: { spec: string; target: str
   // a feature's ui entry belongs to the UI: the app layer or another feature's ui/ may use it
   const uiEntry = /^features\/[^/]+\/ui$/.test(target)
 
-  return uiEntry && layerOf(file) === 'features' && !isFeatureUi(file) ? [`${file}: ${spec} (the UI in non-UI code)`] : []
+  return uiEntry && layerOf(file) === 'features' && !isFeatureUi(file)
+    ? [`${file}: ${spec} (the UI in non-UI code)`]
+    : []
 }
 
 function importBreaks(file: string): string[] {
@@ -132,7 +135,9 @@ describe('app/src structure', () => {
 
       const parts = m[1].split('/')
 
-      return parts.length === 1 ? m[1] !== 'index.ts' : parts.length !== 2 || !FEATURE_FOLDERS.has(parts[0])
+      return parts.length === 1
+        ? m[1] !== 'index.ts'
+        : parts.length !== 2 || !FEATURE_FOLDERS.has(parts[0])
     })
 
     expect(bad).toEqual([])

@@ -99,7 +99,11 @@ export function holdTooltips(root: HTMLElement, holdMs = 400) {
     root.addEventListener(type, hide, true)
   }
 
-  root.addEventListener('contextmenu', e => (e.target as Element).closest('.tool') && e.preventDefault())
+  root.addEventListener(
+    'contextmenu',
+    e => (e.target as Element).closest('.tool') && e.preventDefault(),
+  )
+
   root.addEventListener('click', swallow, true)
 }
 

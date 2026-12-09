@@ -1,6 +1,7 @@
 // Text for the glasses by pixel width (the glasses font): wrapping into rows, one header line with a right end, cleaning
 // of untrusted text, UTF-8 byte counts.
 import { getTextWidth } from '@evenrealities/pretext'
+
 import type { RelayMsg } from '@/features/messages'
 import { clockText } from '@/shared/i18n'
 
@@ -88,7 +89,8 @@ function fitting(chars: string[], width: number): number {
 // --- the rows of a message ---
 
 /** Control characters become spaces; newlines are kept only where `keepNl` says so. */
-const clean = (text: string, keepNl = false) => text.replace(keepNl ? CONTROL_KEEP_NL : CONTROL, ' ')
+const clean = (text: string, keepNl = false) =>
+  text.replace(keepNl ? CONTROL_KEEP_NL : CONTROL, ' ')
 
 /** The rows of `m`. The time is shown only when the minute differs from the message before (`prev`): the same minute leaves the room to the text. */
 export function rowsOf(m: RelayMsg, prev?: RelayMsg): string[] {
@@ -111,7 +113,9 @@ export function rowsOf(m: RelayMsg, prev?: RelayMsg): string[] {
 
 /** `left` and `right` in one line, `right` at the far end (spaces by pixel width); dropped when there is no room for it. */
 export function rightAligned(left: string, right: string): string {
-  const gap = Math.floor((INNER_W - 4 - getTextWidth(left) - getTextWidth(right)) / getTextWidth(' '))
+  const gap = Math.floor(
+    (INNER_W - 4 - getTextWidth(left) - getTextWidth(right)) / getTextWidth(' '),
+  )
 
   return gap >= 2 ? `${left}${' '.repeat(gap)}${right}` : left
 }

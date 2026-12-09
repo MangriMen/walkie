@@ -44,14 +44,19 @@ test('wrapping by pixel width', () => {
     'wrapping loses no characters',
   )
 
-  ok(wrap('', INNER_W).length === 1 && wrap('a\nb', INNER_W).join('|') === 'a|b', 'empty text and explicit newlines')
+  ok(
+    wrap('', INNER_W).length === 1 && wrap('a\nb', INNER_W).join('|') === 'a|b',
+    'empty text and explicit newlines',
+  )
 })
 
 test('hanging indent: continuation rows are indented and still fit', () => {
   const rows = wrap('слово '.repeat(60), INNER_W, 2)
 
   ok(
-    rows.length > 2 && !rows[0].startsWith(' ') && rows.slice(1).every(r => r.startsWith('  ') && r[2] !== ' '),
+    rows.length > 2 &&
+      !rows[0].startsWith(' ') &&
+      rows.slice(1).every(r => r.startsWith('  ') && r[2] !== ' '),
     'rows after the first are indented',
   )
 
@@ -60,29 +65,49 @@ test('hanging indent: continuation rows are indented and still fit', () => {
     'indented rows fit the width',
   )
 
-  ok(wrap('a\n\nb', INNER_W, 2).join('|') === 'a||  b', 'an empty row stays empty, a new paragraph is indented')
+  ok(
+    wrap('a\n\nb', INNER_W, 2).join('|') === 'a||  b',
+    'an empty row stays empty, a new paragraph is indented',
+  )
+
   const long = wrap('Я'.repeat(200), INNER_W, 2)
 
   ok(
-    long.every(r => getTextWidth(r) <= INNER_W) && long.join('').replace(/ /g, '') === 'Я'.repeat(200),
+    long.every(r => getTextWidth(r) <= INNER_W) &&
+      long.join('').replace(/ /g, '') === 'Я'.repeat(200),
     'a cut word loses nothing',
   )
 })
 
 test('the time is shown only when the minute changes', () => {
-  const at = (min: number) => ({ id: 0, uid: 1, name: 'Ann', text: 'hi', ts: Date.UTC(2026, 0, 1, 12, min, 5) })
+  const at = (min: number) => ({
+    id: 0,
+    uid: 1,
+    name: 'Ann',
+    text: 'hi',
+    ts: Date.UTC(2026, 0, 1, 12, min, 5),
+  })
   const a = at(0)
   const b = at(0)
   const c = at(1)
   ok(/^\d{1,2}:\d{2}( [AP]M)? Ann: hi$/.test(rowsOf(a)[0]), 'the first message has the time')
   ok(rowsOf(b, a)[0] === 'Ann: hi', 'the same minute: no time')
   ok(/^\d{1,2}:\d{2}( [AP]M)? Ann: hi$/.test(rowsOf(c, b)[0]), 'another minute: the time is back')
-  ok(/^\d/.test(rowsOf(b)[0]), 'the same message without a neighbour is rebuilt with the time (cache key includes it)')
+
+  ok(
+    /^\d/.test(rowsOf(b)[0]),
+    'the same message without a neighbour is rebuilt with the time (cache key includes it)',
+  )
 })
 
 // the display: two containers, 1 = body (messages, newest first), 2 = header
 const writes: { id: number; content: string }[] = []
-const bridge: any = { textContainerUpgrade: async (c: any) => (writes.push({ id: c.containerID, content: c.content }), true) }
+const bridge: any = {
+  textContainerUpgrade: async (c: any) => (
+    writes.push({ id: c.containerID, content: c.content }),
+    true
+  ),
+}
 const msg = (text: string, name = 'Ann') => ({ id: 0, uid: 1, name, text, ts: 0 })
 type Msg = ReturnType<typeof msg>
 
@@ -134,7 +159,10 @@ test('live page and history paging', async () => {
   await sleep(500)
 
   ok(
-    hint(head()) === 'HEAD older ▼' && lines().length === 8 && num(lines()[0]) === 20 && num(lines()[7]) === 13,
+    hint(head()) === 'HEAD older ▼' &&
+      lines().length === 8 &&
+      num(lines()[0]) === 20 &&
+      num(lines()[7]) === 13,
     'live page: 8 newest rows, newest first, header in its own container',
   )
 
@@ -145,7 +173,10 @@ test('live page and history paging', async () => {
   await sleep(500)
 
   ok(
-    head() === 'HEAD · -5' && num(lines()[0]) === 15 && lines().length === 15 && num(lines().at(-1)!) === 1,
+    head() === 'HEAD · -5' &&
+      num(lines()[0]) === 15 &&
+      lines().length === 15 &&
+      num(lines().at(-1)!) === 1,
     `"older" opens a history page 5 rows down (${head()}), up to the oldest`,
   )
 
@@ -172,7 +203,9 @@ test('live page and history paging', async () => {
 
 test('a long feed: pages are limited in bytes and overlap', async () => {
   const feed = feedOf(
-    Array.from({ length: 100 }, (_, i) => msg(`сообщение номер ${i + 1}, достаточно длинное чтобы занять строку`)),
+    Array.from({ length: 100 }, (_, i) =>
+      msg(`сообщение номер ${i + 1}, достаточно длинное чтобы занять строку`),
+    ),
   )
   const d = createDisplay(
     bridge,
@@ -193,7 +226,12 @@ test('a long feed: pages are limited in bytes and overlap', async () => {
   d.edge('older')
   await sleep(500)
   const page2 = lines()
-  ok(page2.slice(0, 3).join() === page1.slice(-3).join(), 'the next page repeats the last 3 rows of the previous one')
+
+  ok(
+    page2.slice(0, 3).join() === page1.slice(-3).join(),
+    'the next page repeats the last 3 rows of the previous one',
+  )
+
   d.edge('newer')
   await sleep(500)
 
@@ -218,21 +256,40 @@ test('new messages while a history page is open: no body write, the header count
   feed.push(msg('новое'))
   d.schedule()
   await sleep(500)
-  ok(bodyWrites() === n && head() === 'H · -6 · +1', `a new message is not written into the open history page (${head()})`)
+
+  ok(
+    bodyWrites() === n && head() === 'H · -6 · +1',
+    `a new message is not written into the open history page (${head()})`,
+  )
+
   feed.shift() // the oldest leaves a full feed: the place does not move
   d.schedule()
   await sleep(500)
-  ok(bodyWrites() === n && head() === 'H · -6 · +1', 'a message dropped from the end does not move it')
+
+  ok(
+    bodyWrites() === n && head() === 'H · -6 · +1',
+    'a message dropped from the end does not move it',
+  )
+
   d.follow()
   await sleep(500)
-  ok(hint(head()) === 'H older ▼' && lines()[0].endsWith('новое'), 'follow shows the new message first')
+
+  ok(
+    hint(head()) === 'H older ▼' && lines()[0].endsWith('новое'),
+    'follow shows the new message first',
+  )
+
   d.edge('older')
   await sleep(500)
   feed.clear()
   feed.push(msg('после сброса'))
   d.schedule()
   await sleep(500)
-  ok(head() === 'H' && lines().length === 1 && lines()[0].includes('после сброса'), 'after a feed reset the live page is shown')
+
+  ok(
+    head() === 'H' && lines().length === 1 && lines()[0].includes('после сброса'),
+    'after a feed reset the live page is shown',
+  )
 })
 
 test('the time opens every message; one message needs no "older" hint', async () => {
@@ -244,7 +301,12 @@ test('the time opens every message; one message needs no "older" hint', async ()
   )
   d.schedule()
   await sleep(300)
-  ok(/^\d{1,2}:\d{2}( [AP]M)? Ann: привет$/.test(lines()[0]), `a row starts with the time (${lines()[0]})`)
+
+  ok(
+    /^\d{1,2}:\d{2}( [AP]M)? Ann: привет$/.test(lines()[0]),
+    `a row starts with the time (${lines()[0]})`,
+  )
+
   ok(head() === 'H', 'one message: no "older" hint in the header')
 })
 
@@ -257,11 +319,16 @@ test('hint right-aligned in the header', async () => {
     `the hint is at the right edge (${Math.round(getTextWidth(line))} of ${INNER_W} px)`,
   )
 
-  ok(rightAligned('x'.repeat(60), 'older ▼') === 'x'.repeat(60), 'no room: the hint is dropped, the left text stays whole')
+  ok(
+    rightAligned('x'.repeat(60), 'older ▼') === 'x'.repeat(60),
+    'no room: the hint is dropped, the left text stays whole',
+  )
 })
 
 test('untrusted text', async () => {
-  const feed = feedOf(Array.from({ length: 5 }, () => msg('\t'.repeat(250) + '\r'.repeat(200) + '​'.repeat(50))))
+  const feed = feedOf(
+    Array.from({ length: 5 }, () => msg('\t'.repeat(250) + '\r'.repeat(200) + '​'.repeat(50))),
+  )
   const d = createDisplay(
     bridge,
     header(() => 'H'),
@@ -287,9 +354,21 @@ test('the header keeps "older" when the battery does not fit with it, and the le
   const { withRight } = await import('../src/features/glasses/model/rows')
   const left = '#ABCD choose speech model on phone · 8 msgs left'
   const both = withRight(left, '100% · older ▼', 'older ▼', '100%')
-  ok(both.endsWith('older ▼') && !both.includes('100%'), 'only "older" fits: it wins over the battery')
-  ok(withRight('x'.repeat(70), '100%', 'older ▼') === 'x'.repeat(70), 'nothing fits: the left text stays whole')
-  ok(withRight('#ABCD EN · tap to talk', '100% · older ▼').endsWith('100% · older ▼'), 'both fit: both at the right')
+
+  ok(
+    both.endsWith('older ▼') && !both.includes('100%'),
+    'only "older" fits: it wins over the battery',
+  )
+
+  ok(
+    withRight('x'.repeat(70), '100%', 'older ▼') === 'x'.repeat(70),
+    'nothing fits: the left text stays whole',
+  )
+
+  ok(
+    withRight('#ABCD EN · tap to talk', '100% · older ▼').endsWith('100% · older ▼'),
+    'both fit: both at the right',
+  )
 })
 
 test('hidden text: blank body, the header counts the messages of others and marks a new one', async () => {
@@ -312,13 +391,22 @@ test('hidden text: blank body, the header counts the messages of others and mark
   feed.push(msg('hello'))
   d.schedule()
   await sleep(300)
-  ok(hint(head()).endsWith('● hidden · 1 new'), `a message of another is counted and marked (${head()})`)
+
+  ok(
+    hint(head()).endsWith('● hidden · 1 new'),
+    `a message of another is counted and marked (${head()})`,
+  )
+
   d.edge('older')
   await sleep(300)
   ok(body().trim() === '', 'swipes do nothing while hidden')
   d.setHidden(false)
   await sleep(300)
-  ok(lines()[0].includes('hello') && !head().includes('hidden'), 'shown again: the newest rows are back, the count is gone')
+
+  ok(
+    lines()[0].includes('hello') && !head().includes('hidden'),
+    'shown again: the newest rows are back, the count is gone',
+  )
 })
 
 test('hidden text: no mark when the alert is off', async () => {
@@ -335,5 +423,9 @@ test('hidden text: no mark when the alert is off', async () => {
   feed.push(msg('two'))
   d.schedule()
   await sleep(300)
-  ok(hint(head()).endsWith('hidden · 1 new') && !head().includes('●'), `counted, not marked (${head()})`)
+
+  ok(
+    hint(head()).endsWith('hidden · 1 new') && !head().includes('●'),
+    `counted, not marked (${head()})`,
+  )
 })

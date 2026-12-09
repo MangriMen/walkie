@@ -1,6 +1,7 @@
 // The join form's fields, kept outside the component: the app fills in the saved server and key (fill), and the
 // secret of a room just left goes back into its field.
 import { createEffect, createMemo, createSignal } from 'solid-js'
+
 import type { JoinForm } from '../model/roomForm'
 
 export type JoinFields = ReturnType<typeof createJoinFields>
@@ -73,7 +74,10 @@ export function createJoinFields() {
  * join screen it holds the secret of the room just left (left by mistake before sharing it: the secret is not lost).
  * A notice about the form itself opens the server and the key when one of them is typed: it may be the cause.
  */
-export function followApp(fields: JoinFields, app: { room: () => string; formNotice: () => boolean }) {
+export function followApp(
+  fields: JoinFields,
+  app: { room: () => string; formNotice: () => boolean },
+) {
   const showAdvanced = createMemo(() => app.formNotice() && fields.typed())
 
   createEffect(app.room, (room, before) => {

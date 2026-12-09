@@ -1,10 +1,12 @@
 // What the room takes from the phone's forms: the join form (checked before joining; the secret can be scanned from a
 // photo) and the typed message (put back into the field when the relay refuses it).
 import type { AppImageAsset, EvenAppBridge } from '@evenrealities/even_hub_sdk'
+
+import type { Msg } from '@/features/status'
+import { t } from '@/shared/i18n'
+
 import { KEY_RE, checkRelayUrl, relayUrl } from '../api/relay'
 import { scanPhoto } from '../api/scan'
-import { t } from '@/shared/i18n'
-import type { Msg } from '@/features/status'
 
 /** The room secret in a photo: null = none found (the hint says so), undefined = no photo (the user cancelled). */
 export type PhotoScan = () => Promise<string | null | undefined>

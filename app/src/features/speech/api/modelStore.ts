@@ -1,7 +1,14 @@
 // Speech models live in IndexedDB on the phone. The page origin (host:port) is stable in the QR/LAN modes,
 // so what was downloaded once survives restarts. (`caches` needs HTTPS, so Cache API is not an option here.)
+import { DONE, deleteFile, getFile, putFile, readToBlob } from './modelBlobs'
 
-export type Kind = 'transducer' | 'nemo-transducer' | 'whisper' | 'nemo-ctc' | 'sense-voice' | 'paraformer'
+export type Kind =
+  | 'transducer'
+  | 'nemo-transducer'
+  | 'whisper'
+  | 'nemo-ctc'
+  | 'sense-voice'
+  | 'paraformer'
 
 export interface ModelInfo {
   id: string
@@ -101,7 +108,9 @@ function loadCustom(): ModelInfo[] {
   try {
     const v = JSON.parse(localStorage.getItem('customModels') ?? '[]')
 
-    return Array.isArray(v) ? v.filter(m => m && typeof m.id === 'string' && ROLES[m.kind as Kind]) : []
+    return Array.isArray(v)
+      ? v.filter(m => m && typeof m.id === 'string' && ROLES[m.kind as Kind])
+      : []
   } catch {
     return []
   }
@@ -125,39 +134,9 @@ export function addCustom(m: ModelInfo) {
   } catch {}
 }
 
-// Written last: a half-downloaded model never looks installed. (v1 stored files under their original names
-// with a '.complete' marker; those installs read as not installed and are cleaned up by the next download.)
-const DONE = '.complete2'
-
-function db(): Promise<IDBDatabase> {
-  return new Promise((res, rej) => {
-    const req = indexedDB.open('walkie-models', 1)
-    req.onupgradeneeded = () => req.result.createObjectStore('files')
-    req.onsuccess = () => res(req.result)
-    req.onerror = () => rej(req.error)
-  })
-}
-
-async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
-  const d = await db()
-
-  try {
-    return await new Promise<T>((res, rej) => {
-      const t = d.transaction('files', mode)
-      const r = fn(t.objectStore('files'))
-      t.oncomplete = () => res(r.result)
-      t.onerror = t.onabort = () => rej(t.error)
-    })
-  } finally {
-    d.close()
-  }
-}
-
-/** A model file: a Blob (older installs: ArrayBuffer; the marker: a string), undefined if missing. */
-export const getFile = (id: string, file: string) =>
-  tx<Blob | ArrayBuffer | string | undefined>('readonly', s => s.get(`${id}/${file}`))
-const putFile = (id: string, file: string, data: Blob | string) => tx('readwrite', s => s.put(data, `${id}/${file}`))
-const deleteFile = (id: string, file: string) => tx('readwrite', s => s.delete(`${id}/${file}`))
+// The files themselves (IndexedDB, reading a download into a Blob) are in modelBlobs.ts; getFile and readToBlob
+// stay reachable from here.
+export { getFile, readToBlob }
 
 export async function isInstalled(id: string): Promise<boolean> {
   return (await getFile(id, DONE)) !== undefined
@@ -208,7 +187,9 @@ export function parseRepo(input: string): string | null {
     .trim()
     .replace(/^https?:\/\//i, '')
     .replace(/^(?:www\.)?(?:huggingface\.co|hf\.co)\//i, '')
-  const m = s.match(/^([A-Za-z0-9][\w-]*\/[A-Za-z0-9][\w.-]*)(?:\/(?:tree|blob|resolve)\/\S*)?\/?(?:[?#]\S*)?$/)
+  const m = s.match(
+    /^([A-Za-z0-9][\w-]*\/[A-Za-z0-9][\w.-]*)(?:\/(?:tree|blob|resolve)\/\S*)?\/?(?:[?#]\S*)?$/,
+  )
 
   return m ? m[1] : null
 }
@@ -255,10 +236,16 @@ async function listFiles(repo: string): Promise<Sibling[]> {
   const res = await fetch(`https://${HF}/api/models/${repo}?blobs=true`)
 
   if (!res.ok) {
-    throw new Error(res.status === 404 || res.status === 401 ? 'repo not found (or private)' : `Hugging Face: HTTP ${res.status}`)
+    throw new Error(
+      res.status === 404 || res.status === 401
+        ? 'repo not found (or private)'
+        : `Hugging Face: HTTP ${res.status}`,
+    )
   }
 
-  return ((await res.json()).siblings ?? []).filter((s: Sibling) => !/^test|\/test/i.test(s.rfilename))
+  return ((await res.json()).siblings ?? []).filter(
+    (s: Sibling) => !/^test|\/test/i.test(s.rfilename),
+  )
 }
 
 /** Which kind of model the files make (by the roles they cover and the repo name), and the file for each role. */
@@ -273,14 +260,20 @@ function pickFiles(sibs: Sibling[], name: string): { kind: Kind; files: Files } 
   const [encoder, decoder, joiner] = [pick(/encoder/), pick(/decoder/), pick(/joiner/)]
 
   if (encoder && decoder && joiner) {
-    return { kind: /nemo/.test(name) ? 'nemo-transducer' : 'transducer', files: { tokens, encoder, decoder, joiner } }
+    return {
+      kind: /nemo/.test(name) ? 'nemo-transducer' : 'transducer',
+      files: { tokens, encoder, decoder, joiner },
+    }
   }
 
   if (encoder && decoder) {
     return { kind: 'whisper', files: { tokens, encoder, decoder } }
   }
 
-  return { kind: singleFileKind(name), files: { tokens, model: onnx.length === 1 ? onnx[0] : pick(/^model/) } }
+  return {
+    kind: singleFileKind(name),
+    files: { tokens, model: onnx.length === 1 ? onnx[0] : pick(/^model/) },
+  }
 }
 
 /** A model in one file: told apart by the repo name. */
@@ -293,7 +286,11 @@ function singleFileKind(name: string): Kind {
 }
 
 /** Download URLs per role and the total size. Throws if a role the kind needs has no file. */
-function fileUrls(repo: string, kind: Kind, files: Files): { urls: Record<string, string>; bytes: number } {
+function fileUrls(
+  repo: string,
+  kind: Kind,
+  files: Files,
+): { urls: Record<string, string>; bytes: number } {
   const missing = rolesOf(kind).filter(r => !files[r])
 
   if (missing.length) {
@@ -305,7 +302,10 @@ function fileUrls(repo: string, kind: Kind, files: Files): { urls: Record<string
 
   for (const r of rolesOf(kind)) {
     const f = files[r]!
-    urls[r] = `https://${HF}/${repo}/resolve/main/${f.rfilename.split('/').map(encodeURIComponent).join('/')}`
+
+    urls[r] =
+      `https://${HF}/${repo}/resolve/main/${f.rfilename.split('/').map(encodeURIComponent).join('/')}`
+
     bytes += f.size ?? 0
   }
 
@@ -336,51 +336,28 @@ function customId(repo: string): string {
   return BUILTIN.some(b => b.id === id) ? `hf--${id}` : id
 }
 
-const FOLD_BYTES = 16 << 20
-
-/**
- * Reads a response body into a Blob. The chunks are folded into the Blob every FOLD_BYTES, so the page never holds
- * more than that in its own memory (a model file is up to a few hundred MB; the browser keeps big Blobs outside the
- * JS heap, and the last `new Blob(allChunks)` would copy the whole file once more).
- */
-export async function readToBlob(reader: ReadableStreamDefaultReader<Uint8Array>, onBytes?: (n: number) => void): Promise<Blob> {
-  let blob = new Blob()
-  let parts: Uint8Array[] = []
-  let held = 0
-
-  for (;;) {
-    const { done, value } = await reader.read()
-
-    if (done) {
-      break
-    }
-
-    parts.push(value)
-    held += value.length
-    onBytes?.(value.length)
-
-    if (held >= FOLD_BYTES) {
-      blob = new Blob([blob, ...(parts as BlobPart[])])
-      parts = []
-      held = 0
-    }
-  }
-
-  return parts.length ? new Blob([blob, ...(parts as BlobPart[])]) : blob
-}
-
 /**
  * Fetch every file of the model and store it as a Blob (the worker reads it back with blob.arrayBuffer()).
  * progress: 0..1. The marker is dropped first and written last; on abort or error the files already written
  * for this model are deleted (best effort: if that fails too, they stay until the next download or delete).
  */
-export async function downloadModel(m: ModelInfo, progress: (frac: number) => void, signal?: AbortSignal): Promise<void> {
+export async function downloadModel(
+  m: ModelInfo,
+  progress: (frac: number) => void,
+  signal?: AbortSignal,
+): Promise<void> {
   await deleteFile(m.id, DONE)
 
   try {
     const urls = (await resolveRepo(m.repo)).urls
 
-    for (const old of ['.complete', 'encoder.int8.onnx', 'decoder.onnx', 'joiner.int8.onnx', 'tokens.txt']) {
+    for (const old of [
+      '.complete',
+      'encoder.int8.onnx',
+      'decoder.onnx',
+      'joiner.int8.onnx',
+      'tokens.txt',
+    ]) {
       await deleteFile(m.id, old) // leftovers of the first storage layout
     }
 

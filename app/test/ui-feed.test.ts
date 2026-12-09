@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // The message feed on the phone (ui.showFeed): what is shown, in which order, whose messages are whose.
 import { beforeEach, describe, expect, it } from 'vitest'
+
 import { $, mount, type Ui } from './ui-dom'
 
 const ME = 7
@@ -72,7 +73,11 @@ describe('showFeed', () => {
   })
 
   it('message text and names are text, never markup', () => {
-    ui.showFeed([{ uid: 1, name: '<i>x</i>', text: '<img src=x onerror=alert(1)><b>bold</b>', ts: T0 }], ME)
+    ui.showFeed(
+      [{ uid: 1, name: '<i>x</i>', text: '<img src=x onerror=alert(1)><b>bold</b>', ts: T0 }],
+      ME,
+    )
+
     const [m] = items()
     expect(textOf(m)).toBe('<img src=x onerror=alert(1)><b>bold</b>')
     expect(author(m)).toBe('<i>x</i>')

@@ -8,12 +8,16 @@ Object.defineProperty(globalThis, 'navigator', { value: { language: 'en' }, conf
 
 Object.assign(globalThis, {
   window: globalThis,
-  localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
+  localStorage: {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => void mem.set(k, v),
+  },
   document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' },
 })
 
 const { glassesHeader, phoneStatus } = await import('../src/features/status/model/status')
-const { NO_ERRORS, initialState, noteOf, withError } = await import('../src/features/status/model/model')
+const { NO_ERRORS, initialState, noteOf, withError } =
+  await import('../src/features/status/model/model')
 const { createStore } = await import('../src/features/status/model/store')
 const { createDisplay } = await import('../src/features/glasses/lib/display')
 const { setLangPref, t, tr } = await import('../src/shared/i18n/i18n')
@@ -35,7 +39,8 @@ const phone = () => {
 
 /** The glasses header (the status part) as drawn now. */
 const header = () => glassesHeader(store.get(), Date.now()).left
-const corner = () => glassesHeader(store.get(), Date.now(), { kind: 'history', top: 1, pending: 0 }).right[0]
+const corner = () =>
+  glassesHeader(store.get(), Date.now(), { kind: 'history', top: 1, pending: 0 }).right[0]
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -95,16 +100,28 @@ describe('the phone status line', () => {
     set({ limit: LIMIT, limitDay: today() })
     expect(phone()).toBe(`error:${tr(LIMIT)}:ABCD`)
     set({ conn: { kind: 'connecting' } })
-    expect(phone(), 'not connected: the link state, not the limit').toBe(`connecting:${t('connecting')}:ABCD`)
+
+    expect(phone(), 'not connected: the link state, not the limit').toBe(
+      `connecting:${t('connecting')}:ABCD`,
+    )
+
     set({ conn: { kind: 'ok' }, limitDay: '2000-01-01' })
     expect(phone()).toBe('paused::ABCD')
   })
 
   test('connected: "only you here", the messages left, the battery, joined by dots; unknown people are not "only you"', () => {
     set({ members: 1, roomLeft: 40, roomLeftDay: today(), battery: 85 })
-    expect(phone()).toBe(`paused:${t('onlyYou')} · ${t('leftToday', { n: 40 })} · ${t('glassesBattery', { n: 85 })}:ABCD`)
+
+    expect(phone()).toBe(
+      `paused:${t('onlyYou')} · ${t('leftToday', { n: 40 })} · ${t('glassesBattery', { n: 85 })}:ABCD`,
+    )
+
     set({ members: 0, charging: true })
-    expect(phone()).toBe(`paused:${t('leftToday', { n: 40 })} · ${t('glassesCharging', { n: 85 })}:ABCD`)
+
+    expect(phone()).toBe(
+      `paused:${t('leftToday', { n: 40 })} · ${t('glassesCharging', { n: 85 })}:ABCD`,
+    )
+
     set({ members: 1, roomLeftDay: '2000-01-01', battery: -1 })
     expect(phone(), 'a count of another day is not shown').toBe(`paused:${t('onlyYou')}:ABCD`)
   })
@@ -112,7 +129,11 @@ describe('the phone status line', () => {
   test('offline: retrying, a fatal error in the server\'s words, or "reconnecting" when nothing is known', () => {
     set({ conn: { kind: 'error', text: () => t('offlineRetrying'), fatal: false } })
     expect(phone()).toBe(`error:${t('offlineRetrying')}:ABCD`)
-    set({ conn: { kind: 'error', text: () => t('retrying', { err: 'room is full' }), fatal: false } })
+
+    set({
+      conn: { kind: 'error', text: () => t('retrying', { err: 'room is full' }), fatal: false },
+    })
+
     expect(phone()).toBe(`error:${t('retrying', { err: 'room is full' })}:ABCD`)
     set({ conn: { kind: 'error', text: () => 'access denied', fatal: true } })
     expect(phone()).toBe('error:access denied:ABCD')
@@ -186,11 +207,15 @@ describe('the glasses header', () => {
       ),
     }
     // as in main.ts: the display reads the header from the store, a change of the store asks for a redraw
-    const display = createDisplay(bridge as never, view => glassesHeader(store.get(), Date.now(), view), {
-      list: [],
-      generation: 0,
-      added: 0,
-    })
+    const display = createDisplay(
+      bridge as never,
+      view => glassesHeader(store.get(), Date.now(), view),
+      {
+        list: [],
+        generation: 0,
+        added: 0,
+      },
+    )
     store.subscribe(() => display.schedule())
     set({ note: noteOf('first') })
     await vi.advanceTimersByTimeAsync(3000)

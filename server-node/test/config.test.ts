@@ -1,5 +1,6 @@
 // The environment of the Node relay: what it refuses to start with, and what the defaults are.
 import { afterEach, expect, test, vi } from 'vitest'
+
 import { loadConfig } from '../src/config.ts'
 
 afterEach(() => vi.restoreAllMocks())
@@ -37,13 +38,30 @@ test('a key goes on the network, and must be one the app can send', () => {
   expect(ok?.host).toBe('0.0.0.0')
   expect(ok?.key).toBe('abcdefghij0123456789')
   expect(load({ RELAY_KEY: 'short' }).error, 'too short').toMatch(/exit 1/)
-  expect(load({ RELAY_KEY: 'has a space in it 0123456789' }).error, 'characters a subprotocol cannot carry').toMatch(/exit 1/)
+
+  expect(
+    load({ RELAY_KEY: 'has a space in it 0123456789' }).error,
+    'characters a subprotocol cannot carry',
+  ).toMatch(/exit 1/)
 })
 
 test('defaults and overrides', () => {
   const d = load({}).cfg!
-  expect([d.port, d.ipSockets, d.limits.dailyConnectCap, d.limits.ipMsgsDay]).toEqual([8766, 50, Infinity, Infinity])
-  const o = load({ PORT: '9000', IP_SOCKETS: '7', IP_MSGS_DAY: '100', DAILY_CONNECT_CAP: '500', TRUST_PROXY: '1' }).cfg!
+
+  expect([d.port, d.ipSockets, d.limits.dailyConnectCap, d.limits.ipMsgsDay]).toEqual([
+    8766,
+    50,
+    Infinity,
+    Infinity,
+  ])
+
+  const o = load({
+    PORT: '9000',
+    IP_SOCKETS: '7',
+    IP_MSGS_DAY: '100',
+    DAILY_CONNECT_CAP: '500',
+    TRUST_PROXY: '1',
+  }).cfg!
 
   expect([o.port, o.ipSockets, o.limits.ipMsgsDay, o.limits.dailyConnectCap, o.proxies]).toEqual([
     9000,
@@ -53,6 +71,10 @@ test('defaults and overrides', () => {
     ['127.0.0.1', '::1'],
   ])
 
-  expect(load({ IP_SOCKETS: 'lots' }).cfg?.ipSockets, 'a bad number falls back to the default').toBe(50)
+  expect(
+    load({ IP_SOCKETS: 'lots' }).cfg?.ipSockets,
+    'a bad number falls back to the default',
+  ).toBe(50)
+
   expect(load({ IP_SOCKETS: '0' }).cfg?.ipSockets).toBe(50)
 })

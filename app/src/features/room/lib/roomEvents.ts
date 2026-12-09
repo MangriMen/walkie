@@ -1,12 +1,12 @@
 // What the relay reports, written into the store and the feed. One set of handlers for the life of the app: the relay
 // is silent after close(), so nothing of a room that was left gets here.
 import type { Display } from '@/features/glasses'
-import type { RelayEvents } from '../api/relay'
-import { t, tr } from '@/shared/i18n'
-import type { RelayMsg } from '@/features/messages'
-import { utcDay } from '@/shared/utils'
+import type { RelayMsg, Messages } from '@/features/messages'
 import { type AppStore, type Conn, NO_NOTE, noteOf } from '@/features/status'
-import type { Messages } from '@/features/messages'
+import { t, tr } from '@/shared/i18n'
+import { utcDay } from '@/shared/utils'
+
+import type { RelayEvents } from '../api/relay'
 import type { Draft } from '../model/roomForm'
 
 export interface RoomEventsDeps {
@@ -32,10 +32,20 @@ export function linkState(ok: boolean, err: string, fatal: boolean): Conn {
     return { kind: 'error', text: () => tr(err), fatal }
   }
 
-  return { kind: 'error', text: err ? () => t('retrying', { err: tr(err) }) : () => t('offlineRetrying'), fatal }
+  return {
+    kind: 'error',
+    text: err ? () => t('retrying', { err: tr(err) }) : () => t('offlineRetrying'),
+    fatal,
+  }
 }
 
-export function createRoomEvents({ store, messages, display, draft, putBack }: RoomEventsDeps): RelayEvents {
+export function createRoomEvents({
+  store,
+  messages,
+  display,
+  draft,
+  putBack,
+}: RoomEventsDeps): RelayEvents {
   function onReset() {
     messages.clear()
   }

@@ -6,7 +6,10 @@ const mem = new Map<string, string>()
 
 Object.assign(globalThis, {
   window: globalThis,
-  localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
+  localStorage: {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => void mem.set(k, v),
+  },
   location: { host: 'x', protocol: 'http:' },
 })
 
@@ -28,7 +31,13 @@ vi.doMock('../src/features/room/model/crypto', async importActual => {
         throw new Error('no subtle')
       }
 
-      return { roomId: `room-${secret}`, check: 'CHK1', tag: (u: number) => u, encrypt: () => '', decrypt: () => null }
+      return {
+        roomId: `room-${secret}`,
+        check: 'CHK1',
+        tag: (u: number) => u,
+        encrypt: () => '',
+        decrypt: () => null,
+      }
     },
   }
 })
@@ -70,7 +79,12 @@ const flush = async () => {
 /** The store of the test (a new one for each). */
 let store = createStore(initialState())
 
-function rig(opts: { userInfo?: () => Promise<{ uid: number | string; name: string }>; stored?: Record<string, string> } = {}) {
+function rig(
+  opts: {
+    userInfo?: () => Promise<{ uid: number | string; name: string }>
+    stored?: Record<string, string>
+  } = {},
+) {
   const stored = new Map(Object.entries(opts.stored ?? {}))
   const bridge = {
     setLocalStorage: async (k: string, v: string) => (stored.set(k, v), true),
@@ -85,7 +99,10 @@ function rig(opts: { userInfo?: () => Promise<{ uid: number | string; name: stri
     write(patch)
   }
 
-  const messages = { clear: () => void calls.push('clear'), add: (m: { text: string }) => void calls.push(`add ${m.text}`) }
+  const messages = {
+    clear: () => void calls.push('clear'),
+    add: (m: { text: string }) => void calls.push(`add ${m.text}`),
+  }
   const display = { schedule: () => void calls.push('schedule') }
   const ptt = { leave() {}, phase: 'idle' }
   const fills: JoinForm[] = [] // what restore() asked the join form to fill in
@@ -265,10 +282,16 @@ test('the Join button checks the address and the key before it joins, and keeps 
 
 test('restore at startup: fills in the saved server and key and rejoins the saved room', async () => {
   form.server = ''
-  const { room, fills } = rig({ stored: { server: 'saved.example.com', relayKey: 'abcdefghij0123456789', room: SECRET } })
+  const { room, fills } = rig({
+    stored: { server: 'saved.example.com', relayKey: 'abcdefghij0123456789', room: SECRET },
+  })
   await room.restore()
   await flush()
-  expect(fills).toEqual([{ server: 'saved.example.com', key: 'abcdefghij0123456789', room: SECRET }])
+
+  expect(fills).toEqual([
+    { server: 'saved.example.com', key: 'abcdefghij0123456789', room: SECRET },
+  ])
+
   expect(form.server).toBe('saved.example.com')
   expect(form.key).toBe('abcdefghij0123456789')
   expect(last().opts.keys.roomId).toBe(`room-${SECRET}`)

@@ -9,7 +9,10 @@ Object.defineProperty(globalThis, 'navigator', { value: { language: 'en' }, conf
 
 Object.assign(globalThis, {
   window: globalThis,
-  localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
+  localStorage: {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => void mem.set(k, v),
+  },
   document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' },
 })
 
@@ -43,7 +46,13 @@ function rig(model: { state?: ModelState; client?: boolean } = {}) {
     client:
       model.client === false
         ? null
-        : { begin() {}, end() {}, cancel: () => void log.push('stt cancel'), sendPcm() {}, close() {} },
+        : {
+            begin() {},
+            end() {},
+            cancel: () => void log.push('stt cancel'),
+            sendPcm() {},
+            close() {},
+          },
     modelState: model.state ?? 'ready',
     start: () => void log.push('model start'),
     listen() {},
@@ -67,7 +76,11 @@ function rig(model: { state?: ModelState; client?: boolean } = {}) {
   }
 
   // as in main.ts
-  const talk = createTalk({ store, recognizer: recognizer as never, mic: on => void log.push(on ? 'mic on' : 'mic off') })
+  const talk = createTalk({
+    store,
+    recognizer: recognizer as never,
+    mic: on => void log.push(on ? 'mic on' : 'mic off'),
+  })
   talk.sendTo({ say: text => (said.push(text), true) })
   const ptt = talk.ptt
   /** The glasses header as drawn now. */
@@ -142,7 +155,12 @@ describe('a tap', () => {
 
   test('with the daily limit reached: no recording, the limit is told before anything is said', () => {
     const { send, ptt, store, log, notes } = rig()
-    store.set({ limit: 'room limit reached for today', limitDay: new Date().toISOString().slice(0, 10) })
+
+    store.set({
+      limit: 'room limit reached for today',
+      limitDay: new Date().toISOString().slice(0, 10),
+    })
+
     send(TAP)
     expect(ptt.phase).toBe('idle')
     expect(log).toEqual([])

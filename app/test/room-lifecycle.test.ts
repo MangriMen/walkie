@@ -59,7 +59,10 @@ Object.assign(globalThis, {
   removeEventListener() {},
   document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' },
   location: { host: 'x', protocol: 'http:' },
-  localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
+  localStorage: {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => void mem.set(k, v),
+  },
   requestAnimationFrame: (cb: () => void) => setTimeout(cb, 0),
 })
 
@@ -69,7 +72,9 @@ const feeds: string[][] = []
 
 const A = 'A9S0-6BKP-6KWA-8EMJ'
 const B = 'BBBB-CCCC-DDDD-EEEE'
-const realCrypto = await vi.importActual<typeof import('../src/features/room/model/crypto')>('../src/features/room/model/crypto')
+const realCrypto = await vi.importActual<typeof import('../src/features/room/model/crypto')>(
+  '../src/features/room/model/crypto',
+)
 type Keys = Awaited<ReturnType<typeof realCrypto.deriveRoom>>
 const keysOf = new Map<string, Keys>()
 
@@ -127,7 +132,12 @@ function line() {
   return p.kind === 'notice' ? `notice:${p.text}` : `${p.dot}:${p.text}:${p.check}`
 }
 
-function rig(opts: { stored?: Record<string, string>; userInfo?: () => Promise<{ uid: number; name: string }> } = {}) {
+function rig(
+  opts: {
+    stored?: Record<string, string>
+    userInfo?: () => Promise<{ uid: number; name: string }>
+  } = {},
+) {
   const stored = new Map(Object.entries(opts.stored ?? {}))
   const bridge = {
     setLocalStorage: async (k: string, v: string) => (stored.set(k, v), true),
@@ -139,7 +149,10 @@ function rig(opts: { stored?: Record<string, string>; userInfo?: () => Promise<{
   // the glasses redraws asked for
   connectRedraw(store, { glasses: () => void count.redraws++ })
 
-  const messages = createMessages({ myUid: () => store.get().myUid, show: list => void feeds.push(list.map(m => m.text)) })
+  const messages = createMessages({
+    myUid: () => store.get().myUid,
+    show: list => void feeds.push(list.map(m => m.text)),
+  })
   const room = createRoom({
     bridge: bridge as never,
     store,
@@ -164,8 +177,16 @@ const accept = (ws: FakeWs, members = 1) => {
   ws.receive({ type: 'joined', epoch: 'e1', members })
 }
 
-const say = (ws: FakeWs, secret: string, { id, uid, text }: { id: number; uid: number; text: string }) =>
-  ws.receive({ type: 'msg', id, c: keysOf.get(secret)!.encrypt({ u: uid, n: uid === 42 ? 'Ann' : 'Bob', t: text, c: id, s: 0 }) })
+const say = (
+  ws: FakeWs,
+  secret: string,
+  { id, uid, text }: { id: number; uid: number; text: string },
+) =>
+  ws.receive({
+    type: 'msg',
+    id,
+    c: keysOf.get(secret)!.encrypt({ u: uid, n: uid === 42 ? 'Ann' : 'Bob', t: text, c: id, s: 0 }),
+  })
 
 beforeEach(() => {
   vi.useFakeTimers()
@@ -255,7 +276,11 @@ describe('joining', () => {
 
     // a frame the old socket still had in flight: the closed relay reports nothing, the feed stays empty
     sockets[0].onmessage?.({
-      data: JSON.stringify({ type: 'msg', id: 9, c: keysOf.get(A)!.encrypt({ u: 9, n: 'Bob', t: 'ghost', c: 9, s: 0 }) }),
+      data: JSON.stringify({
+        type: 'msg',
+        id: 9,
+        c: keysOf.get(A)!.encrypt({ u: 9, n: 'Bob', t: 'ghost', c: 9, s: 0 }),
+      }),
     })
 
     sockets[0].drop()
@@ -273,7 +298,11 @@ describe('while the keys are being derived', () => {
     const { room, stored } = rig({ stored: { room: '' } })
     const joining = room.submit(A, form)
     await flush()
-    expect(line(), 'the line is drawn before the check code is known').toBe(`connecting:${t('connecting')}:`)
+
+    expect(line(), 'the line is drawn before the check code is known').toBe(
+      `connecting:${t('connecting')}:`,
+    )
+
     room.leave()
     release(A)
     await joining

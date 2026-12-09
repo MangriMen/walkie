@@ -1,3 +1,7 @@
+import type { Phase } from '@/features/status'
+import { t } from '@/shared/i18n'
+import { createTimers } from '@/shared/utils'
+
 // Push-to-talk on the glasses: a tap starts recording, the next tap stops it and hands the audio to the
 // recognizer (on the phone); the text comes back through onText and goes to the room.
 //
@@ -22,9 +26,6 @@
 //   idle   a late answer             -     sent to the room of its own recording; "sent late" in the header
 //   rec    a late answer             -     sent to the room of its own recording; the recording is not disturbed
 import type { SttClient } from '../model/stt'
-import { t } from '@/shared/i18n'
-import { createTimers } from '@/shared/utils'
-import type { Phase } from '@/features/status'
 
 /** Where a transcript goes. say() returns false when it could not be sent (offline). */
 export interface Outbox {
@@ -154,7 +155,10 @@ export function createPtt(d: PttDeps): Ptt {
     outbox = d.outbox()
     enter('stt')
     timers.after(TAIL_MS, () => d.recognizer()?.end())
-    timers.after(Math.max(WATCHDOG_MS, length * WATCHDOG_PER_REC), () => enter('idle', { note: t('noAnswer') }))
+
+    timers.after(Math.max(WATCHDOG_MS, length * WATCHDOG_PER_REC), () =>
+      enter('idle', { note: t('noAnswer') }),
+    )
   }
 
   function text(raw: string) {

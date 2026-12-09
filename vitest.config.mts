@@ -1,4 +1,5 @@
 import { fileURLToPath } from 'node:url'
+
 import { defineConfig } from 'vitest/config'
 
 // One run for every package. Some tests wait for real timers and derive keys with 600 000 PBKDF2 rounds, hence the long timeout.

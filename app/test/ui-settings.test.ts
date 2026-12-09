@@ -1,6 +1,7 @@
 // @vitest-environment happy-dom
 // The settings sheet: opening and closing, the language, the clock, the mark for new hidden messages, the log.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+
 import { $, button, mount, radio, settle, visible, type Ui } from './ui-dom'
 
 const ALERT = 'Mark new messages while the text is hidden'
@@ -132,7 +133,8 @@ describe('time format', () => {
 
   it('the feed shows the times in the chosen format once it is drawn again', () => {
     ui.set({ room: 'correct horse battery staple' })
-    const draw = () => ui.showFeed([{ uid: 1, name: 'A', text: 'x', ts: Date.UTC(2026, 0, 1, 15, 4) / 1000 }], 7)
+    const draw = () =>
+      ui.showFeed([{ uid: 1, name: 'A', text: 'x', ts: Date.UTC(2026, 0, 1, 15, 4) / 1000 }], 7)
     radio('Time format', '24 h').click()
     draw()
     const t24 = $('#feed time').textContent!
@@ -173,7 +175,11 @@ describe('the log', () => {
     button('Settings').click()
     const box = $<HTMLDetailsElement>('#logBox')
     box.open = true
-    await vi.waitFor(() => expect($<HTMLTextAreaElement>('#logText').value).toContain('hello from the test'))
+
+    await vi.waitFor(() =>
+      expect($<HTMLTextAreaElement>('#logText').value).toContain('hello from the test'),
+    )
+
     expect($<HTMLTextAreaElement>('#logText').value).toContain('Walkie 9.9.9')
     expect($<HTMLTextAreaElement>('#logText').readOnly).toBe(true)
 

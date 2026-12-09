@@ -24,7 +24,11 @@ export function startReaper(rooms: Rooms, limits: Limits, stats: Stats, openSock
     for (const r of rooms.values()) {
       for (const c of r.conns) {
         if (
-          isStale({ joined: c.att.joined, lastFrame: c.last, unjoinedSince: c.since }, now, limits) ||
+          isStale(
+            { joined: c.att.joined, lastFrame: c.last, unjoinedSince: c.since },
+            now,
+            limits,
+          ) ||
           c.ws.bufferedAmount > MAX_BUFFERED
         ) {
           stats.idle++

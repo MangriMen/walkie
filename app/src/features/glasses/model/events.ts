@@ -1,5 +1,6 @@
 // What the glasses report (taps, the menu, swipes at the edge of the text, the lifecycle, the mic) routed to the app.
 import { type EvenAppBridge, type EvenHubEvent, OsEventTypeList } from '@evenrealities/even_hub_sdk'
+
 import { t } from '@/shared/i18n'
 
 // --- types ---
@@ -111,7 +112,10 @@ function route(event: EvenHubEvent, bridge: EvenAppBridge, a: GlassesActions) {
     return a.foreground()
   }
 
-  if (sysType === OsEventTypeList.SYSTEM_EXIT_EVENT || sysType === OsEventTypeList.ABNORMAL_EXIT_EVENT) {
+  if (
+    sysType === OsEventTypeList.SYSTEM_EXIT_EVENT ||
+    sysType === OsEventTypeList.ABNORMAL_EXIT_EVENT
+  ) {
     a.exit()
   }
 }

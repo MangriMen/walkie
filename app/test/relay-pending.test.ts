@@ -90,7 +90,13 @@ test('a message resent after a reconnect keeps the time it was said', () => {
   joined(last)
   const again = says(last)
   expect(again.length, 'resent').toBe(1)
-  expect([again[0].t, again[0].c, again[0].s], 'same text, same id, same time').toEqual([first.t, first.c, first.s])
+
+  expect([again[0].t, again[0].c, again[0].s], 'same text, same id, same time').toEqual([
+    first.t,
+    first.c,
+    first.s,
+  ])
+
   random.mockRestore()
   vi.useRealTimers()
 })
@@ -118,7 +124,11 @@ test('a message id that is not a safe integer is ignored and does not silence th
   sockets[0].open()
   joined(sockets[0])
   const send = (id: unknown, text: string) =>
-    sockets[0].receive({ type: 'msg', id, c: keys.encrypt({ u: 9, n: 'Bob', t: text, c: Math.random(), s: 0 }) })
+    sockets[0].receive({
+      type: 'msg',
+      id,
+      c: keys.encrypt({ u: 9, n: 'Bob', t: text, c: Math.random(), s: 0 }),
+    })
   send(1e300, 'bad id')
   send('7', 'string id')
   send(null, 'null id')
@@ -130,10 +140,22 @@ test('a message id that is not a safe integer is ignored and does not silence th
 test('a daily limit is reported from joined, from a limit frame and from a refusal', () => {
   const { client, limits } = start()
   sockets[0].open()
-  sockets[0].receive({ type: 'joined', epoch: 'e1', members: 1, limit: 'room limit reached for today' })
+
+  sockets[0].receive({
+    type: 'joined',
+    epoch: 'e1',
+    members: 1,
+    limit: 'room limit reached for today',
+  })
+
   sockets[0].receive({ type: 'limit', message: 'daily limit for your address' })
   sockets[0].receive({ type: 'limit', message: 'something else' }) // not a known limit
   expect(client.say('x')).toBe(true)
   sockets[0].receive({ type: 'error', message: 'room limit reached for today' })
-  expect(limits).toEqual(['room limit reached for today', 'daily limit for your address', 'room limit reached for today'])
+
+  expect(limits).toEqual([
+    'room limit reached for today',
+    'daily limit for your address',
+    'room limit reached for today',
+  ])
 })

@@ -1,6 +1,7 @@
 // The relay's frames (room/model/frames.ts) against a fake link: what each frame does to the link and what is reported.
 // The whole client with a fake socket: relay-lifecycle.test.ts. Run: bun run test from the repo root.
 import { expect, test, vi } from 'vitest'
+
 import type { LinkPhase } from '../src/features/room/model/link'
 
 const { relayFrames } = await import('../src/features/room/model/frames')
@@ -20,9 +21,14 @@ function setup() {
     keys: { roomId: 'ROOM', tag: (u: number) => u + 1000 } as never,
     uid: 7,
     link: link as never,
-    inbox: { position: () => ({ lastSeenId: 5, epoch: 'e1' }), joined: () => false, msg() {} } as never,
+    inbox: {
+      position: () => ({ lastSeenId: 5, epoch: 'e1' }),
+      joined: () => false,
+      msg() {},
+    } as never,
     outbox: { resend: () => 2, clear: () => void calls.push('outbox clear') } as never,
-    report: ((name: string, ...args: unknown[]) => void calls.push(`${name} ${args.join(' ')}`.trim())) as never,
+    report: ((name: string, ...args: unknown[]) =>
+      void calls.push(`${name} ${args.join(' ')}`.trim())) as never,
   })
   const frame = (o: unknown) => events.frame(sock as never, JSON.stringify(o))
 
@@ -32,13 +38,28 @@ function setup() {
 test('open: the join frame carries the room, our tag and the position in the history', () => {
   const { sock, events } = setup()
   events.open(sock as never)
-  expect(JSON.parse(sock.sent[0])).toEqual({ type: 'join', room: 'ROOM', uid: 1007, lastSeenId: 5, epoch: 'e1' })
+
+  expect(JSON.parse(sock.sent[0])).toEqual({
+    type: 'join',
+    room: 'ROOM',
+    uid: 1007,
+    lastSeenId: 5,
+    epoch: 'e1',
+  })
 })
 
 test('joined: the link is told first, then the room, then the says not echoed go again', () => {
   const { calls, frame } = setup()
   frame({ type: 'joined', members: 3, limit: 'not a known limit', left: 10, cap: 20 })
-  expect(calls).toEqual(['link joined', 'onMembers 3', 'onLimit', 'onQuota 10 20', 'onState true  false', 'onUndelivered 2'])
+
+  expect(calls).toEqual([
+    'link joined',
+    'onMembers 3',
+    'onLimit',
+    'onQuota 10 20',
+    'onState true  false',
+    'onUndelivered 2',
+  ])
 })
 
 test('a refusal before the join drops the socket and stays the reason while retrying; a join clears it', () => {

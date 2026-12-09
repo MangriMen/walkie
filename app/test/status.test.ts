@@ -6,7 +6,10 @@ Object.defineProperty(globalThis, 'navigator', { value: { language: 'en' }, conf
 
 Object.assign(globalThis, {
   window: globalThis,
-  localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
+  localStorage: {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => void mem.set(k, v),
+  },
   document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' },
 })
 
@@ -19,7 +22,8 @@ setLangPref('en')
 
 const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()
 /** The phone status line as the ui mock used to record it. */
-const fmt = (p: PhoneStatus) => (p.kind === 'notice' ? `notice:${p.text}` : `${p.dot}:${p.text}:${p.check}`)
+const fmt = (p: PhoneStatus) =>
+  p.kind === 'notice' ? `notice:${p.text}` : `${p.dot}:${p.text}:${p.check}`
 
 test('glasses header per state', () => {
   let s: State = { ...initialState(), roomLabel: 'ABCD' }
@@ -38,7 +42,13 @@ test('glasses header per state', () => {
   ok(/listening/i.test(header()), 'recording overrides everything')
   s = { ...s, phase: 'stt' }
   ok(/transcrib/i.test(header()), 'transcribing is shown')
-  s = { ...s, phase: 'idle', conn: { kind: 'error', text: () => 'offline, retrying', fatal: false } }
+
+  s = {
+    ...s,
+    phase: 'idle',
+    conn: { kind: 'error', text: () => 'offline, retrying', fatal: false },
+  }
+
   ok(header().includes('offline, retrying'), 'a message function is resolved')
 
   s = { ...s, errors: { page: '', model: '', stt: 'boom' }, phase: 'rec' }
@@ -63,7 +73,14 @@ test('a reached limit has a short header that fits, with the battery and "older"
     setLangPref(lang)
 
     for (const limit of ['room limit reached for today', 'daily limit for your address']) {
-      const s: State = { ...initialState(), room: 'x', conn: { kind: 'ok' }, roomLabel: 'ABCD', limit, limitDay: today }
+      const s: State = {
+        ...initialState(),
+        room: 'x',
+        conn: { kind: 'ok' },
+        roomLabel: 'ABCD',
+        limit,
+        limitDay: today,
+      }
       const header = glassesHeader(s, Date.now()).left
       const right = lang === 'ru' ? '+100% · старые ▼' : '+100% · older ▼'
       const line = rightAligned(header, right)

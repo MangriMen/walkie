@@ -3,7 +3,12 @@
 import { expect, test, vi } from 'vitest'
 
 const RU = { id: 'ru', kind: 'transducer', lang: 'ru', repo: 'x/ru' }
-let fetching: { chunk(f: number): void; done(): void; fail(e: Error): void; signal: AbortSignal } | null = null
+let fetching: {
+  chunk(f: number): void
+  done(): void
+  fail(e: Error): void
+  signal: AbortSignal
+} | null = null
 let removeFails = false
 
 vi.doMock('../src/features/speech/api/modelStore', () => ({

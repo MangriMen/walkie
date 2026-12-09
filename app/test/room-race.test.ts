@@ -26,7 +26,10 @@ Object.assign(globalThis, {
   addEventListener() {},
   removeEventListener() {},
   WebSocket: FakeWs,
-  localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
+  localStorage: {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => void mem.set(k, v),
+  },
   document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' },
   location: { host: 'x', protocol: 'http:' },
 })

@@ -7,7 +7,9 @@ const { readToBlob } = await import('../src/features/speech/api/modelStore')
 const stream = (chunks: Uint8Array[]) => {
   let i = 0
 
-  return new ReadableStream<Uint8Array>({ pull: c => (i < chunks.length ? c.enqueue(chunks[i++]) : c.close()) }).getReader()
+  return new ReadableStream<Uint8Array>({
+    pull: c => (i < chunks.length ? c.enqueue(chunks[i++]) : c.close()),
+  }).getReader()
 }
 
 const chunk = (n: number, fill: number) => new Uint8Array(n).fill(fill)

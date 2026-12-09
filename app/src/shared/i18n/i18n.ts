@@ -1,9 +1,10 @@
+import { load, save } from '@/shared/utils'
+
 // Interface language (English / Russian) and the clock format. Both are per-device preferences kept in
 // localStorage, with an "auto" choice: the language follows the WebView's, the clock follows the language
 // (the phone's own 12/24 h setting cannot be read from a WebView).
 import { EN, type Key } from './en'
 import { RU } from './ru'
-import { load, save } from '@/shared/utils'
 
 export type { Key }
 
@@ -18,7 +19,8 @@ const listeners = new Set<() => void>()
 export const getLangPref = () => langPref
 export const getClockPref = () => clockPref
 /** The WebView's language: Russian, or English for anything else. */
-const webViewLang = (): Lang => ((globalThis.navigator?.language ?? 'en').toLowerCase().startsWith('ru') ? 'ru' : 'en')
+const webViewLang = (): Lang =>
+  (globalThis.navigator?.language ?? 'en').toLowerCase().startsWith('ru') ? 'ru' : 'en'
 
 /** The language in use: the choice, or the WebView's when the choice is "auto". */
 export const lang = (): Lang => (langPref === 'auto' ? webViewLang() : langPref)
@@ -78,7 +80,10 @@ export function clockText(ts: number): string {
   let fmt = clockFormats.get(key)
 
   if (!fmt) {
-    clockFormats.set(key, (fmt = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle })))
+    clockFormats.set(
+      key,
+      (fmt = new Intl.DateTimeFormat(locale, { hour: '2-digit', minute: '2-digit', hourCycle })),
+    )
   }
 
   return fmt.format(ts * 1000)

@@ -7,7 +7,10 @@ const mem = new Map<string, string>()
 
 Object.assign(globalThis, {
   window: globalThis,
-  localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
+  localStorage: {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => void mem.set(k, v),
+  },
 })
 
 const { setLangPref } = await import('../src/shared/i18n/i18n')
@@ -59,7 +62,8 @@ vi.doMock('../src/features/speech/lib/localStt', () => ({
 
 const { createRecognizer } = await import('../src/features/speech/lib/recognizer')
 const { createTalk } = await import('../src/features/speech/lib/talk')
-const { initialState, msg, noteOf, topError, withError } = await import('../src/features/status/model/model')
+const { initialState, msg, noteOf, topError, withError } =
+  await import('../src/features/status/model/model')
 const { createStore } = await import('../src/features/status/model/store')
 
 const flush = () => new Promise(r => setTimeout(r, 0))
@@ -216,7 +220,11 @@ test('a model change during a recording cancels it and says why; an idle change 
   busy.talk.restartRecognizer()
   expect(busy.talk.ptt.phase).toBe('idle')
   expect(busy.mic).toEqual([true, false])
-  expect(started[0].log, 'the utterance is cancelled on the old model before it is closed').toEqual(['begin', 'cancel'])
+
+  expect(started[0].log, 'the utterance is cancelled on the old model before it is closed').toEqual(
+    ['begin', 'cancel'],
+  )
+
   expect(started[0].closed).toBe(true)
   expect(busy.calls.at(-1)).toBe('store recording cancelled: model changed')
 

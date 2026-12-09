@@ -1,10 +1,12 @@
 // Finding more speech models: a name is searched on Hugging Face (each repo found has Add), an "owner/name" or a
 // link is added directly. The line under it says where models come from, what happened, or what went wrong.
 import { For, createSignal } from 'solid-js'
-import { parseRepo } from '../api/modelStore'
-import { errText } from '@/shared/utils'
-import type { SpeechActions } from './speechModels'
+
 import { t } from '@/shared/ui-kit'
+import { errText } from '@/shared/utils'
+
+import { parseRepo } from '../api/modelStore'
+import type { SpeechActions } from './speechModels'
 
 interface Found {
   repo: string
@@ -72,7 +74,9 @@ export function FindModels(props: { actions: Finder }) {
         </button>
       </div>
       <div id="findRows">
-        <For each={found()}>{f => <FoundRow found={f} add={props.actions.add} onError={text => say(text, true)} />}</For>
+        <For each={found()}>
+          {f => <FoundRow found={f} add={props.actions.add} onError={text => say(text, true)} />}
+        </For>
       </div>
       <p id="findNote" class={['hint', { err: note().err }]}>
         {note().text()}

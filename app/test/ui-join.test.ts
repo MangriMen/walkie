@@ -2,11 +2,27 @@
 // The join screen: the room secret, the server and the key, joining, a new room, scanning, the hint under the form,
 // and switching between the join screen and the room (store.room).
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import { $, NO_INTENTS, button, buttons, field, mount, pressEnter, redraw, settle, typeInto, visible, type Ui } from './ui-dom'
-import type { JoinForm } from '../src/features/room/model/roomForm'
 
-const HINT = 'Messages are encrypted: only people with this secret can read them. Share it only with your group.'
-const SHORT = 'The secret is too short: at least 12 letters or digits, not counting dashes and spaces'
+import type { JoinForm } from '../src/features/room/model/roomForm'
+import {
+  $,
+  NO_INTENTS,
+  button,
+  buttons,
+  field,
+  mount,
+  pressEnter,
+  redraw,
+  settle,
+  typeInto,
+  visible,
+  type Ui,
+} from './ui-dom'
+
+const HINT =
+  'Messages are encrypted: only people with this secret can read them. Share it only with your group.'
+const SHORT =
+  'The secret is too short: at least 12 letters or digits, not counting dashes and spaces'
 const CODE = /^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$/
 
 let ui: Ui
@@ -75,7 +91,12 @@ describe('join form', () => {
     typeInto(key(), ' s3cret ')
     joinBtn().click()
     expect(onJoin).toHaveBeenCalledTimes(1)
-    expect(onJoin).toHaveBeenCalledWith('K7M2-QX9R-ABCD-1234', { server: 'wss://relay.example.com', key: 's3cret' })
+
+    expect(onJoin).toHaveBeenCalledWith('K7M2-QX9R-ABCD-1234', {
+      server: 'wss://relay.example.com',
+      key: 's3cret',
+    })
+
     expect(onLeave).not.toHaveBeenCalled()
   })
 
@@ -161,7 +182,11 @@ describe('fillForm (the saved server and key)', () => {
     ui.fillForm({ server: 'wss://saved.example', key: 'k1' })
     typeInto(secret(), 'k7m2qx9rabcd1234')
     joinBtn().click()
-    expect(onJoin).toHaveBeenCalledWith('K7M2-QX9R-ABCD-1234', { server: 'wss://saved.example', key: 'k1' })
+
+    expect(onJoin).toHaveBeenCalledWith('K7M2-QX9R-ABCD-1234', {
+      server: 'wss://saved.example',
+      key: 'k1',
+    })
   })
 })
 
@@ -250,8 +275,10 @@ describe('the room in the store', () => {
 })
 
 describe('scanning a room QR', () => {
-  const scanWith = (camera: () => Promise<string | null | undefined>, album: () => Promise<string | null | undefined>) =>
-    ui.connect({ ...NO_INTENTS, ...intents(), scan: { camera, album } })
+  const scanWith = (
+    camera: () => Promise<string | null | undefined>,
+    album: () => Promise<string | null | undefined>,
+  ) => ui.connect({ ...NO_INTENTS, ...intents(), scan: { camera, album } })
 
   it('the scan buttons appear only once the app gives the scanners', () => {
     expect(visible(button('Scan QR'))).toBe(false)
@@ -278,7 +305,11 @@ describe('scanning a room QR', () => {
     expect(album).toHaveBeenCalledTimes(1)
     expect(secret().value).toBe('ABCD-EFGH-JKMN-PQRS')
     expect(hint().textContent).toBe(HINT)
-    expect(onJoin).toHaveBeenCalledWith('ABCD-EFGH-JKMN-PQRS', { server: 'wss://relay.example.com', key: '' })
+
+    expect(onJoin).toHaveBeenCalledWith('ABCD-EFGH-JKMN-PQRS', {
+      server: 'wss://relay.example.com',
+      key: '',
+    })
   })
 
   it('a scanned code is grouped like a typed one before it goes into the field and joins', async () => {
@@ -308,7 +339,11 @@ describe('scanning a room QR', () => {
     result = null
     button('Scan QR').click()
     await settle()
-    expect(hint().textContent).toBe('No room QR code found in the photo. Take it closer, with the whole code in the frame.')
+
+    expect(hint().textContent).toBe(
+      'No room QR code found in the photo. Take it closer, with the whole code in the frame.',
+    )
+
     expect(hint().classList.contains('err')).toBe(true)
     expect(onJoin).not.toHaveBeenCalled()
   })

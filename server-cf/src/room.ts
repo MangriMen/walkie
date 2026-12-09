@@ -2,10 +2,23 @@
 // answered without waking the object), history lives in SQLite (sqlStore.ts), alarms wipe an empty room. Every
 // frame goes through the core rules (relay-core/src/room.ts); this class applies the Result.
 import { DurableObject } from 'cloudflare:workers'
+
 import { offeredProtocols } from '../../relay-core/src/entry.ts'
 import { budgetAtt, needsSync } from '../../relay-core/src/gate.ts'
-import { EMPTY_TTL_MS, type Limits, isStale, maxSockets, nextUtcMidnight } from '../../relay-core/src/limits.ts'
-import { CLOSE_BUSY, ERR_ROOM_FULL, PING, PONG, membersFrame } from '../../relay-core/src/protocol.ts'
+import {
+  EMPTY_TTL_MS,
+  type Limits,
+  isStale,
+  maxSockets,
+  nextUtcMidnight,
+} from '../../relay-core/src/limits.ts'
+import {
+  CLOSE_BUSY,
+  ERR_ROOM_FULL,
+  PING,
+  PONG,
+  membersFrame,
+} from '../../relay-core/src/protocol.ts'
 import { type Result, fanOut, handleFrame, newAtt } from '../../relay-core/src/room.ts'
 import { report, sync } from './budget.ts'
 import { type Env, limitsOf } from './config.ts'
@@ -82,7 +95,12 @@ export class Room extends DurableObject<Env> {
       limits: this.limits,
       now,
     })
-    const next: Sock = { ...res.att, room: saved.room, seen: now, since: res.left ? now : (saved.since ?? now) }
+    const next: Sock = {
+      ...res.att,
+      room: saved.room,
+      seen: now,
+      since: res.left ? now : (saved.since ?? now),
+    }
     ws.serializeAttachment(next)
     fanOut(res, ws, this.joined(), send)
 
@@ -122,7 +140,15 @@ export class Room extends DurableObject<Env> {
       const pinged = this.ctx.getWebSocketAutoResponseTimestamp(w)?.getTime() ?? 0
 
       if (
-        !isStale({ joined: a.joined, lastFrame: Math.max(a.seen, pinged), unjoinedSince: a.since ?? a.seen }, now, this.limits)
+        !isStale(
+          {
+            joined: a.joined,
+            lastFrame: Math.max(a.seen, pinged),
+            unjoinedSince: a.since ?? a.seen,
+          },
+          now,
+          this.limits,
+        )
       ) {
         continue
       }

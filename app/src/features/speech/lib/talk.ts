@@ -1,10 +1,11 @@
+import { type AppStore, NO_ERRORS, noteOf } from '@/features/status'
 // Talking: the push-to-talk (ptt.ts) and the recognizer (recognizer.ts), bound to each other here and nowhere
 // else. The push-to-talk tells the recognizer when an utterance begins, ends or is dropped; the recognizer answers with
 // the text or a failure. Also the rules between them and the store: the phase and its note go to the glasses header,
 // a new recording clears the last error, a model change cancels what is being recorded or transcribed.
 import { t } from '@/shared/i18n'
+
 import { type Outbox, createPtt } from './ptt'
-import { type AppStore, NO_ERRORS, noteOf } from '@/features/status'
 import type { Recognizer } from './recognizer'
 
 export interface TalkDeps {

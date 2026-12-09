@@ -1,27 +1,37 @@
+import { render } from '@solidjs/web'
 // The phone screen: the bar, then the join screen or the room (the feed and the message field), and three sheets
 // (the speech models, the room QR code, the settings). What it shows comes from the app store, and the feed and the
 // speech models from what mountUi() returns; what the user does goes to the app's intents.
 import { createMemo, createSignal } from 'solid-js'
-import { render } from '@solidjs/web'
-import { formatSecret } from '@/features/room'
-import type { AppStore } from '@/features/status'
-import { type PhoneStatus, phoneStatus } from '@/features/status'
-import { createSheet } from '@/shared/ui-kit'
-import { holdTooltips, trackViewport } from '@/shared/ui-kit'
-import { Bar } from './Bar'
+
 import { Feed, type FeedData, type FeedMsg } from '@/features/messages/ui'
-import type { PhotoScan } from '@/features/room'
-import { Join } from '@/features/room/ui'
-import { type JoinFields, createJoinFields } from '@/features/room/ui'
-import { ModelsSheet } from '@/features/speech/ui'
-import { QrSheet, qrImage } from '@/features/room/ui'
-import { type Draft, Say, createDraft } from '@/features/room/ui'
-import { Settings } from './Settings'
-import { NO_SPEECH, type SpeechActions, type SpeechModels, type SpeechView, createSpeechModels } from '@/features/speech/ui'
-import { markLang, worded } from '@/shared/ui-kit'
+import { formatSecret, type PhotoScan, type JoinForm } from '@/features/room'
+import {
+  Join,
+  type JoinFields,
+  createJoinFields,
+  QrSheet,
+  qrImage,
+  type Draft,
+  Say,
+  createDraft,
+} from '@/features/room/ui'
+import {
+  ModelsSheet,
+  NO_SPEECH,
+  type SpeechActions,
+  type SpeechModels,
+  type SpeechView,
+  createSpeechModels,
+} from '@/features/speech/ui'
+import { type PhoneStatus, phoneStatus, type AppStore } from '@/features/status'
 import { select, useStore } from '@/features/status/ui'
+import { createSheet, holdTooltips, trackViewport, markLang, worded } from '@/shared/ui-kit'
+
+import { Bar } from './Bar'
+
 import './styles.css'
-import type { JoinForm } from '@/features/room'
+import { Settings } from './Settings'
 
 /** What the user can ask the app for. */
 export interface Intents {
@@ -61,7 +71,19 @@ export function mountUi(root: HTMLElement, deps: { store: AppStore }): Ui {
   markLang()
   trackViewport()
 
-  render(() => <App store={deps.store} intents={intents()} fields={fields} draft={draft} feed={feed()} speech={speech} />, root)
+  render(
+    () => (
+      <App
+        store={deps.store}
+        intents={intents()}
+        fields={fields}
+        draft={draft}
+        feed={feed()}
+        speech={speech}
+      />
+    ),
+    root,
+  )
 
   return {
     connect: i => setIntents(i),
@@ -120,7 +142,11 @@ function App(props: AppProps) {
         onJoin={(c, form) => props.intents?.join(c, form)}
       />
       <Feed feed={props.feed} hidden={!inRoom()} />
-      <Say draft={props.draft} hidden={!inRoom()} onSay={text => props.intents?.say(text) ?? false} />
+      <Say
+        draft={props.draft}
+        hidden={!inRoom()}
+        onSay={text => props.intents?.say(text) ?? false}
+      />
       <ModelsSheet
         control={sheets.models}
         speech={props.speech.models()}
@@ -128,7 +154,11 @@ function App(props: AppProps) {
         actions={props.intents?.speech ?? NO_SPEECH}
       />
       <QrSheet control={sheets.qr} code={code()} check={checkOf(status())} svg={qrSvg()} />
-      <Settings control={sheets.settings} inRoom={inRoom()} onLeave={() => props.intents?.leave()} />
+      <Settings
+        control={sheets.settings}
+        inRoom={inRoom()}
+        onLeave={() => props.intents?.leave()}
+      />
     </main>
   )
 }

@@ -2,7 +2,9 @@
 // write drawn again (slower each time), and halves the body budget when the glasses refuse a write as too long.
 import { type EvenAppBridge, TextContainerUpgrade } from '@evenrealities/even_hub_sdk'
 import { pxTruncate } from '@evenrealities/pretext'
+
 import { queued } from '@/platform/bridge'
+
 import { BODY, HEAD } from '../model/page'
 import { INNER_W, bytes, cutBytes } from '../model/rows'
 
@@ -49,20 +51,26 @@ async function send(bridge: EvenAppBridge, which: Container, content: string): P
   }
 }
 
+/** The text as one write may carry it: the body by the (shrinking) byte budget, the head by its width and bytes. */
+function fit(which: Container, text: string, bodyLimit: number): string {
+  return which === 'body'
+    ? cutBytes(text, bodyLimit)
+    : cutBytes(pxTruncate(text, INNER_W), HEAD_BYTES)
+}
+
 /** `again(which, delay)`: a write into `which` failed, draw the page again in `delay` ms (with the newest text). */
-export function createWriter(bridge: EvenAppBridge, again: (which: Container, delay: number) => void): Writer {
+export function createWriter(
+  bridge: EvenAppBridge,
+  again: (which: Container, delay: number) => void,
+): Writer {
   // What is queued, not only what is acked: A -> B -> A must not skip the last A.
   const sent: Record<Container, string> = { body: '', head: '' }
   let limit = BODY_BYTES
   let failures = 0 // writes failed in a row (reset by a success): the retry delay grows with it
   let bodyAt = 0
 
-  function fit(which: Container, text: string): string {
-    return which === 'body' ? cutBytes(text, limit) : cutBytes(pxTruncate(text, INNER_W), HEAD_BYTES)
-  }
-
   async function write(which: Container, text: string) {
-    const content = fit(which, text)
+    const content = fit(which, text, limit)
 
     if (content === sent[which]) {
       return

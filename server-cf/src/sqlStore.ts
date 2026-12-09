@@ -30,13 +30,21 @@ export class SqlStore implements RoomStore {
     )
 
     // rooms of the previous version have no `dn` (the day's count at the time of the message)
-    if (!this.sql.exec<{ name: string }>("SELECT name FROM pragma_table_info('ring') WHERE name = 'dn'").toArray().length) {
+    if (
+      !this.sql
+        .exec<{ name: string }>("SELECT name FROM pragma_table_info('ring') WHERE name = 'dn'")
+        .toArray().length
+    ) {
       this.sql.exec('ALTER TABLE ring ADD COLUMN dn INTEGER')
     }
 
     this.sql.exec('CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT)')
     this.migrate()
-    this.last = Number(this.sql.exec<{ m: number | null }>('SELECT MAX(id) AS m FROM ring').one().m ?? 0)
+
+    this.last = Number(
+      this.sql.exec<{ m: number | null }>('SELECT MAX(id) AS m FROM ring').one().m ?? 0,
+    )
+
     // The day's count survives a hibernation wake-up exactly: it rides in the row of every message (no extra write)
     // and in `meta.day` (a wiped room keeps its count there). The larger of the two wins.
     const today = utcDay(Date.now())
@@ -50,7 +58,9 @@ export class SqlStore implements RoomStore {
       }
     }
 
-    const top = this.sql.exec<{ ts: number; dn: number | null }>('SELECT ts, dn FROM ring ORDER BY id DESC LIMIT 1').toArray()[0]
+    const top = this.sql
+      .exec<{ ts: number; dn: number | null }>('SELECT ts, dn FROM ring ORDER BY id DESC LIMIT 1')
+      .toArray()[0]
 
     if (top?.dn && utcDay(top.ts * 1000) === today && top.dn > (this.day === today ? this.n : 0)) {
       ;[this.day, this.n] = [today, top.dn]
@@ -60,7 +70,11 @@ export class SqlStore implements RoomStore {
   }
   /** Rooms of the first version kept history in `msgs` (autoincrement + index): move what history needs, same ids. */
   private migrate() {
-    if (!this.sql.exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'msgs'").toArray().length) {
+    if (
+      !this.sql
+        .exec("SELECT name FROM sqlite_master WHERE type = 'table' AND name = 'msgs'")
+        .toArray().length
+    ) {
       return
     }
 
@@ -94,7 +108,12 @@ export class SqlStore implements RoomStore {
   }
   setMeta(k: string, v: string) {
     this.init()
-    this.sql.exec('INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v', k, v)
+
+    this.sql.exec(
+      'INSERT INTO meta (k, v) VALUES (?, ?) ON CONFLICT(k) DO UPDATE SET v = excluded.v',
+      k,
+      v,
+    )
   }
   epoch(): string {
     let e = this.meta('epoch')
@@ -126,14 +145,21 @@ export class SqlStore implements RoomStore {
     this.init()
 
     return this.sql
-      .exec<Row>('SELECT id, uid, c, ts, cid FROM ring WHERE id > ? ORDER BY id DESC LIMIT ?', lastId, limit)
+      .exec<Row>(
+        'SELECT id, uid, c, ts, cid FROM ring WHERE id > ? ORDER BY id DESC LIMIT ?',
+        lastId,
+        limit,
+      )
       .toArray()
       .reverse()
   }
   hasCid(uid: number, cid: number): boolean {
     this.init()
 
-    return this.sql.exec('SELECT 1 FROM ring WHERE uid = ? AND cid = ? LIMIT 1', uid, cid).toArray().length > 0
+    return (
+      this.sql.exec('SELECT 1 FROM ring WHERE uid = ? AND cid = ? LIMIT 1', uid, cid).toArray()
+        .length > 0
+    )
   }
   dayCount(day: string): number {
     this.init()

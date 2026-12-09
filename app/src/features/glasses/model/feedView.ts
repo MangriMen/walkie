@@ -2,6 +2,7 @@
 // the counts and the header line. Pure: nothing is written or timed here (display.ts decides when, writer.ts writes).
 import type { RelayMsg } from '@/features/messages'
 import type { HeaderLine, HeaderView } from '@/features/status'
+
 import { bytes, rowsOf, withRight } from './rows'
 
 // --- types ---
@@ -105,7 +106,12 @@ export function pageEnd(rows: readonly string[], from: number, limit: number): n
  * The view after the reader hit the edge of the text: `older` (down the rows) or `newer`. null = nothing to flip to.
  * On the live page every swipe is such an event, there is nothing to scroll there.
  */
-export function flip(view: View, dir: 'older' | 'newer', rows: readonly string[], limit: number): View | null {
+export function flip(
+  view: View,
+  dir: 'older' | 'newer',
+  rows: readonly string[],
+  limit: number,
+): View | null {
   if (view.kind === 'hidden') {
     return null
   }
@@ -142,7 +148,12 @@ function newer(view: Exclude<View, Hidden>): View | null {
 }
 
 /** The view after the feed changed: a history page keeps the reader's place, hidden text counts the messages of others. */
-export function afterChange(view: View, change: FeedChange, s: Scene, mine: (m: RelayMsg) => boolean): View {
+export function afterChange(
+  view: View,
+  change: FeedChange,
+  s: Scene,
+  mine: (m: RelayMsg) => boolean,
+): View {
   if (view.kind === 'history') {
     return keepPlace(view, change, s)
   }
@@ -172,7 +183,12 @@ function keepPlace(view: History, change: FeedChange, s: Scene): View {
 }
 
 /** Messages of others that came while the text is hidden: counted, and the header marks them for a while. */
-function countUnread(view: Hidden, change: FeedChange, s: Scene, mine: (m: RelayMsg) => boolean): View {
+function countUnread(
+  view: Hidden,
+  change: FeedChange,
+  s: Scene,
+  mine: (m: RelayMsg) => boolean,
+): View {
   if (change.replaced) {
     return view
   }
@@ -192,7 +208,9 @@ function countUnread(view: Hidden, change: FeedChange, s: Scene, mine: (m: Relay
 export function render(s: Scene, view: View, header: (v: HeaderView) => HeaderLine): Frame {
   const marked = view.kind === 'hidden' && s.alert && s.now < view.alertUntil
   const line = header(headerView(view, s.list, marked))
-  const wakes = [line.wakeIn > 0 ? s.now + line.wakeIn : 0, marked ? view.alertUntil : 0].filter(Boolean)
+  const wakes = [line.wakeIn > 0 ? s.now + line.wakeIn : 0, marked ? view.alertUntil : 0].filter(
+    Boolean,
+  )
 
   return {
     head: withRight(line.left, ...line.right),

@@ -1,6 +1,7 @@
 // Runs sherpa-onnx (single-thread WASM, see ../../../wasm) off the UI thread.
 // create: read the downloaded model files (modelStore) and build the recognizer. recognize: 16 kHz mono 16-bit PCM -> text.
 import createSherpaModule from '@/platform/sherpa/asr.js'
+
 import { getFile, rolesOf, type Kind } from '../api/modelStore'
 
 export type Request =
@@ -54,7 +55,14 @@ async function load(model: { id: string; kind: Kind }, hint: string) {
   const tokens = paths.pop()!
   const lang = m.stringToNewUTF8(hint)
 
-  handle = m._asr_create(KIND[model.kind], paths[0] ?? 0, paths[1] ?? 0, paths[2] ?? 0, tokens, lang)
+  handle = m._asr_create(
+    KIND[model.kind],
+    paths[0] ?? 0,
+    paths[1] ?? 0,
+    paths[2] ?? 0,
+    tokens,
+    lang,
+  )
 
   ;[...paths, tokens, lang].forEach(p => m._free(p))
 

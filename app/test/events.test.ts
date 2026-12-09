@@ -7,7 +7,10 @@ const mem = new Map<string, string>()
 
 Object.assign(globalThis, {
   window: globalThis,
-  localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
+  localStorage: {
+    getItem: (k: string) => mem.get(k) ?? null,
+    setItem: (k: string, v: string) => void mem.set(k, v),
+  },
 })
 
 const { routeGlassesEvents } = await import('../src/features/glasses/model/events')

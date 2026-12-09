@@ -22,6 +22,7 @@
     "unicorn/no-array-reverse": "off",
     "oxc/no-map-spread": "off",
     "unicorn/prefer-array-find": "off",
+    "eslint/no-duplicate-imports": "error",
     "eslint/curly": [
       "error",
       "all"

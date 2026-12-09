@@ -1,8 +1,8 @@
+import type { AppStore } from '@/features/status'
 // The one redraw of the glasses: every change of the store, and of the language or the clock format, asks the glasses
 // display for a redraw (it has its own debounce). The phone screen follows the store by itself (app/ui/useStore.ts).
 // followLanguage() does the same for what is drawn in words on the glasses but kept outside the store.
 import { lang, onI18n } from '@/shared/i18n'
-import type { AppStore } from '@/features/status'
 
 export interface RedrawTargets {
   /** Asks the glasses for a redraw: the display reads the header itself. */

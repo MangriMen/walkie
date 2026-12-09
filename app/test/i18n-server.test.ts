@@ -1,7 +1,8 @@
+import { expect, test } from 'vitest'
 // Every message the relay can show a person must have a translation (`srv.<message>`), and every `srv.` key must be
 // something the relay or the app really says, so a reworded refusal cannot silently fall back to raw English.
 import { CLIENT_MESSAGES } from 'walkie-relay-core/protocol'
-import { expect, test } from 'vitest'
+
 import { serverMessages } from '../src/shared/i18n/i18n'
 
 const APP_SIDE = ['invalid server address'] // said by the app itself, not the relay

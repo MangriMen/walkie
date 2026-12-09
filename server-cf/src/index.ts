@@ -8,7 +8,14 @@
 // Limits protect the free plan (100k Worker requests / day, 100k Durable Object row writes / day): see README.md.
 // Set RELAY_KEY (16+ random characters): without it anyone who finds the address can use the relay. The Node relay
 // refuses to run open on the network without a key; here the existing configuration is kept, so it is up to you.
-import { checkEntry, commaList, ipKey, keyCheck, offeredProtocols, roomParam } from '../../relay-core/src/entry.ts'
+import {
+  checkEntry,
+  commaList,
+  ipKey,
+  keyCheck,
+  offeredProtocols,
+  roomParam,
+} from '../../relay-core/src/entry.ts'
 import { BLOCKED, WINDOW_MS } from '../../relay-core/src/gate.ts'
 import { CLOSE_BUSY } from '../../relay-core/src/protocol.ts'
 import type { Env } from './config.ts'

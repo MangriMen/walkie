@@ -1,9 +1,11 @@
 // The glasses as a device, as far as the store needs them: the page they show and their battery.
 import type { EvenAppBridge } from '@evenrealities/even_hub_sdk'
+
+import { type AppStore, withError } from '@/features/status'
+import { lang, t } from '@/shared/i18n'
+
 import { glassesMenu } from '../model/events'
 import { createPage } from '../model/page'
-import { lang, t } from '@/shared/i18n'
-import { type AppStore, withError } from '@/features/status'
 
 /** What the glasses report about their battery (getDeviceInfo().status, onDeviceStatusChanged). */
 type Power = { batteryLevel?: number; isCharging?: boolean } | null | undefined
@@ -33,7 +35,10 @@ export function followBattery(bridge: EvenAppBridge, store: AppStore): () => voi
       return
     }
 
-    store.set({ battery: Math.max(0, Math.min(100, Math.round(level))), charging: p?.isCharging === true })
+    store.set({
+      battery: Math.max(0, Math.min(100, Math.round(level))),
+      charging: p?.isCharging === true,
+    })
   }
 
   void bridge.getDeviceInfo().then(

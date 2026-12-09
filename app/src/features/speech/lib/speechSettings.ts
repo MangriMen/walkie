@@ -1,11 +1,12 @@
+import { onI18n } from '@/shared/i18n'
+
+import { type Note, createModelFiles } from '../api/modelFiles'
 // Speech settings on the phone: the model sheet. Pick the model, download / cancel / delete models (modelFiles.ts), find
 // more on Hugging Face, and the Whisper language. What is chosen, saved and when the recognizer restarts:
 // speechChoice.ts.
 import { allModels, findModel, addCustom, searchRepos, resolveRepo } from '../api/modelStore'
-import type { SpeechActions, SpeechView } from '../model/speechView'
-import { onI18n } from '@/shared/i18n'
-import { type Note, createModelFiles } from '../api/modelFiles'
 import { type SpeechChoice, createChooser } from '../api/speechChoice'
+import type { SpeechActions, SpeechView } from '../model/speechView'
 
 export { type SpeechChoice, loadSpeechChoice } from '../api/speechChoice'
 

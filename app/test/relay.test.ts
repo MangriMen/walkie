@@ -1,9 +1,10 @@
-// Two clients through the real Node relay: encryption, sender tags, dedupe, wrong secret, old-protocol refusal.
-// Run: bun run test from the repo root. Starts server-node on port 8795 itself.
-import { expect, test } from 'vitest'
 import { spawn } from 'node:child_process'
 import { connect } from 'node:net'
 import { fileURLToPath } from 'node:url'
+
+// Two clients through the real Node relay: encryption, sender tags, dedupe, wrong secret, old-protocol refusal.
+// Run: bun run test from the repo root. Starts server-node on port 8795 itself.
+import { expect, test } from 'vitest'
 
 Object.assign(globalThis, {
   window: globalThis,
@@ -42,10 +43,14 @@ async function waitForPort(port: number, timeoutMs = 10_000) {
 }
 
 test('two clients through the real Node relay', async () => {
-  const srv = spawn('node', [fileURLToPath(new URL('../../server-node/src/main.ts', import.meta.url))], {
-    env: { ...process.env, PORT: '8795', IP_ROOMS_10MIN: '1000', IP_CONNECTS_10MIN: '1000' },
-    stdio: 'ignore',
-  })
+  const srv = spawn(
+    'node',
+    [fileURLToPath(new URL('../../server-node/src/main.ts', import.meta.url))],
+    {
+      env: { ...process.env, PORT: '8795', IP_ROOMS_10MIN: '1000', IP_CONNECTS_10MIN: '1000' },
+      stdio: 'ignore',
+    },
+  )
 
   try {
     await waitForPort(8795)
@@ -78,13 +83,20 @@ test('two clients through the real Node relay', async () => {
     ok(ann.st().connected && ann.members() === 1, 'Ann joins, alone')
     const bob = client(await deriveRoom(secret.toLowerCase().replace(/-/g, ' '), 1000), 22, 'Bob')
     await sleep(500)
-    ok(bob.st().connected && bob.members() === 2, 'Bob joins with the same secret typed differently, sees 2 members')
+
+    ok(
+      bob.st().connected && bob.members() === 2,
+      'Bob joins with the same secret typed differently, sees 2 members',
+    )
 
     ok(ann.r.say('Привет от Ann 👋'), 'say returns true when connected')
     await sleep(300)
 
     ok(
-      bob.got.length === 1 && bob.got[0].text === 'Привет от Ann 👋' && bob.got[0].name === 'Ann' && bob.got[0].uid === 11,
+      bob.got.length === 1 &&
+        bob.got[0].text === 'Привет от Ann 👋' &&
+        bob.got[0].name === 'Ann' &&
+        bob.got[0].uid === 11,
       "Bob reads Ann's message: text, name and real uid come from the ciphertext",
     )
 
@@ -100,7 +112,11 @@ test('two clients through the real Node relay', async () => {
 
     const eve = client(await deriveRoom(generateSecret(), 1000), 33, 'Eve')
     await sleep(500)
-    ok(eve.st().connected && eve.members() === 1 && eve.got.length === 0, 'another secret is another empty room')
+
+    ok(
+      eve.st().connected && eve.members() === 1 && eve.got.length === 0,
+      'another secret is another empty room',
+    )
 
     // the relay stores only ciphertext
     const raw = await new Promise<string[]>(res => {
@@ -112,7 +128,9 @@ test('two clients through the real Node relay', async () => {
     })
 
     ok(
-      raw.length === 4 && raw.every(l => !l.includes('Ann') && !l.includes('Привет')) && raw[1].includes('"c":"'),
+      raw.length === 4 &&
+        raw.every(l => !l.includes('Ann') && !l.includes('Привет')) &&
+        raw[1].includes('"c":"'),
       'what the relay sends a stranger with the room id has no names or text',
     )
 

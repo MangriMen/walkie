@@ -2,7 +2,18 @@
 // Inside a room: the room code in the bar (copy, QR), the status line and the check code (from the store, worded by
 // status/model/status.ts phoneStatus), and the typed message (intents.say, putBack).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { $, NO_INTENTS, button, mount, pressEnter, settle, typeInto, visible, type Ui } from './ui-dom'
+
+import {
+  $,
+  NO_INTENTS,
+  button,
+  mount,
+  pressEnter,
+  settle,
+  typeInto,
+  visible,
+  type Ui,
+} from './ui-dom'
 
 let ui: Ui
 
@@ -126,7 +137,12 @@ describe('the status line', () => {
     expect($('#bar').dataset.kind).toBe('listening') // contract: #bar[data-kind] colours the dot
     expect($('#roomCheck').textContent).toBe('')
 
-    ui.set({ phase: 'idle', roomLabel: 'TTJN', conn: { kind: 'error', text: 'Server unavailable', fatal: false } })
+    ui.set({
+      phase: 'idle',
+      roomLabel: 'TTJN',
+      conn: { kind: 'error', text: 'Server unavailable', fatal: false },
+    })
+
     expect($('[role="status"]').textContent).toBe('Server unavailable')
     expect($('#bar').dataset.kind).toBe('error')
 

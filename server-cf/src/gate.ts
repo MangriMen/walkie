@@ -1,6 +1,7 @@
 // Gate Durable Object: GATE_SHARDS objects, an IP always on the same one; it admits connections and counts the
 // IP's messages in batches (rules: relay-core/src/gate.ts). Day, total, blocks and heavy senders are persisted.
 import { DurableObject } from 'cloudflare:workers'
+
 import type { KeyCheck, Refusal } from '../../relay-core/src/entry.ts'
 import { AdmissionGate, type GateState, gateShard } from '../../relay-core/src/gate.ts'
 import type { Limits } from '../../relay-core/src/limits.ts'
@@ -9,7 +10,8 @@ import { type Env, limitsOf } from './config.ts'
 // Gate objects; an IP always lands on the same one (gateShard), so its counters are exact. Changing this mid-day
 // moves IPs to other shards with fresh counters until midnight UTC.
 export const GATE_SHARDS = 8
-export const gateFor = (env: Env, ip: string) => env.GATE.get(env.GATE.idFromName(`gate-${gateShard(ip, GATE_SHARDS)}`))
+export const gateFor = (env: Env, ip: string) =>
+  env.GATE.get(env.GATE.idFromName(`gate-${gateShard(ip, GATE_SHARDS)}`))
 
 export class Gate extends DurableObject<Env> {
   private gate = new AdmissionGate()
@@ -26,7 +28,11 @@ export class Gate extends DurableObject<Env> {
   }
 
   /** null refusal = let in; `left` = the IP's message budget for today (wrong keys are counted here too). */
-  async admit(ip: string, room: string, key: KeyCheck): Promise<{ refusal: Refusal | null; left: number }> {
+  async admit(
+    ip: string,
+    room: string,
+    key: KeyCheck,
+  ): Promise<{ refusal: Refusal | null; left: number }> {
     const now = await this.load()
     const refusal = this.gate.admit(ip, room, now, this.limits, key)
     const left = refusal ? 0 : this.gate.msgsLeft(ip, now, this.limits, key)

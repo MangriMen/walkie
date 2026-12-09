@@ -141,8 +141,10 @@ export const RU: Record<Key, string> = {
   'srv.slow down': 'слишком часто, помедленнее',
   'srv.message too long': 'сообщение слишком длинное',
   'srv.origin not allowed': 'этой странице нельзя пользоваться сервером',
-  'srv.relay is full for today, try again tomorrow': 'сервер на сегодня заполнен, попробуйте завтра',
-  'srv.too many connections, wait a few minutes': 'слишком много подключений, подождите несколько минут',
+  'srv.relay is full for today, try again tomorrow':
+    'сервер на сегодня заполнен, попробуйте завтра',
+  'srv.too many connections, wait a few minutes':
+    'слишком много подключений, подождите несколько минут',
   'srv.too many rooms, wait a few minutes': 'слишком много комнат, подождите несколько минут',
   'srv.too many open connections': 'слишком много открытых подключений с вашего адреса',
   'srv.bad room code': 'неверный код комнаты',

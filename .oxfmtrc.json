@@ -1,6 +1,7 @@
 {
   "$schema": "./node_modules/oxfmt/configuration_schema.json",
-  "printWidth": 130,
+  "printWidth": 100,
+  "sortImports": { "internalPattern": ["@/"], "newlinesBetween": true },
   "semi": false,
   "singleQuote": true,
   "trailingComma": "all",

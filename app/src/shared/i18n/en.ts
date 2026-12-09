@@ -8,7 +8,8 @@ export const EN = {
   newRoom: 'New room',
   advanced: 'Advanced',
   logTitle: 'Log',
-  logHint: 'The last lines of what the app did, for a bug report. It can contain your messages. Nothing is sent by itself.',
+  logHint:
+    'The last lines of what the app did, for a bug report. It can contain your messages. Nothing is sent by itself.',
   copy: 'Copy',
   qrAria: 'QR code of the room secret',
   qrTitle: 'Room',
@@ -131,7 +132,8 @@ export const EN = {
   badServer: 'Invalid server address',
   badKey: 'Access key: up to 64 Latin letters, digits or . _ ~ -',
   noCrypto: 'Could not set up encryption on this device',
-  secretShort: 'The secret is too short: at least 12 letters or digits, not counting dashes and spaces',
+  secretShort:
+    'The secret is too short: at least 12 letters or digits, not counting dashes and spaces',
   cannotRejoin: 'Could not rejoin {code}: {err}',
   retrying: '{err}, retrying…',
   offlineRetrying: 'offline, retrying…',
@@ -148,7 +150,8 @@ export const EN = {
   'srv.slow down': 'slow down',
   'srv.message too long': 'message too long',
   'srv.origin not allowed': 'this page is not allowed to use the server',
-  'srv.relay is full for today, try again tomorrow': 'the server is full for today, try again tomorrow',
+  'srv.relay is full for today, try again tomorrow':
+    'the server is full for today, try again tomorrow',
   'srv.too many connections, wait a few minutes': 'too many connections, wait a few minutes',
   'srv.too many rooms, wait a few minutes': 'too many rooms, wait a few minutes',
   'srv.too many open connections': 'too many open connections from your address',

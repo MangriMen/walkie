@@ -3,15 +3,17 @@
 // connected, the room's relay is closed by the next join or Leave, and a closed relay reports nothing more. The room
 // on screen (the store, the feed, the forms): room.ts.
 import type { EvenAppBridge } from '@evenrealities/even_hub_sdk'
+
+import { type AppStore, type Msg, limitNow } from '@/features/status'
 import { queued } from '@/platform/bridge'
-import { type RoomKeys, cryptoInfo, deriveRoom } from '../model/crypto'
-import { type RelayClient, type RelayEvents, relayUrl, startRelay } from '../api/relay'
 import { t, tr } from '@/shared/i18n'
 import { abortable, fallbackUid } from '@/shared/utils'
-import { type AppStore, type Msg, limitNow } from '@/features/status'
-import { linkPatch } from './roomEvents'
+
+import { type RelayClient, type RelayEvents, relayUrl, startRelay } from '../api/relay'
 import type { RoomStorage } from '../api/roomStorage'
+import { type RoomKeys, cryptoInfo, deriveRoom } from '../model/crypto'
 import type { JoinForm } from '../model/roomForm'
+import { linkPatch } from './roomEvents'
 
 /** One join: the room and how it was started. */
 export interface Joining {
@@ -48,7 +50,9 @@ export function createRoomLink({ bridge, store, storage, events, failed }: RoomL
     const ctl = new AbortController()
     waiting = ctl
 
-    const ready = await prepare(bridge, store, j.code, ctl.signal).catch(err => keysFailed(err, ctl.signal))
+    const ready = await prepare(bridge, store, j.code, ctl.signal).catch(err =>
+      keysFailed(err, ctl.signal),
+    )
 
     if (!ready) {
       return
@@ -122,7 +126,12 @@ export function createRoomLink({ bridge, store, storage, events, failed }: RoomL
  * info is asked meanwhile, it does not depend on the keys. The room's check code and our id go into the store as soon
  * as they are known. Rejects when aborted.
  */
-async function prepare(bridge: EvenAppBridge, store: AppStore, code: string, signal: AbortSignal): Promise<Ready> {
+async function prepare(
+  bridge: EvenAppBridge,
+  store: AppStore,
+  code: string,
+  signal: AbortSignal,
+): Promise<Ready> {
   const user = whoAmI(bridge)
   const keys = await abortable(deriveRoom(code), signal)
   store.set({ roomLabel: keys.check, crypto: cryptoInfo() })
