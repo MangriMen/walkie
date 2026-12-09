@@ -185,7 +185,7 @@ function ScanConfirm(props: { code: string; onYes(code: string): void; onNo(): v
         </p>
         <div>
           <Button onClick={() => props.onYes(props.code)}>{t('scanJoin')}</Button>
-          <Button class="plain" onClick={props.onNo}>
+          <Button variant="ghost" onClick={props.onNo}>
             {t('cancel')}
           </Button>
         </div>
