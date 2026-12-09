@@ -19,3 +19,5 @@ export {
   IconTrash,
 } from './icons'
 export { markLang, t, worded } from './text'
+export { applyTheme, getThemePref, setThemePref } from './theme'
+export type { ThemePref } from './theme'

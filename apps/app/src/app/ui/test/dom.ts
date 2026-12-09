@@ -53,7 +53,12 @@ export const redraw = () => flushNow()
  * without them nothing is connected.
  */
 export async function mount(
-  opts: { uiLang?: 'en' | 'ru'; hiddenAlert?: '0' | '1'; intents?: Partial<Intents> } = {},
+  opts: {
+    uiLang?: 'en' | 'ru'
+    hiddenAlert?: '0' | '1'
+    theme?: 'light' | 'dark'
+    intents?: Partial<Intents>
+  } = {},
 ): Promise<Ui> {
   vi.resetModules()
   freshPage(opts)
@@ -73,8 +78,13 @@ export async function mount(
 }
 
 /** An empty page and storage, with the saved preferences asked for. */
-function freshPage(opts: { uiLang?: string; hiddenAlert?: string }) {
+function freshPage(opts: { uiLang?: string; hiddenAlert?: string; theme?: string }) {
   localStorage.clear()
+  delete document.documentElement.dataset.theme
+
+  if (opts.theme) {
+    localStorage.setItem('theme', opts.theme)
+  }
 
   if (opts.uiLang) {
     localStorage.setItem('uiLang', opts.uiLang)

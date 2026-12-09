@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The settings sheet: opening and closing, the language, the clock, the mark for new hidden messages, the log.
+// The settings sheet: opening and closing, the language, the theme, the clock, the mark for new hidden messages, the log.
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 
 import { $, button, mount, radio, settle, visible, type Ui } from './dom'
@@ -137,6 +137,33 @@ describe('language', () => {
     expect($('#hint').textContent).toBe('Invalid server address')
     ui.set({ joinNotice: '' })
     expect($('#hint').textContent).toMatch(/^Сообщения зашифрованы/)
+  })
+})
+
+describe('theme', () => {
+  const marked = () => document.documentElement.dataset.theme
+
+  it('System at first: the page is not marked, the phone decides', () => {
+    expect(checked(radio('Theme', 'System'))).toBe('true')
+    expect(marked()).toBeUndefined()
+  })
+
+  it('Light and Dark mark the page and are saved; System clears the mark', () => {
+    radio('Theme', 'Dark').click()
+    expect(checked(radio('Theme', 'Dark'))).toBe('true')
+    expect(marked()).toBe('dark')
+    expect(localStorage.getItem('theme')).toBe('dark')
+    radio('Theme', 'Light').click()
+    expect(marked()).toBe('light')
+    radio('Theme', 'System').click()
+    expect(marked()).toBeUndefined()
+    expect(localStorage.getItem('theme')).toBe('system')
+  })
+
+  it('a saved choice is used from the start', async () => {
+    ui = await mount({ theme: 'light' })
+    expect(checked(radio('Theme', 'Light'))).toBe('true')
+    expect(marked()).toBe('light')
   })
 })
 

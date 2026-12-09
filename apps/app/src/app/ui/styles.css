@@ -1,47 +1,35 @@
 /* The phone page. Even Hub phone-side tokens (design-guidelines): dark palette, yellow accent, 4/8 px grid.
-   The light theme follows the phone (prefers-color-scheme): the block below only swaps the colour tokens.
+   Every colour token is light-dark(light, dark). Which one applies is `color-scheme`: both = the phone decides
+   (prefers-color-scheme); the Settings choice forces one with data-theme on <html> (ui-kit/theme.ts).
    --accent is a fill (the text on it is --on-accent); --accent-ink is the yellow as a line or a text: it stays readable on white. */
 :root {
   color-scheme: dark light;
   interpolate-size: allow-keywords;
-  --bg: #111111;
-  --surface: #1a1a1a;
-  --field: rgba(255, 255, 255, 0.08);
-  --line: rgba(255, 255, 255, 0.12);
-  --text: #ffffff;
-  --dim: #9a9a9a;
-  --accent: #fef991;
-  --accent-ink: #fef991;
+  --bg: light-dark(#ffffff, #111111);
+  --surface: light-dark(#f2f2f2, #1a1a1a);
+  --field: light-dark(rgba(0, 0, 0, 0.06), rgba(255, 255, 255, 0.08));
+  --line: light-dark(rgba(0, 0, 0, 0.12), rgba(255, 255, 255, 0.12));
+  --text: light-dark(#111111, #ffffff);
+  --dim: light-dark(#666666, #9a9a9a);
+  --accent: light-dark(#f7ec6a, #fef991);
+  --accent-ink: light-dark(#8a7600, #fef991);
   --on-accent: #232323;
-  --red: #ff453a;
-  --red-bg: rgba(255, 69, 58, 0.14);
-  --field-2: rgba(255, 255, 255, 0.12);
-  --field-focus: rgba(255, 255, 255, 0.14);
-  --field-press: rgba(255, 255, 255, 0.16);
-  --mine: rgba(254, 249, 145, 0.14);
+  --red: light-dark(#d70015, #ff453a);
+  --red-bg: light-dark(rgba(215, 0, 21, 0.1), rgba(255, 69, 58, 0.14));
+  --field-2: light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.12));
+  --field-focus: light-dark(rgba(0, 0, 0, 0.1), rgba(255, 255, 255, 0.14));
+  --field-press: light-dark(rgba(0, 0, 0, 0.12), rgba(255, 255, 255, 0.16));
+  --mine: light-dark(rgba(247, 236, 106, 0.45), rgba(254, 249, 145, 0.14));
   --mono: ui-monospace, 'SF Mono', Menlo, 'Roboto Mono', monospace;
   --r: 12px;
   --h: 48px;
   --h-sm: 48px;
 }
-@media (prefers-color-scheme: light) {
-  :root {
-    color-scheme: light;
-    --bg: #ffffff;
-    --surface: #f2f2f2;
-    --field: rgba(0, 0, 0, 0.06);
-    --line: rgba(0, 0, 0, 0.12);
-    --text: #111111;
-    --dim: #666666;
-    --accent: #f7ec6a;
-    --accent-ink: #8a7600;
-    --red: #d70015;
-    --red-bg: rgba(215, 0, 21, 0.1);
-    --field-2: rgba(0, 0, 0, 0.1);
-    --field-focus: rgba(0, 0, 0, 0.1);
-    --field-press: rgba(0, 0, 0, 0.12);
-    --mine: rgba(247, 236, 106, 0.45);
-  }
+:root[data-theme='light'] {
+  color-scheme: light;
+}
+:root[data-theme='dark'] {
+  color-scheme: dark;
 }
 * {
   box-sizing: border-box;

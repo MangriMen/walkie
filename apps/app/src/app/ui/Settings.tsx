@@ -1,4 +1,4 @@
-// The settings sheet: the language, the time format, the mark for new messages while the text is hidden, the log,
+// The settings sheet: the language, the theme, the time format, the mark for new messages while the text is hidden, the log,
 // and Leave room (in a room only).
 import { createSignal } from 'solid-js'
 
@@ -18,7 +18,10 @@ import {
   Seg,
   Sheet,
   type SheetControl,
+  type ThemePref,
   copyText,
+  getThemePref,
+  setThemePref,
   t,
   worded,
 } from '@/shared/ui-kit'
@@ -48,6 +51,7 @@ export function Settings(props: { control: SheetControl; inRoom: boolean; onLeav
         ]}
         onPick={setLangPref}
       />
+      <ThemeSeg />
       <Seg<ClockPref>
         label={t('clock')}
         value={worded(getClockPref)}
@@ -72,6 +76,28 @@ export function Settings(props: { control: SheetControl; inRoom: boolean; onLeav
         {t('leaveRoom')}
       </Button>
     </Sheet>
+  )
+}
+
+function ThemeSeg() {
+  const [theme, setTheme] = createSignal(getThemePref())
+
+  function pick(p: ThemePref) {
+    setThemePref(p)
+    setTheme(p)
+  }
+
+  return (
+    <Seg<ThemePref>
+      label={t('theme')}
+      value={theme()}
+      options={[
+        { value: 'system', label: t('themeSystem') },
+        { value: 'light', label: t('themeLight') },
+        { value: 'dark', label: t('themeDark') },
+      ]}
+      onPick={pick}
+    />
   )
 }
 

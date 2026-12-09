@@ -43,7 +43,7 @@ Rules (checked by `architecture.test.ts`):
 
 ## The phone screen (`app/ui/` and `features/<name>/ui/`)
 
-Solid 2 (`solid-js`, `@solidjs/web`, `@solidjs/vite-plugin`), no UI library: small components on plain CSS with the Even Hub phone tokens (dark palette, yellow accent, 4/8 px grid).
+Solid 2 (`solid-js`, `@solidjs/web`, `@solidjs/vite-plugin`), no UI library: small components on plain CSS with the Even Hub phone tokens (dark and light palettes as `light-dark()` tokens, yellow accent, 4/8 px grid). The theme follows the phone; Settings can force one (`shared/ui-kit/theme.ts`, `data-theme` on `<html>`).
 
 ```
 app/ui/

@@ -26,7 +26,14 @@ import {
 } from '@/features/speech/ui'
 import { type PhoneStatus, phoneStatus, type AppStore } from '@/features/status'
 import { select, useStore } from '@/features/status/ui'
-import { createSheet, holdTooltips, trackViewport, markLang, worded } from '@/shared/ui-kit'
+import {
+  applyTheme,
+  createSheet,
+  holdTooltips,
+  trackViewport,
+  markLang,
+  worded,
+} from '@/shared/ui-kit'
 
 import { Bar } from './Bar'
 
@@ -69,6 +76,7 @@ export function mountUi(root: HTMLElement, deps: { store: AppStore }): Ui {
   const draft = createDraft()
 
   markLang()
+  applyTheme()
   trackViewport()
 
   render(
