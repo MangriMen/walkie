@@ -2,9 +2,9 @@
 // first. Not on the phone: Download. Downloading: the MB so far, a bar, and Cancel.
 import { Show, createSignal } from 'solid-js'
 import { hasKey } from '../../shared/i18n'
-import { type SpeechRow, speechHandler } from '../channels'
 import { Progress } from '../components/Progress'
 import { IconTrash } from '../components/icons'
+import type { SpeechActions, SpeechRow } from '../speech'
 import { t } from '../text'
 
 const BIG_MODEL = 150e6 // bytes: worth a word about the memory it takes
@@ -28,8 +28,15 @@ function noteOf(r: SpeechRow) {
 /** Under the title: the download so far (fraction 0..1), or the model's note. */
 const rowNote = (r: SpeechRow, fraction: number | null) => (fraction === null ? noteOf(r) : progressText(fraction, r.bytes))
 
-/** live: a newer download fraction than the row's own (setProgress). */
-export function ModelRow(props: { row: SpeechRow; active: boolean; live: number | undefined }) {
+interface RowProps {
+  row: SpeechRow
+  active: boolean
+  /** A newer download fraction than the row's own (Ui.speech.progress). */
+  live: number | undefined
+  actions: SpeechActions
+}
+
+export function ModelRow(props: RowProps) {
   const fraction = () => (props.row.progress === null ? null : (props.live ?? props.row.progress))
   const note = () => rowNote(props.row, fraction())
 
@@ -48,13 +55,13 @@ export function ModelRow(props: { row: SpeechRow; active: boolean; live: number 
           class="model-pick"
           role="radio"
           aria-checked={props.active ? 'true' : 'false'}
-          onClick={() => speechHandler().select(props.row.id)}
+          onClick={() => props.actions.select(props.row.id)}
         >
           <ModelText title={props.row.title} note={note()} />
         </button>
       </Show>
       <div class="model-side">
-        <Side row={props.row} active={props.active} downloading={fraction() !== null} />
+        <Side row={props.row} active={props.active} downloading={fraction() !== null} actions={props.actions} />
       </div>
       <Show when={fraction() !== null}>
         <Progress value={fraction() ?? 0} />
@@ -75,17 +82,17 @@ function ModelText(props: { title: string; note: string }) {
   )
 }
 
-function Side(props: { row: SpeechRow; active: boolean; downloading: boolean }) {
+function Side(props: { row: SpeechRow; active: boolean; downloading: boolean; actions: SpeechActions }) {
   const id = () => props.row.id
 
   return (
-    <Show when={!props.downloading} fallback={<SmallButton label={t('cancel')} onClick={() => speechHandler().cancel(id())} />}>
+    <Show when={!props.downloading} fallback={<SmallButton label={t('cancel')} onClick={() => props.actions.cancel(id())} />}>
       <Show
         when={props.row.installed}
-        fallback={<SmallButton label={t('download')} onClick={() => speechHandler().download(id())} />}
+        fallback={<SmallButton label={t('download')} onClick={() => props.actions.download(id())} />}
       >
         <span class={['model-state', { ok: props.active }]}>{props.active ? t('inUse') : t('ready')}</span>
-        <DeleteButton title={props.row.title} onDelete={() => speechHandler().remove(id())} />
+        <DeleteButton title={props.row.title} onDelete={() => props.actions.remove(id())} />
       </Show>
     </Show>
   )

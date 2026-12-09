@@ -13,7 +13,7 @@ import {
   resolveRepo,
   type ModelInfo,
 } from '../asr/modelStore'
-import { setProgress, setSpeech, setSpeechHandler } from '../ui'
+import type { SpeechActions, SpeechView } from '../ui'
 import { errText, load, save } from '../shared/util'
 import { t, onI18n } from '../shared/i18n'
 
@@ -34,6 +34,8 @@ export interface SpeechSettingsDeps {
    * store the recognizer writes.
    */
   restart(): void
+  /** The model sheet on the phone (ui.speech). */
+  view: SpeechView
 }
 
 /** The choice saved on the phone. Read before the bridge connects, so the model can start loading early. */
@@ -41,9 +43,12 @@ export function loadSpeechChoice(): SpeechChoice {
   return { model: findModel(load('model')) ?? null, whisperLang: load('whisperLang') ?? '' }
 }
 
-/** Wires the settings sheet (ui/models.ts) and finds out which models are already on the phone. */
+/**
+ * Finds out which models are already on the phone and keeps the model sheet (ui.speech) up to date; returns what the
+ * sheet asks for (main.ts connects it as the speech intents).
+ */
 // oxlint-disable-next-line eslint/max-lines-per-function -- a factory: its state and short inner functions live in one closure
-export function createSpeechSettings({ choice, restart }: SpeechSettingsDeps): void {
+export function createSpeechSettings({ choice, restart, view }: SpeechSettingsDeps): SpeechActions {
   const installed = new Set<string>()
   const progress = new Map<string, number>() // 0..1 while downloading
   const aborts = new Map<string, AbortController>()
@@ -52,7 +57,7 @@ export function createSpeechSettings({ choice, restart }: SpeechSettingsDeps): v
   // --- the sheet ---
 
   function show() {
-    setSpeech(
+    view.show(
       allModels().map(m => ({ ...m, installed: installed.has(m.id), progress: progress.get(m.id) ?? null })),
       choice.model?.id ?? null,
       typeof note === 'function' ? note() : note,
@@ -63,7 +68,7 @@ export function createSpeechSettings({ choice, restart }: SpeechSettingsDeps): v
   /** Per chunk only the row's bar and text change; the list is rebuilt when the download ends. */
   function showProgress(id: string, fraction: number) {
     progress.set(id, fraction)
-    setProgress(id, fraction)
+    view.progress(id, fraction)
   }
 
   // --- the choice ---
@@ -224,7 +229,8 @@ export function createSpeechSettings({ choice, restart }: SpeechSettingsDeps): v
     show()
   }
 
-  setSpeechHandler({ pick, select, setLang, search, add, remove, cancel, download })
   onI18n(show)
   findInstalled().then(settle, settle)
+
+  return { pick, select, setLang, search, add, remove, cancel, download }
 }

@@ -38,7 +38,7 @@ const teardown = createTeardown()
 
 const bridge = await waitForEvenAppBridge()
 const menuLang = await openPage(bridge, store)
-const messages = createMessages(() => store.get().myUid)
+const messages = createMessages({ myUid: () => store.get().myUid, show: ui.showFeed })
 const display = createDisplay(bridge, view => glassesHeader(store.get(), Date.now(), view), messages, {
   mine: m => m.uid === store.get().myUid,
   alert: getAlertPref,
@@ -53,11 +53,11 @@ const room = createRoom({
   messages,
   ptt: talk.ptt, // the room stops the push-to-talk when it closes
   display,
-  view: { show() {}, fill: ui.fillForm, putBack: ui.putBack }, // the screen follows store.room by itself
+  view: { fill: ui.fillForm, putBack: ui.putBack }, // the screen follows store.room by itself
 })
 // The one link back: transcripts go to the room, which needs the push-to-talk above, so it is handed in now.
 talk.sendTo(room)
-createSpeechSettings({ choice, restart: talk.restartRecognizer })
+const speech = createSpeechSettings({ choice, restart: talk.restartRecognizer, view: ui.speech })
 
 // --- what follows the store, the language and the glasses ---
 
@@ -75,6 +75,7 @@ ui.connect({
   leave: room.leave,
   say: text => room.say(text, true), // typing instead of talking; offline: false, the text stays in the field
   scan: photoScans(bridge),
+  speech, // the speech model sheet
 })
 
 void room.restore()

@@ -3,7 +3,7 @@
 import { For, createSignal } from 'solid-js'
 import { parseRepo } from '../../asr/modelStore'
 import { errText } from '../../shared/util'
-import { speechHandler } from '../channels'
+import type { SpeechActions } from '../speech'
 import { t } from '../text'
 
 interface Found {
@@ -19,7 +19,10 @@ interface Note {
 
 type Say = (text: () => string, err?: boolean) => void
 
-export function FindModels() {
+/** What finding models asks the app for. */
+type Finder = Pick<SpeechActions, 'search' | 'add'>
+
+export function FindModels(props: { actions: Finder }) {
   const [query, setQuery] = createSignal('')
   const [found, setFound] = createSignal<Found[]>([])
   const [note, setNote] = createSignal<Note>({ text: () => t('findNote'), err: false })
@@ -40,7 +43,7 @@ export function FindModels() {
     say(() => t('searching'))
 
     try {
-      setFound(await lookUp(q, say))
+      setFound(await lookUp(q, say, props.actions))
     } catch (err) {
       say(() => errText(err), true)
     }
@@ -69,7 +72,7 @@ export function FindModels() {
         </button>
       </div>
       <div id="findRows">
-        <For each={found()}>{f => <FoundRow found={f} onError={text => say(text, true)} />}</For>
+        <For each={found()}>{f => <FoundRow found={f} add={props.actions.add} onError={text => say(text, true)} />}</For>
       </div>
       <p id="findNote" class={['hint', { err: note().err }]}>
         {note().text()}
@@ -79,7 +82,7 @@ export function FindModels() {
 }
 
 /** A name is searched; "owner/name" or a link adds that repo directly. Returns the repos found (none after an add). */
-async function lookUp(q: string, say: Say): Promise<Found[]> {
+async function lookUp(q: string, say: Say, actions: Finder): Promise<Found[]> {
   const isLink = q.includes('/')
   const repo = isLink ? parseRepo(q) : null
 
@@ -90,13 +93,13 @@ async function lookUp(q: string, say: Say): Promise<Found[]> {
   }
 
   if (repo) {
-    await speechHandler().add(repo)
+    await actions.add(repo)
     say(() => t('addedSee'))
 
     return []
   }
 
-  const list = await speechHandler().search(q)
+  const list = await actions.search(q)
   say(() => (list.length ? '' : t('nothingFound')))
 
   return list
@@ -105,7 +108,7 @@ async function lookUp(q: string, say: Say): Promise<Found[]> {
 type AddState = 'add' | 'adding' | 'added'
 
 /** A repo found, with Add (Added once it is in the list; "…" while it is being added). */
-function FoundRow(props: { found: Found; onError(text: () => string): void }) {
+function FoundRow(props: { found: Found; add: Finder['add']; onError(text: () => string): void }) {
   const [state, setState] = createSignal<AddState>(() => (props.found.added ? 'added' : 'add'))
   const label = { add: () => t('add'), adding: () => '…', added: () => t('added') }
 
@@ -114,7 +117,7 @@ function FoundRow(props: { found: Found; onError(text: () => string): void }) {
     setState('adding')
 
     try {
-      await speechHandler().add(repo)
+      await props.add(repo)
       setState('added')
     } catch (err) {
       setState('add')

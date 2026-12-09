@@ -2,11 +2,25 @@
 // within two minutes. Stays at the bottom while the reader is at the bottom.
 import { For, Show, createEffect, createMemo } from 'solid-js'
 import { clockText } from '../../shared/i18n'
-import { type Feed as FeedData, type FeedMsg, feed } from '../channels'
 import { t, worded } from '../text'
 
 const SAME_AUTHOR_S = 120 // seconds between two messages of one author that share the author line
 const BOTTOM_PX = 40 // this close to the bottom counts as at the bottom
+
+export interface FeedMsg {
+  uid: number
+  name: string
+  text: string
+  /** Unix seconds. */
+  ts: number
+}
+
+/** The messages of the room, oldest first (Ui.showFeed). */
+export interface FeedData {
+  msgs: readonly FeedMsg[]
+  /** Our own user id: our messages are drawn as ours. */
+  myUid: number
+}
 
 interface Row {
   msg: FeedMsg
@@ -24,8 +38,8 @@ function rowsOf({ msgs, myUid }: FeedData): Row[] {
   })
 }
 
-export function Feed(props: { hidden: boolean }) {
-  const rows = createMemo(() => rowsOf(feed()))
+export function Feed(props: { feed: FeedData; hidden: boolean }) {
+  const rows = createMemo(() => rowsOf(props.feed))
   let box!: HTMLElement
   let atBottom = true
 

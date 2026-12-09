@@ -1,6 +1,6 @@
 // The speech settings as a factory: the choice is read from the phone's storage, changed by the sheet, and every change
-// of the model in use asks for a restart. The sheet (ui) and the model files (modelStore) are fakes. Run: bun run test
-// from the repo root.
+// of the model in use asks for a restart. The sheet (the view handed in) and the model files (modelStore) are fakes.
+// Run: bun run test from the repo root.
 import { beforeEach, expect, test, vi } from 'vitest'
 
 const mem = new Map<string, string>()
@@ -10,15 +10,14 @@ Object.assign(globalThis, {
   localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
 })
 
-type Handler = Record<'pick' | 'select' | 'setLang' | 'remove', (arg: string) => unknown>
-let handler!: Handler
+let handler!: import('../src/ui').SpeechActions // what the sheet asks for: the last rig's
 const shown: (string | null)[] = [] // the active model id of every redraw of the sheet
 
-vi.doMock('../src/ui', () => ({
-  setSpeech: (_rows: unknown, active: string | null) => void shown.push(active),
-  setProgress() {},
-  setSpeechHandler: (h: Handler) => void (handler = h),
-}))
+/** The sheet as main.ts hands it in (ui.speech). */
+const view: import('../src/ui').SpeechView = {
+  show: (_rows, active) => void shown.push(active),
+  progress() {},
+}
 
 const RU = { id: 'ru', kind: 'transducer', lang: 'ru', repo: 'x/ru' }
 const WHISPER = { id: 'wh', kind: 'whisper', lang: 'multi', repo: 'x/wh' }
@@ -46,7 +45,7 @@ const flush = () => new Promise(r => setTimeout(r, 0))
 function rig() {
   const choice = loadSpeechChoice()
   let restarts = 0
-  createSpeechSettings({ choice, restart: () => void restarts++ })
+  handler = createSpeechSettings({ choice, restart: () => void restarts++, view })
 
   return { choice, restarts: () => restarts }
 }

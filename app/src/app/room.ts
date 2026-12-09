@@ -21,8 +21,6 @@ import { type SavedRoom, createRoomStorage } from './roomStorage'
 
 /** What the room shows on the phone besides the store (main.ts hands in the ui functions). */
 export interface RoomView {
-  /** The room screen for `code`, or the join screen (''). */
-  show(code: string): void
   /** Fills in the saved server and key (a field the user is already typing in is kept); returns the form as it is now. */
   fill(saved: JoinForm): JoinForm
   /** Puts a refused typed message back into the field (unless something new was typed meanwhile). */
@@ -82,7 +80,6 @@ export function createRoom({ bridge, store, messages, ptt, display, view }: Room
     quit()
     touched = true
     store.set({ room: code, roomLabel: '…', members: 0, joinNotice: notice, limit: '', roomLeft: -1, roomCap: 0 })
-    view.show(code)
   }
 
   /** Back to the join screen; `notice` says why when it was not a tap on Leave. */

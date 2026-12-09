@@ -1,5 +1,5 @@
 // @vitest-environment happy-dom
-// The message feed on the phone (setFeed): what is shown, in which order, whose messages are whose.
+// The message feed on the phone (ui.showFeed): what is shown, in which order, whose messages are whose.
 import { beforeEach, describe, expect, it } from 'vitest'
 import { $, mount, type Ui } from './ui-dom'
 
@@ -18,15 +18,15 @@ const items = () => [...$('#feed').querySelectorAll<HTMLElement>('.msg')]
 const author = (m: HTMLElement) => m.querySelector('.who span')?.textContent ?? null
 const textOf = (m: HTMLElement) => m.querySelector('.txt')!.textContent
 
-describe('setFeed', () => {
+describe('showFeed', () => {
   it('an empty room says there are no messages yet', () => {
-    ui.setFeed([], ME)
+    ui.showFeed([], ME)
     expect(items()).toHaveLength(0)
     expect($('#feed').textContent).toBe('No messages yet.\nTap the glasses to talk.')
   })
 
   it('shows the messages in the given order, the user own as "You", the others by name, each with its time', () => {
-    ui.setFeed(
+    ui.showFeed(
       [
         { uid: 1, name: 'Anna', text: 'first', ts: T0 },
         { uid: ME, name: 'Me', text: 'second', ts: T0 + 600 },
@@ -48,7 +48,7 @@ describe('setFeed', () => {
   })
 
   it('the author line is left out for the same author within two minutes', () => {
-    ui.setFeed(
+    ui.showFeed(
       [
         { uid: 1, name: 'Anna', text: 'a1', ts: T0 },
         { uid: 1, name: 'Anna', text: 'a2', ts: T0 + 30 },
@@ -64,15 +64,15 @@ describe('setFeed', () => {
   })
 
   it('a new call replaces the feed', () => {
-    ui.setFeed([{ uid: 1, name: 'Anna', text: 'old', ts: T0 }], ME)
-    ui.setFeed([{ uid: 2, name: 'Boris', text: 'new', ts: T0 + 1 }], ME)
+    ui.showFeed([{ uid: 1, name: 'Anna', text: 'old', ts: T0 }], ME)
+    ui.showFeed([{ uid: 2, name: 'Boris', text: 'new', ts: T0 + 1 }], ME)
     expect(items().map(textOf)).toEqual(['new'])
-    ui.setFeed([], ME)
+    ui.showFeed([], ME)
     expect(items()).toHaveLength(0)
   })
 
   it('message text and names are text, never markup', () => {
-    ui.setFeed([{ uid: 1, name: '<i>x</i>', text: '<img src=x onerror=alert(1)><b>bold</b>', ts: T0 }], ME)
+    ui.showFeed([{ uid: 1, name: '<i>x</i>', text: '<img src=x onerror=alert(1)><b>bold</b>', ts: T0 }], ME)
     const [m] = items()
     expect(textOf(m)).toBe('<img src=x onerror=alert(1)><b>bold</b>')
     expect(author(m)).toBe('<i>x</i>')
@@ -81,9 +81,9 @@ describe('setFeed', () => {
 
   it('the words follow the language', async () => {
     ui = await mount({ uiLang: 'ru' })
-    ui.setFeed([], ME)
+    ui.showFeed([], ME)
     expect($('#feed').textContent).toBe('Сообщений пока нет.\nКоснитесь очков и говорите.')
-    ui.setFeed([{ uid: ME, name: 'Me', text: 'x', ts: T0 }], ME)
+    ui.showFeed([{ uid: ME, name: 'Me', text: 'x', ts: T0 }], ME)
     expect(author(items()[0])).toBe('Вы')
   })
 })

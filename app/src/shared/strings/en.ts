@@ -61,7 +61,7 @@ export const EN = {
   deleteLabel: 'Delete {title}',
   lotsRam: 'uses lots of RAM',
   mb: 'MB',
-  downloading: 'Downloading {a} of {b} {mb}',
+  downloading: 'Downloading {a} of {b}\u00a0{mb}', // a no-break space: the number keeps its unit
   manyLangs: 'Many languages',
   secShort: 's',
   chooseChip: 'Choose',

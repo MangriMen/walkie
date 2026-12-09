@@ -3,7 +3,7 @@
 // and switching between the join screen and the room (store.room).
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { JoinForm } from '../src/shared/types'
-import { $, button, buttons, field, mount, pressEnter, redraw, settle, typeInto, visible, type Ui } from './ui-dom'
+import { $, NO_INTENTS, button, buttons, field, mount, pressEnter, redraw, settle, typeInto, visible, type Ui } from './ui-dom'
 
 const HINT = 'Messages are encrypted: only people with this secret can read them. Share it only with your group.'
 const SHORT = 'The secret is too short: at least 12 letters or digits, not counting dashes and spaces'
@@ -251,7 +251,7 @@ describe('the room in the store', () => {
 
 describe('scanning a room QR', () => {
   const scanWith = (camera: () => Promise<string | null | undefined>, album: () => Promise<string | null | undefined>) =>
-    ui.connect({ ...intents(), scan: { camera, album } })
+    ui.connect({ ...NO_INTENTS, ...intents(), scan: { camera, album } })
 
   it('the scan buttons appear only once the app gives the scanners', () => {
     expect(visible(button('Scan QR'))).toBe(false)

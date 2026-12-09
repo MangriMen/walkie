@@ -2,7 +2,7 @@
 // Inside a room: the room code in the bar (copy, QR), the status line and the check code (from the store, worded by
 // state/status.ts phoneStatus), and the typed message (intents.say, putBack).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { $, button, mount, pressEnter, settle, typeInto, visible, type Ui } from './ui-dom'
+import { $, NO_INTENTS, button, mount, pressEnter, settle, typeInto, visible, type Ui } from './ui-dom'
 
 let ui: Ui
 
@@ -165,7 +165,7 @@ describe('the typed message', () => {
     ui.set({ room: 'K7M2-QX9R-ABCD-1234' })
     sent = []
     online = true
-    ui.connect({ join() {}, leave() {}, say: text => (sent.push(text), online) })
+    ui.connect({ ...NO_INTENTS, say: text => (sent.push(text), online) })
   })
 
   it('the field has a placeholder and a label', () => {

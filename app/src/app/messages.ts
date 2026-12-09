@@ -1,11 +1,16 @@
 // The messages of the room as the app keeps them: the last 100, drawn on the phone at most once per frame.
 import type { RelayMsg } from '../shared/types'
-import { setFeed } from '../ui'
 
 const KEEP = 100
 
-/** myUid: our own user id, read when drawing (our messages are drawn as ours). */
-export function createMessages(myUid: () => number) {
+export interface MessagesDeps {
+  /** Our own user id, read when drawing (our messages are drawn as ours). */
+  myUid(): number
+  /** Draws the list on the phone (ui.showFeed): it is the live list, so it is copied there. */
+  show(msgs: readonly RelayMsg[], myUid: number): void
+}
+
+export function createMessages({ myUid, show }: MessagesDeps) {
   const list: RelayMsg[] = []
   let generation = 0 // bumped by clear(): the list is replaced as a whole (another room, a server reset)
   let added = 0 // messages added since the last clear(); the list keeps only the last KEEP
@@ -19,7 +24,7 @@ export function createMessages(myUid: () => number) {
 
     frame = requestAnimationFrame(() => {
       frame = 0
-      setFeed(list, myUid())
+      show(list, myUid())
     })
   }
 

@@ -6,6 +6,7 @@ import { scanPhoto } from '../room/scan'
 import { t } from '../shared/i18n'
 import type { JoinForm } from '../shared/types'
 import type { Msg } from '../state/model'
+import type { PhotoScan } from '../ui'
 
 export interface Draft {
   /** A typed message has just been sent. */
@@ -13,9 +14,6 @@ export interface Draft {
   /** The kept text if it was sent less than 10 s ago, else ''. Forgotten either way. */
   take(): string
 }
-
-/** The room secret in a photo: null = none found, undefined = no photo (the user cancelled). */
-export type PhotoScan = () => Promise<string | null | undefined>
 
 // A refusal later than this is not about the typed message any more: the field may hold something else by now.
 const DRAFT_MS = 10000

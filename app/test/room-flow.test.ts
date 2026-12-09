@@ -105,7 +105,7 @@ function rig(opts: { userInfo?: () => Promise<{ uid: number | string; name: stri
     messages: messages as never,
     ptt: ptt as never,
     display: display as never,
-    view: { show() {}, fill, putBack() {} },
+    view: { fill, putBack() {} },
   })
 
   return { room, stored, calls, fills }

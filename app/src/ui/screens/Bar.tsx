@@ -6,6 +6,7 @@ import { Check } from '../components/Check'
 import { createCopied } from '../components/copied'
 import { IconCheck, IconCopy, IconMenu, IconQr } from '../components/icons'
 import { copyText } from '../dom'
+import type { Speech } from '../speech'
 import { t } from '../text'
 import { SpeechChip } from './Models'
 
@@ -15,6 +16,8 @@ interface BarProps {
   /** The room code as shown ('' = outside a room). */
   code: string
   status: PhoneStatus
+  /** The speech models for the chip (null = not told yet). */
+  speech: Speech | null
   onQr(): void
   onSpeech(): void
   onSettings(): void
@@ -40,7 +43,7 @@ export function Bar(props: BarProps) {
         >
           <IconQr />
         </button>
-        <SpeechChip onOpen={() => props.onSpeech()} />
+        <SpeechChip speech={props.speech} onOpen={() => props.onSpeech()} />
         <button
           id="settingsBtn"
           type="button"

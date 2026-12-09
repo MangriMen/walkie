@@ -1,7 +1,8 @@
 // The room from joining to leaving, end to end through the real relay client, the real store and its one redraw
 // (app/redraw.ts, as main.ts connects it): only the WebSocket
 // is fake, and the key derivation is held until the test lets it finish (the keys themselves are real). What is checked
-// is what the user sees (the phone status line, the glasses header, the feed) and what is kept in the bridge storage.
+// is what the user sees (the phone status line as the screen words the store, the glasses header, the feed) and what
+// is kept in the bridge storage.
 // (The room glue against a fake relay: room-flow.test.ts; races with real key derivation: room-race.test.ts.)
 // Run: bun run test from the repo root.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
@@ -62,17 +63,9 @@ Object.assign(globalThis, {
   requestAnimationFrame: (cb: () => void) => setTimeout(cb, 0),
 })
 
-// The phone screen: the join form fields, the status line (or the notice under the join form), the feed.
+// The phone screen: the join form fields and the feed as drawn (the status line: line() below).
 const form = { server: 'wss://relay.example.com', key: '' }
-const lines: string[] = []
 const feeds: string[][] = []
-
-vi.doMock('../src/ui', () => ({
-  setFeed: (list: { text: string }[]) => void feeds.push(list.map(m => m.text)),
-  setSpeech() {},
-  setProgress() {},
-  setSpeechHandler() {},
-}))
 
 const A = 'A9S0-6BKP-6KWA-8EMJ'
 const B = 'BBBB-CCCC-DDDD-EEEE'
@@ -106,7 +99,7 @@ const { createRoom } = await import('../src/app/room')
 const { connectRedraw } = await import('../src/app/redraw')
 const { createMessages } = await import('../src/app/messages')
 const { initialState, msg } = await import('../src/state/model')
-const { glassesHeader } = await import('../src/state/status')
+const { glassesHeader, phoneStatus } = await import('../src/state/status')
 const { createStore } = await import('../src/state/store')
 const { setLangPref, t } = await import('../src/shared/i18n')
 setLangPref('en')
@@ -127,6 +120,13 @@ const release = (secret: string) => deriving.find(d => d.secret === secret)!.rel
 let store = createStore(initialState())
 const state = () => store.get()
 
+/** The phone status line (or the notice under the join form) as the screen draws it now: phoneStatus of the store. */
+function line() {
+  const p = phoneStatus(store.get(), Date.now())
+
+  return p.kind === 'notice' ? `notice:${p.text}` : `${p.dot}:${p.text}:${p.check}`
+}
+
 function rig(opts: { stored?: Record<string, string>; userInfo?: () => Promise<{ uid: number; name: string }> } = {}) {
   const stored = new Map(Object.entries(opts.stored ?? {}))
   const bridge = {
@@ -136,13 +136,10 @@ function rig(opts: { stored?: Record<string, string>; userInfo?: () => Promise<{
   }
   const count = { redraws: 0, schedules: 0, leaves: 0 }
 
-  // the phone status line as drawn (at most once per frame), and the glasses redraws asked for
-  connectRedraw(store, {
-    phone: p => void lines.push(p.kind === 'notice' ? `notice:${p.text}` : `${p.dot}:${p.text}:${p.check}`),
-    glasses: () => void count.redraws++,
-  })
+  // the glasses redraws asked for
+  connectRedraw(store, { glasses: () => void count.redraws++ })
 
-  const messages = createMessages(() => store.get().myUid)
+  const messages = createMessages({ myUid: () => store.get().myUid, show: list => void feeds.push(list.map(m => m.text)) })
   const room = createRoom({
     bridge: bridge as never,
     store,
@@ -151,7 +148,6 @@ function rig(opts: { stored?: Record<string, string>; userInfo?: () => Promise<{
     display: { schedule: () => void count.schedules++ } as never,
     // the ui's fillJoinForm: a field the user is already typing in is kept
     view: {
-      show() {},
       fill: saved => ((form.server ||= saved.server), (form.key ||= saved.key), { ...form }),
       putBack() {},
     },
@@ -176,7 +172,6 @@ beforeEach(() => {
   vi.spyOn(console, 'log').mockImplementation(() => {})
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   sockets.length = 0
-  lines.length = 0
   feeds.length = 0
   deriving.length = 0
   held = false
@@ -202,11 +197,11 @@ describe('joining', () => {
     expect(sockets[0].url).toBe(`wss://saved.example.com/?room=${roomId(A)}`)
     expect(state().room).toBe(A)
     // the check code is drawn as soon as the keys are derived (it used to wait for the next redraw: the link coming up)
-    expect(lines.at(-1)).toBe(`connecting:${t('connecting')}:${check(A)}`)
+    expect(line()).toBe(`connecting:${t('connecting')}:${check(A)}`)
     expect(header()).toBe(`#${check(A)} ${t('gConnecting')}`)
     accept(sockets[0])
     await flush()
-    expect(lines.at(-1)).toBe(`paused:${t('onlyYou')}:${check(A)}`)
+    expect(line()).toBe(`paused:${t('onlyYou')}:${check(A)}`)
     expect(header()).toMatch(new RegExp(`^#${check(A)} `))
     expect(header()).not.toContain(t('gConnecting'))
   })
@@ -238,10 +233,10 @@ describe('joining', () => {
     await room.submit(A, form)
     accept(sockets[0])
     await flush()
-    expect(lines.at(-1)).toBe(`paused:${t('onlyYou')}:${check(A)}`)
+    expect(line()).toBe(`paused:${t('onlyYou')}:${check(A)}`)
     say(sockets[0], A, { id: 1, uid: 9, text: 'hi from Bob' })
     await flush()
-    expect(lines.at(-1)).not.toContain(t('onlyYou'))
+    expect(line()).not.toContain(t('onlyYou'))
   })
 
   test('leaving closes the link: the relay is told, the recording is dropped, the join screen and the storage are empty', async () => {
@@ -256,7 +251,7 @@ describe('joining', () => {
     expect(count.leaves).toBe(leaves + 1)
     expect(state().room).toBe('')
     expect(stored.get('room')).toBe('')
-    expect(lines.at(-1)).toBe('notice:')
+    expect(line()).toBe('notice:')
 
     // a frame the old socket still had in flight: the closed relay reports nothing, the feed stays empty
     sockets[0].onmessage?.({
@@ -266,7 +261,7 @@ describe('joining', () => {
     sockets[0].drop()
     await flush()
     expect(messages.list).toEqual([])
-    expect(lines.at(-1)).toBe('notice:')
+    expect(line()).toBe('notice:')
     vi.advanceTimersByTime(600_000)
     expect(sockets).toHaveLength(1)
   })
@@ -278,7 +273,7 @@ describe('while the keys are being derived', () => {
     const { room, stored } = rig({ stored: { room: '' } })
     const joining = room.submit(A, form)
     await flush()
-    expect(lines.at(-1), 'the line is drawn before the check code is known').toBe(`connecting:${t('connecting')}:`)
+    expect(line(), 'the line is drawn before the check code is known').toBe(`connecting:${t('connecting')}:`)
     room.leave()
     release(A)
     await joining
@@ -288,7 +283,7 @@ describe('while the keys are being derived', () => {
     expect(state().room).toBe('')
     expect(state().roomLabel).not.toBe(check(A))
     expect(stored.get('room')).toBe('')
-    expect(lines.at(-1)).toBe('notice:')
+    expect(line()).toBe('notice:')
   })
 
   test('Leave while the glasses are asked who the user is: nothing connects, the saved room stays empty', async () => {
@@ -343,7 +338,7 @@ describe('a wrong access key', () => {
     vi.advanceTimersByTime(600_000)
     expect(sockets).toHaveLength(1)
     expect(state().room).toBe(A)
-    expect(lines.at(-1)).toBe(`error:access denied:${check(A)}`)
+    expect(line()).toBe(`error:access denied:${check(A)}`)
     expect(header()).toBe(`#${check(A)} access denied`)
   })
 
@@ -360,6 +355,6 @@ describe('a wrong access key', () => {
     expect(state().room).toBe('')
     expect(stored.get('room')).toBe('')
     expect(msg(state().joinNotice)).toBe(t('cannotRejoin', { code: A, err: 'access denied' }))
-    expect(lines.at(-1)).toBe(`notice:${t('cannotRejoin', { code: A, err: 'access denied' })}`)
+    expect(line()).toBe(`notice:${t('cannotRejoin', { code: A, err: 'access denied' })}`)
   })
 })

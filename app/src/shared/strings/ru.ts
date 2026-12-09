@@ -61,7 +61,7 @@ export const RU: Record<Key, string> = {
   deleteLabel: 'Удалить {title}',
   lotsRam: 'нужно много ОЗУ',
   mb: 'МБ',
-  downloading: 'Скачано {a} из {b} {mb}',
+  downloading: 'Скачано {a} из {b}\u00a0{mb}', // a no-break space, as in en.ts
   manyLangs: 'Многоязычные',
   secShort: 'с',
   chooseChip: 'Выбрать',

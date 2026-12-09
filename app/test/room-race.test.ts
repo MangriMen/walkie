@@ -51,7 +51,7 @@ test('join / leave races', async () => {
   const messages: any = { clear() {}, add() {}, render() {}, list: [] }
   const ptt: any = { leave() {}, phase: 'idle' }
   const display: any = { schedule() {} }
-  const view = { show() {}, fill: () => form, putBack() {} }
+  const view = { fill: () => form, putBack() {} }
   const room = createRoom({ bridge, store, messages, ptt, display, view })
 
   // find a valid secret by trying the generator-compatible shape

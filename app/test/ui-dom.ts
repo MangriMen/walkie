@@ -1,8 +1,8 @@
 // Helpers for the phone screen tests (app/test/ui-*.test.ts, run in happy-dom: see vitest.config.mts).
 //
 // These tests pin the behaviour of the phone screen. They go through the public interface of `src/ui` (what main.ts
-// and app/ use: mountUi with the store, connect, fill, putBack, and the channels setFeed / setSpeech / setProgress /
-// setSpeechHandler) and look at the page the way a user does: by role, accessible name, label and visible text. Where
+// and app/ use: mountUi with the store, and what it returns: connect, fillForm, putBack, showFeed, speech.show /
+// speech.progress) and look at the page the way a user does: by role, accessible name, label and visible text. Where
 // that is not enough they use element ids; those ids (and the few classes and data attributes marked "contract" in
 // the tests) are part of the contract.
 //
@@ -16,15 +16,29 @@ import { vi } from 'vitest'
 import type { Intents, Ui as Screen } from '../src/ui'
 import type { State } from '../src/state/model'
 
-type UiModule = typeof import('../src/ui')
+/** The page under test: what mountUi() returned and the store it follows. */
+export type Ui = Screen & {
+  store: import('../src/state/model').AppStore
+  /** A store patch (what the app's controllers do). */
+  set(patch: Partial<State>): void
+}
 
-/** The page under test: the channels of `src/ui`, the store it follows, and what mountUi() returned. */
-export type Ui = Pick<UiModule, 'setFeed' | 'setSpeech' | 'setProgress' | 'setSpeechHandler'> &
-  Screen & {
-    store: import('../src/state/model').AppStore
-    /** A store patch (what the app's controllers do). */
-    set(patch: Partial<State>): void
-  }
+/** The intents a test leaves out: a tap does nothing, a model search finds nothing. */
+export const NO_INTENTS: Intents = {
+  join() {},
+  leave() {},
+  say: () => false,
+  speech: {
+    select() {},
+    pick() {},
+    download() {},
+    remove() {},
+    cancel() {},
+    setLang() {},
+    search: async () => [],
+    add: async () => {},
+  },
+}
 
 let flushNow = () => {}
 
@@ -32,11 +46,13 @@ let flushNow = () => {}
 export const redraw = () => flushNow()
 
 /**
- * A fresh page with fresh modules: the channels of `src/ui` are module signals, and i18n keeps its language, so each
- * test starts from a new import. `uiLang` is the saved language preference (localStorage). `intents` are connected
- * at once when given.
+ * A fresh page with fresh modules: i18n keeps its language, so each test starts from a new import. `uiLang` is the
+ * saved language preference (localStorage). `intents` are connected at once when given (the ones left out do nothing);
+ * without them nothing is connected.
  */
-export async function mount(opts: { uiLang?: 'en' | 'ru'; hiddenAlert?: '0' | '1'; intents?: Intents } = {}): Promise<Ui> {
+export async function mount(
+  opts: { uiLang?: 'en' | 'ru'; hiddenAlert?: '0' | '1'; intents?: Partial<Intents> } = {},
+): Promise<Ui> {
   vi.resetModules()
   freshPage(opts)
   const ui = await import('../src/ui')
@@ -48,12 +64,10 @@ export async function mount(opts: { uiLang?: 'en' | 'ru'; hiddenAlert?: '0' | '1
   const screen = ui.mountUi(document.querySelector<HTMLElement>('#app')!, { store })
 
   if (opts.intents) {
-    screen.connect(opts.intents)
+    screen.connect({ ...NO_INTENTS, ...opts.intents })
   }
 
-  const { setFeed, setSpeech, setProgress, setSpeechHandler } = ui
-
-  return { setFeed, setSpeech, setProgress, setSpeechHandler, ...screen, store, set: patch => store.set(patch) }
+  return { ...screen, store, set: patch => store.set(patch) }
 }
 
 /** An empty page and storage, with the saved preferences asked for. */

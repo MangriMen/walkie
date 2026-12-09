@@ -195,8 +195,8 @@ describe('cold start', () => {
     expect(msg(topError(store.get()))).toBe(t('sttError', { err: 'worker failed to start' }))
     const { ptt } = boot()
     expect(ptt.phase).toBe('idle')
-    const drawn: string[] = []
-    connectRedraw(store, { phone: p => void drawn.push(fmt(p)), glasses() {} }) // as main.ts, after the page
+    const drawn: string[] = [] // the status as the store words it at each redraw asked for
+    connectRedraw(store, { glasses: () => void drawn.push(line()) }) // as main.ts, after the page
     expect(drawn, 'the first draw shows it').toEqual([shown])
     expect(line()).toBe(shown)
   })

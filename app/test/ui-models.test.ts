@@ -1,12 +1,12 @@
 // @vitest-environment happy-dom
-// The speech model sheet (ui/models.ts through src/ui): the chip in the bar, the first-run choices, the model list
+// The speech model sheet (ui/screens/Models.tsx through src/ui): the chip in the bar, the first-run choices, the model list
 // (choose, download, progress, cancel, delete), the Whisper language, the note line, and finding more models.
-// No network: the app side (setSpeechHandler) is a stub.
+// No network: the app side (the speech intents) is a stub.
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { BUILTIN } from '../src/asr/modelStore'
 import { $, button, buttons, mount, pressEnter, radio, redraw, settle, typeInto, visible, type Ui } from './ui-dom'
 
-type Rows = Parameters<Ui['setSpeech']>[0]
+type Rows = Parameters<Ui['speech']['show']>[0]
 type Row = Rows[number]
 type Found = { repo: string; added: boolean }
 
@@ -36,8 +36,6 @@ let h: {
 }
 
 beforeEach(async () => {
-  ui = await mount()
-
   h = {
     select: vi.fn<(id: string) => void>(),
     pick: vi.fn<(id: string) => void>(),
@@ -49,14 +47,14 @@ beforeEach(async () => {
     add: vi.fn(async (_repo: string) => {}),
   }
 
-  ui.setSpeechHandler(h)
+  ui = await mount({ intents: { speech: h } })
 })
 
 afterEach(() => vi.useRealTimers())
 
 const sheet = () => $<HTMLDialogElement>('#sheet')
 const chip = () => button('Speech recognition settings')
-// contract: a model row carries data-id (setProgress finds the row by it)
+// contract: a model row carries data-id
 const row = (id: string) => $(`#speechRows [data-id="${id}"]`)
 const headings = () => [...$('#speechRows').querySelectorAll('h3')].map(e => e.textContent)
 // the size keeps its unit on the same line (a no-break space), as in the model rows
@@ -64,7 +62,7 @@ const WELCOME_RU = /^Русский.*GigaAM v4 · 247\u00a0MB · best quality$/
 
 describe('first run (no model chosen)', () => {
   it('the chip says Choose, the sheet opens by itself with three big choices', () => {
-    ui.setSpeech(rows(), null, '', null)
+    ui.speech.show(rows(), null, '', null)
     expect(chip().textContent).toContain('Choose')
     expect(sheet().open).toBe(true)
     expect($('#sheetTitle').textContent).toBe('Speech recognition')
@@ -76,7 +74,7 @@ describe('first run (no model chosen)', () => {
   })
 
   it('a choice picks that model (choose and download in one tap)', () => {
-    ui.setSpeech(rows(), null, '', null)
+    ui.speech.show(rows(), null, '', null)
     button(WELCOME_RU).click()
     expect(h.pick).toHaveBeenCalledWith('gigaam-v4')
     button(/^Other languages/).click()
@@ -85,7 +83,7 @@ describe('first run (no model chosen)', () => {
   })
 
   it('a choice whose model is not in the list is left out', () => {
-    ui.setSpeech(
+    ui.speech.show(
       rows().filter(r => r.id !== 'en-small'),
       null,
       '',
@@ -97,17 +95,17 @@ describe('first run (no model chosen)', () => {
   })
 
   it('the sheet opens by itself only once: closed by the user, it stays closed on the next update', () => {
-    ui.setSpeech(rows(), null, '', null)
+    ui.speech.show(rows(), null, '', null)
     button('Close', sheet()).click()
     expect(sheet().open).toBe(false)
-    ui.setSpeech(rows(), null, '', null)
+    ui.speech.show(rows(), null, '', null)
     expect(sheet().open).toBe(false)
     chip().click()
     expect(sheet().open).toBe(true)
   })
 
   it('a chosen model that is not on the phone yet also opens the sheet, without the first-run choices', () => {
-    ui.setSpeech(rows(), 'gigaam-v4', '', null)
+    ui.speech.show(rows(), 'gigaam-v4', '', null)
     expect(sheet().open).toBe(true)
     expect(chip().textContent).toContain('RU')
     expect(sheet().textContent).not.toContain('Which language will you speak?')
@@ -118,7 +116,7 @@ describe('the model list', () => {
   const ready = () => rows({ 'gigaam-v4': { installed: true }, 'ru-small': { installed: true } })
 
   it('a chosen installed model: the chip shows its language, the sheet stays closed until the chip is tapped', () => {
-    ui.setSpeech(ready(), 'gigaam-v4', '', null)
+    ui.speech.show(ready(), 'gigaam-v4', '', null)
     expect(chip().textContent).toContain('RU')
     expect(chip().textContent).not.toContain('Choose')
     expect(sheet().open).toBe(false)
@@ -127,17 +125,17 @@ describe('the model list', () => {
   })
 
   it('a Whisper model shows AUTO on the chip', () => {
-    ui.setSpeech(rows({ 'whisper-base': { installed: true } }), 'whisper-base', '', '')
+    ui.speech.show(rows({ 'whisper-base': { installed: true } }), 'whisper-base', '', '')
     expect(chip().textContent).toContain('AUTO')
   })
 
   it('models are grouped by language, in the order they come', () => {
-    ui.setSpeech(ready(), 'gigaam-v4', '', null)
+    ui.speech.show(ready(), 'gigaam-v4', '', null)
     expect(headings()).toEqual(['Русский', 'English', 'Many languages'])
   })
 
   it('installed models are radios: the active one is checked and "In use", the others "Ready"; a tap selects', () => {
-    ui.setSpeech(ready(), 'gigaam-v4', '', null)
+    ui.speech.show(ready(), 'gigaam-v4', '', null)
     const active = $('[role="radio"]', row('gigaam-v4'))
     const other = $('[role="radio"]', row('ru-small'))
     expect(active.getAttribute('aria-checked')).toBe('true')
@@ -149,7 +147,7 @@ describe('the model list', () => {
   })
 
   it('a row shows the title and a note: our wording, the size, and a RAM warning for big models', () => {
-    ui.setSpeech(ready(), 'gigaam-v4', '', null)
+    ui.speech.show(ready(), 'gigaam-v4', '', null)
     expect(row('gigaam-v4').textContent).toContain('GigaAM v4')
 
     // the size keeps its unit on the same line (a no-break space)
@@ -171,13 +169,13 @@ describe('the model list', () => {
       installed: false,
       progress: null,
     }
-    ui.setSpeech([...ready(), custom], 'gigaam-v4', '', null)
+    ui.speech.show([...ready(), custom], 'gigaam-v4', '', null)
     expect(headings()).toContain('DE')
     expect(row('hf:owner/de-model').textContent).toContain('German transducer · 5 MB')
   })
 
   it('a model not on the phone offers Download, and is not a radio', () => {
-    ui.setSpeech(ready(), 'gigaam-v4', '', null)
+    ui.speech.show(ready(), 'gigaam-v4', '', null)
     expect(row('vosk-ru').querySelector('[role="radio"]')).toBeNull()
     button('Download', row('vosk-ru')).click()
     expect(h.download).toHaveBeenCalledWith('vosk-ru')
@@ -185,31 +183,31 @@ describe('the model list', () => {
   })
 
   it('a download in progress: a progress bar, the MB so far, and Cancel', () => {
-    ui.setSpeech(rows({ 'vosk-ru': { progress: 0.25 } }), 'gigaam-v4', '', null)
+    ui.speech.show(rows({ 'vosk-ru': { progress: 0.25 } }), 'gigaam-v4', '', null)
     const bar = $('[role="progressbar"]', row('vosk-ru'))
     expect(bar.getAttribute('aria-valuenow')).toBe('25')
     expect(bar.getAttribute('aria-valuemin')).toBe('0')
     expect(bar.getAttribute('aria-valuemax')).toBe('100')
-    expect(row('vosk-ru').textContent).toContain('Downloading 18 of 72 MB')
+    expect(row('vosk-ru').textContent).toContain('Downloading 18 of 72 MB') // a no-break space before MB
     expect(buttons('Download', row('vosk-ru'))).toHaveLength(0)
     button('Cancel', row('vosk-ru')).click()
     expect(h.cancel).toHaveBeenCalledWith('vosk-ru')
   })
 
-  it('setProgress moves the bar and the text of that row only', () => {
-    ui.setSpeech(rows({ 'vosk-ru': { progress: 0.25 } }), 'gigaam-v4', '', null)
-    ui.setProgress('vosk-ru', 0.5)
+  it('speech.progress moves the bar and the text of that row only', () => {
+    ui.speech.show(rows({ 'vosk-ru': { progress: 0.25 } }), 'gigaam-v4', '', null)
+    ui.speech.progress('vosk-ru', 0.5)
     expect($('[role="progressbar"]', row('vosk-ru')).getAttribute('aria-valuenow')).toBe('50')
-    expect(row('vosk-ru').textContent).toContain('Downloading 36 of 72 MB')
+    expect(row('vosk-ru').textContent).toContain('Downloading 36 of 72 MB')
     // a row that shows no download is left alone
-    ui.setProgress('ru-small', 0.5)
+    ui.speech.progress('ru-small', 0.5)
     expect(row('ru-small').querySelector('[role="progressbar"]')).toBeNull()
     expect(row('ru-small').textContent).not.toContain('Downloading')
-    ui.setProgress('no-such-model', 0.5)
+    ui.speech.progress('no-such-model', 0.5)
   })
 
   it('delete takes two taps: the first asks "Delete?", the second deletes', () => {
-    ui.setSpeech(ready(), 'gigaam-v4', '', null)
+    ui.speech.show(ready(), 'gigaam-v4', '', null)
     const del = button('Delete GigaAM v4')
     del.click()
     redraw()
@@ -221,7 +219,7 @@ describe('the model list', () => {
 
   it('an armed delete goes back to the icon after 3 s', () => {
     vi.useFakeTimers()
-    ui.setSpeech(ready(), 'gigaam-v4', '', null)
+    ui.speech.show(ready(), 'gigaam-v4', '', null)
     const del = button('Delete Zipformer small')
     del.click()
     vi.advanceTimersByTime(3000)
@@ -233,17 +231,17 @@ describe('the model list', () => {
   })
 
   it('the note line under the list shows an error and clears', () => {
-    ui.setSpeech(ready(), 'gigaam-v4', 'Model failed to load', null)
+    ui.speech.show(ready(), 'gigaam-v4', 'Model failed to load', null)
     expect($('#speechNote').textContent).toBe('Model failed to load')
     expect($('#speechNote').classList.contains('err')).toBe(true) // contract
-    ui.setSpeech(ready(), 'gigaam-v4', '', null)
+    ui.speech.show(ready(), 'gigaam-v4', '', null)
     expect($('#speechNote').textContent).toBe('')
     expect($('#speechNote').classList.contains('err')).toBe(false)
   })
 
   it('a new list replaces the old one', () => {
-    ui.setSpeech(ready(), 'gigaam-v4', '', null)
-    ui.setSpeech(ready().slice(0, 2), 'gigaam-v4', '', null)
+    ui.speech.show(ready(), 'gigaam-v4', '', null)
+    ui.speech.show(ready().slice(0, 2), 'gigaam-v4', '', null)
     expect($('#speechRows').querySelectorAll('[data-id]')).toHaveLength(2)
     expect(headings()).toEqual(['Русский'])
   })
@@ -253,12 +251,12 @@ describe('the Whisper language', () => {
   const whisper = () => rows({ 'whisper-base': { installed: true } })
 
   it('hidden for other models (null)', () => {
-    ui.setSpeech(whisper(), 'gigaam-v4', '', null)
+    ui.speech.show(whisper(), 'gigaam-v4', '', null)
     expect(visible($('#whisperLang'))).toBe(false)
   })
 
   it('shown for Whisper with the current choice checked; a tap sets it', () => {
-    ui.setSpeech(whisper(), 'whisper-base', '', '')
+    ui.speech.show(whisper(), 'whisper-base', '', '')
     chip().click()
     expect(visible($('#whisperLang'))).toBe(true)
     expect(radio('Whisper language', 'Auto').getAttribute('aria-checked')).toBe('true')
@@ -268,7 +266,7 @@ describe('the Whisper language', () => {
     radio('Whisper language', 'Auto').click()
     expect(h.setLang).toHaveBeenLastCalledWith('')
 
-    ui.setSpeech(whisper(), 'whisper-base', '', 'en')
+    ui.speech.show(whisper(), 'whisper-base', '', 'en')
     expect(radio('Whisper language', 'English').getAttribute('aria-checked')).toBe('true')
     expect(radio('Whisper language', 'Auto').getAttribute('aria-checked')).toBe('false')
   })
@@ -397,14 +395,13 @@ describe('finding more models', () => {
 
 describe('language', () => {
   it('the chip, the headings and the row words follow the language', async () => {
-    ui = await mount({ uiLang: 'ru' })
-    ui.setSpeechHandler(h)
-    ui.setSpeech(rows({ 'gigaam-v4': { installed: true } }), 'gigaam-v4', '', null)
+    ui = await mount({ uiLang: 'ru', intents: { speech: h } })
+    ui.speech.show(rows({ 'gigaam-v4': { installed: true } }), 'gigaam-v4', '', null)
     expect(headings()).toEqual(['Русский', 'English', 'Многоязычные'])
     expect(row('gigaam-v4').textContent).toContain('Используется')
     expect(button('Скачать', row('vosk-ru'))).toBeTruthy()
 
-    ui.setSpeech(rows(), null, '', null)
+    ui.speech.show(rows(), null, '', null)
     expect(button('Настройки распознавания речи').textContent).toContain('Выбрать')
   })
 })

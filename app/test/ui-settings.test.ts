@@ -132,7 +132,7 @@ describe('time format', () => {
 
   it('the feed shows the times in the chosen format once it is drawn again', () => {
     ui.set({ room: 'correct horse battery staple' })
-    const draw = () => ui.setFeed([{ uid: 1, name: 'A', text: 'x', ts: Date.UTC(2026, 0, 1, 15, 4) / 1000 }], 7)
+    const draw = () => ui.showFeed([{ uid: 1, name: 'A', text: 'x', ts: Date.UTC(2026, 0, 1, 15, 4) / 1000 }], 7)
     radio('Time format', '24 h').click()
     draw()
     const t24 = $('#feed time').textContent!
