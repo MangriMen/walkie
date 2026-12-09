@@ -3,9 +3,9 @@ dist/
 .env
 .env.local
 .claude/settings.local.json
-wasm/out/
-app/public/models/
-app/src/platform/sherpa/asr.js
-app/src/platform/sherpa/asr.wasm
+tools/wasm/out/
+apps/app/public/models/
+apps/app/src/platform/sherpa/asr.js
+apps/app/src/platform/sherpa/asr.wasm
 dist-ehpk/
 *.ehpk

@@ -1,0 +1,20 @@
+{
+  "name": "walkie-relay-node",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22.18"
+  },
+  "scripts": {
+    "start": "node src/main.ts",
+    "check": "tsc --noEmit"
+  },
+  "dependencies": {
+    "walkie-relay-core": "workspace:*",
+    "ws": "^8.18.0"
+  },
+  "devDependencies": {
+    "@types/node": "24",
+    "@types/ws": "^8.5.0"
+  }
+}

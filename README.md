@@ -61,7 +61,7 @@ The secret never leaves your phone. From it the phone derives (PBKDF2-SHA256, 60
 
 **Retention.** The relay keeps the last 100 messages, encrypted, only while the room is in use. When the last member leaves, the room is deleted at once; after a dropped connection, 5 minutes later. If a phone vanishes without closing its connection and nobody comes back, the encrypted history can stay on the Cloudflare relay until someone next joins that room.
 
-A secret made by *Create a new room* has 80 bits of randomness. Your own phrase of 12+ characters also works but is weaker: the relay sees the room id and the ciphertext, so it could try guesses offline, and a common phrase falls in hours. Details: [`app/src/features/room/model/crypto.ts`](app/src/features/room/model/crypto.ts), wire protocol: [`relay-core/src/protocol.ts`](relay-core/src/protocol.ts).
+A secret made by *Create a new room* has 80 bits of randomness. Your own phrase of 12+ characters also works but is weaker: the relay sees the room id and the ciphertext, so it could try guesses offline, and a common phrase falls in hours. Details: [`apps/app/src/features/room/model/crypto.ts`](apps/app/src/features/room/model/crypto.ts), wire protocol: [`packages/relay-core/src/protocol.ts`](packages/relay-core/src/protocol.ts).
 
 ## Speech models
 
@@ -83,44 +83,44 @@ Models above about 150 MB need a lot of phone memory. Any [sherpa-onnx](https://
 
 By default the app uses a relay run by the developer on Cloudflare's free plan. You can run your own and enter it in the *Server* field on the phone: `192.168.1.5:8766`, `relay.example.com` (becomes `wss://`) or a full `ws(s)://` URL. If the relay has an access key, enter it in *Access key*.
 
-- **Cloudflare Workers:** free, no server to keep, `wss://` out of the box. See [server-cf/README.md](server-cf/README.md).
-- **Node or Bun:** for your LAN, your computer or a VPS. See [server-node/README.md](server-node/README.md).
+- **Cloudflare Workers:** free, no server to keep, `wss://` out of the box. See [apps/server-cf/README.md](apps/server-cf/README.md).
+- **Node or Bun:** for your LAN, your computer or a VPS. See [apps/server-node/README.md](apps/server-node/README.md).
 
 ## Development
 
-A bun workspace. Requirements: [bun](https://bun.sh), Node ≥ 22.18 (runs `.ts` directly), the speech-recognition wasm files (build: [wasm/README.md](wasm/README.md)).
+A bun workspace. Requirements: [bun](https://bun.sh), Node ≥ 22.18 (runs `.ts` directly), the speech-recognition wasm files (build: [tools/wasm/README.md](tools/wasm/README.md)).
 
 | Folder | What |
 |---|---|
-| [`app/`](app/README.md) | The G2 app: Vite + TypeScript, Even Hub SDK 0.0.16 |
-| [`relay-core/`](relay-core/README.md) | Relay rules independent of the platform: protocol v2, rooms, limits |
-| [`server-node/`](server-node/README.md) | The relay on Node/Bun |
-| [`server-cf/`](server-cf/README.md) | The same relay on Cloudflare Workers |
-| [`wasm/`](wasm/README.md) | sherpa-onnx build for the phone |
+| [`apps/app/`](apps/app/README.md) | The G2 app: Vite + TypeScript, Even Hub SDK 0.0.16; store icon, listing texts, screenshots in `assets/` ([portal checklist](apps/app/assets/store/PORTAL.md)) |
+| [`apps/server-node/`](apps/server-node/README.md) | The relay on Node/Bun |
+| [`apps/server-cf/`](apps/server-cf/README.md) | The same relay on Cloudflare Workers |
+| [`packages/relay-core/`](packages/relay-core/README.md) | Relay rules independent of the platform: protocol v2, rooms, limits |
+| [`tools/wasm/`](tools/wasm/README.md) | sherpa-onnx build for the phone |
 | `test/e2e.mjs` | End-to-end test for both relays |
-| `assets/` | Store icon, listing texts, screenshots ([portal checklist](assets/store/PORTAL.md)) |
+| `docs/` | Screenshots for this README |
 
 ```sh
 bun install                                  # once, in the root
-cd server-node && node src/main.ts           # relay on 127.0.0.1:8766
-cd app && bun run dev                        # Vite on :5173, /relay goes to the local relay
+cd apps/server-node && node src/main.ts      # relay on 127.0.0.1:8766
+cd apps/app && bun run dev                   # Vite on :5173, /relay goes to the local relay
 bunx evenhub qr --url http://<LAN-IP>:5173   # open it in the Even app
 ```
 
 A Node relay without `RELAY_KEY` listens on this computer only. For phones on your LAN set a key (16 to 64 characters of `A-Za-z0-9._~-`) or `OPEN_RELAY=1`, and allow port 8766 in the firewall.
 
-**Checks.** `bun run check` in the root runs types of every package, oxlint, oxfmt and all unit tests; `bun run fmt` formats. Tests are vitest: `bunx vitest run app` (or `relay-core`, `server-node`, `server-cf`) runs one package. The end-to-end test runs against a live relay:
+**Checks.** `bun run check` in the root runs types of every package, oxlint, oxfmt and all unit tests; `bun run fmt` formats. Tests are vitest: `bunx vitest run apps/app` (or `packages/relay-core`, `apps/server-node`, `apps/server-cf`) runs one package. The end-to-end test runs against a live relay:
 
 ```sh
-IP_ROOMS_10MIN=1000 IP_CONNECTS_10MIN=1000 node server-node/src/main.ts
+IP_ROOMS_10MIN=1000 IP_CONNECTS_10MIN=1000 node apps/server-node/src/main.ts
 node test/e2e.mjs --url ws://127.0.0.1:8766
 ```
 
 **Release.**
 
 ```sh
-cd app
-bun run build                       # the default relay is VITE_RELAY_URL from app/.env.production (a build without it joins the WebView host, not the relay)
+cd apps/app
+bun run build                       # the default relay is VITE_RELAY_URL from apps/app/.env.production (a build without it joins the WebView host, not the relay)
 bunx evenhub pack app.json dist -o walkie.ehpk --sdk-ver 0.0.16
 bunx evenhub upload walkie.ehpk -m "what changed"   # bump the version in app.json first
 ```

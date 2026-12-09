@@ -2,10 +2,8 @@
   "name": "walkie",
   "private": true,
   "workspaces": [
-    "app",
-    "relay-core",
-    "server-node",
-    "server-cf"
+    "apps/*",
+    "packages/*"
   ],
   "scripts": {
     "prepare": "lefthook install",

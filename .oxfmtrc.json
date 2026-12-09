@@ -10,14 +10,14 @@
     "**/dist",
     "**/dist-ehpk",
     "**/public",
-    "app/src/platform/sherpa",
+    "apps/app/src/platform/sherpa",
     "**/.wrangler",
     "**/*.ehpk",
     "bun.lock",
     "*.md",
     "*.toml",
     "*.json",
-    "app/index.html",
-    "wasm"
+    "apps/app/index.html",
+    "tools/wasm"
   ]
 }
