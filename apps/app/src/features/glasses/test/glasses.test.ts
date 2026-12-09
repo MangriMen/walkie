@@ -166,7 +166,7 @@ test('live page and history paging', async () => {
   await sleep(500)
 
   ok(
-    hint(head()) === 'HEAD older ▼' &&
+    hint(head()) === 'HEAD ▼' &&
       lines().length === 8 &&
       num(lines()[0]) === 20 &&
       num(lines()[7]) === 13,
@@ -195,7 +195,7 @@ test('live page and history paging', async () => {
   await sleep(500)
 
   ok(
-    hint(head()) === 'HEAD older ▼' && lines().length === 8 && num(lines()[0]) === 20,
+    hint(head()) === 'HEAD ▼' && lines().length === 8 && num(lines()[0]) === 20,
     '"newer" from the first history page is back on the live page',
   )
 
@@ -205,7 +205,7 @@ test('live page and history paging', async () => {
   ok(head() === 'HEAD · -5', 'two events in a row flip once (pause between flips)')
   d.follow()
   await sleep(500)
-  ok(hint(head()) === 'HEAD older ▼' && num(lines()[0]) === 20, 'follow goes back to the live page')
+  ok(hint(head()) === 'HEAD ▼' && num(lines()[0]) === 20, 'follow goes back to the live page')
 })
 
 test('a long feed: pages are limited in bytes and overlap', async () => {
@@ -281,10 +281,7 @@ test('new messages while a history page is open: no body write, the header count
   d.follow()
   await sleep(500)
 
-  ok(
-    hint(head()) === 'H older ▼' && lines()[0].endsWith('новое'),
-    'follow shows the new message first',
-  )
+  ok(hint(head()) === 'H ▼' && lines()[0].endsWith('новое'), 'follow shows the new message first')
 
   d.edge('older')
   await sleep(500)

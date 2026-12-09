@@ -177,7 +177,7 @@ describe('history', () => {
     const { d, body, head } = rig(feed)
     d.schedule()
     await settle()
-    expect(head()).toContain('older')
+    expect(head()).toContain('▼')
     feed.clear()
     d.schedule()
     await settle()

@@ -102,7 +102,7 @@ export const RU: Record<Key, string> = {
   gTranscribing: 'распознавание…',
   gConnecting: 'подключение…',
   tapToTalk: 'тап — говорить',
-  olderBelow: 'старые ▼',
+  olderBelow: '▼', // new messages are on top, older ones below: the arrow says so
   pickOnPhone: 'выберите модель на телефоне',
   downloadOnPhone: 'скачайте модель на телефоне',
   loadingModel: 'загрузка модели…',

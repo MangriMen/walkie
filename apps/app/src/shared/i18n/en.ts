@@ -108,7 +108,7 @@ export const EN = {
   gTranscribing: 'transcribing…',
   gConnecting: 'connecting…',
   tapToTalk: 'tap to talk',
-  olderBelow: 'older ▼',
+  olderBelow: '▼', // new messages are on top, older ones below: the arrow says so
   pickOnPhone: 'choose speech model on phone',
   downloadOnPhone: 'download speech model on phone',
   loadingModel: 'loading speech model…',

@@ -82,7 +82,7 @@ test('a reached limit has a short header that fits, with the battery and "older"
         limitDay: today,
       }
       const header = glassesHeader(s, Date.now()).left
-      const right = lang === 'ru' ? '+100% · старые ▼' : '+100% · older ▼'
+      const right = '+100% · ▼'
       const line = rightAligned(header, right)
 
       ok(
