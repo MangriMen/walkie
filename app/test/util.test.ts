@@ -7,7 +7,7 @@ Object.assign(globalThis, {
   localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
 })
 
-const { abortable, fallbackUid, load, save, utcDay } = await import('../src/shared/util')
+const { abortable, fallbackUid, load, save, utcDay } = await import('../src/shared/utils/util')
 
 test('fallbackUid: random, a safe integer above real ids, the same on every call', () => {
   const a = fallbackUid()

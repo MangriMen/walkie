@@ -1,7 +1,7 @@
 // Text for the glasses by pixel width (the glasses font): wrapping into rows, one header line with a right end, cleaning
 // of untrusted text, UTF-8 byte counts.
 import { getTextWidth } from '@evenrealities/pretext'
-import type { RelayMsg } from '@/shared/types'
+import type { RelayMsg } from '@/features/messages'
 import { clockText } from '@/shared/i18n'
 
 // --- constants ---

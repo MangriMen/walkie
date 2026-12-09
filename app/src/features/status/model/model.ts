@@ -1,6 +1,6 @@
 // What the app knows right now: the State type, its first value, and the values derived from it. Written through the
 // store (store.ts) by the controllers in app/; read by status.ts.
-import { utcDay } from '@/shared/util'
+import { utcDay } from '@/shared/utils'
 import type { Store } from './store'
 
 // --- types ---

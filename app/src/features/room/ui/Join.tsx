@@ -2,14 +2,14 @@
 // form, and the folded server and access key.
 import { createSignal } from 'solid-js'
 import type { JSX } from '@solidjs/web'
-import { formatSecret, generateSecret, secretOk } from '@/features/room'
-import type { PhotoScan } from '@/features/room'
+import { formatSecret, generateSecret, secretOk } from '../model/crypto'
+import type { PhotoScan } from '../model/roomForm'
 import type { Key } from '@/shared/i18n'
-import type { JoinForm } from '@/shared/types'
-import { IconCamera, IconImage } from '../components/icons'
-import { keepFieldVisible } from '../dom'
-import { t } from '../text'
+import { IconCamera, IconImage } from '@/shared/ui-kit'
+import { keepFieldVisible } from '@/shared/ui-kit'
+import { t } from '@/shared/ui-kit'
 import { type JoinFields, followApp } from './joinForm'
+import type { JoinForm } from '../model/roomForm'
 
 interface JoinProps {
   fields: JoinFields

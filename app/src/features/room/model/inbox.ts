@@ -1,6 +1,6 @@
 // What has come in from the relay: where we are in the room's history (last id, the relay's epoch) and which messages
 // were already shown. In memory only: a fresh start gets the room's whole history.
-import type { RelayMsg } from '@/shared/types'
+import type { RelayMsg } from '@/features/messages'
 import type { RoomKeys } from './crypto'
 
 // (sender, cid) pairs remembered against replays.

@@ -1,9 +1,9 @@
 // The room code as a QR image for a friend standing next to you: their camera app reads it as text to paste into
 // Join. Drawn here, on the phone (the secret never goes to a QR service); the encoder loads only when it is needed.
 import { Show, createEffect } from 'solid-js'
-import { Check } from '../components/Check'
-import { Sheet, type SheetControl } from '../components/Sheet'
-import { t } from '../text'
+import { Check } from '@/shared/ui-kit'
+import { Sheet, type SheetControl } from '@/shared/ui-kit'
+import { t } from '@/shared/ui-kit'
 
 /** The QR code of `text` as an SVG string. */
 export async function qrImage(text: string): Promise<string> {

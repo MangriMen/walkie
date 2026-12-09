@@ -1,7 +1,7 @@
 // The chosen speech model and the Whisper language: a per-device preference (page localStorage: the origin is stable
 // in the QR/LAN modes), and when a change of it needs the recognizer started again. The sheet: speechSettings.ts.
 import { BUILTIN, findModel, type ModelInfo } from './modelStore'
-import { load, save } from '@/shared/util'
+import { load, save } from '@/shared/utils'
 
 /** The chosen speech model and the Whisper language hint. Changed only by the speech settings. */
 export interface SpeechChoice {

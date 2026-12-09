@@ -4,7 +4,6 @@ import type { AppImageAsset, EvenAppBridge } from '@evenrealities/even_hub_sdk'
 import { KEY_RE, checkRelayUrl, relayUrl } from '../api/relay'
 import { scanPhoto } from '../api/scan'
 import { t } from '@/shared/i18n'
-import type { JoinForm } from '@/shared/types'
 import type { Msg } from '@/features/status'
 
 /** The room secret in a photo: null = none found (the hint says so), undefined = no photo (the user cancelled). */
@@ -63,4 +62,10 @@ export function createDraft(): Draft {
       return Date.now() - at < DRAFT_MS ? text : ''
     },
   }
+}
+
+/** The join form on the phone: the relay address ('' = the default one) and its access key ('' = none), as typed. */
+export interface JoinForm {
+  server: string
+  key: string
 }

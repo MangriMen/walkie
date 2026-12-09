@@ -15,7 +15,7 @@
 import type { ModelInfo } from '../api/modelStore'
 import { type LocalStt, startLocalStt } from './localStt'
 import { t } from '@/shared/i18n'
-import { errText } from '@/shared/util'
+import { errText } from '@/shared/utils'
 import { langLabel } from '../model/label'
 import { type AppStore, type State, withError } from '@/features/status'
 

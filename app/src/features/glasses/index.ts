@@ -1,3 +1,4 @@
+export { getAlertPref, setAlertPref } from './api/alertPref'
 export { followBattery, openPage } from './api/glassesDevice'
 export { createDisplay } from './lib/display'
 export type { Display } from './lib/display'

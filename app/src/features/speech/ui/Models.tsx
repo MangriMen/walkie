@@ -2,13 +2,13 @@
 // by language, the Whisper language, an error line, and finding more models. It opens by itself once while no model
 // is ready to use.
 import { For, Show, createEffect, createMemo } from 'solid-js'
-import { LANG_NAMES } from '@/features/speech'
-import { langLabel } from '@/features/speech'
-import { Seg } from '../components/Seg'
-import { Sheet, type SheetControl } from '../components/Sheet'
-import { IconMic } from '../components/icons'
-import type { Speech, SpeechActions, SpeechRow } from '../speech'
-import { t, worded } from '../text'
+import { LANG_NAMES } from '../api/modelStore'
+import { langLabel } from '../model/label'
+import { Seg } from '@/shared/ui-kit'
+import { Sheet, type SheetControl } from '@/shared/ui-kit'
+import { IconMic } from '@/shared/ui-kit'
+import type { Speech, SpeechActions, SpeechRow } from './speechModels'
+import { t, worded } from '@/shared/ui-kit'
 import { FindModels } from './FindModels'
 import { ModelRow, sizeText } from './ModelRow'
 

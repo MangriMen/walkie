@@ -19,7 +19,7 @@ const { glassesHeader } = await import('../src/features/status/model/status')
 const { initialState } = await import('../src/features/status/model/model')
 const { createStore } = await import('../src/features/status/model/store')
 type State = import('../src/features/status/model/model').State
-const { setLangPref, t, tr } = await import('../src/shared/i18n')
+const { setLangPref, t, tr } = await import('../src/shared/i18n/i18n')
 setLangPref('en')
 
 type ModelState = import('../src/features/speech/lib/recognizer').ModelState

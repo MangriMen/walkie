@@ -1,6 +1,6 @@
 // What the glasses show of the feed in each view (the live page, a history page, hidden text): the rows, the pages,
 // the counts and the header line. Pure: nothing is written or timed here (display.ts decides when, writer.ts writes).
-import type { RelayMsg } from '@/shared/types'
+import type { RelayMsg } from '@/features/messages'
 import type { HeaderLine, HeaderView } from '@/features/status'
 import { bytes, rowsOf, withRight } from './rows'
 

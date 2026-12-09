@@ -2,9 +2,9 @@
 // model sheet asks the app for (Intents.speech). The models and the newer download fractions are signals made by
 // mountUi(); the chip in the bar and the sheet read them.
 import { createSignal } from 'solid-js'
-import type { Speech, SpeechActions, SpeechView } from '@/features/speech'
+import type { Speech, SpeechActions, SpeechView } from '../model/speechView'
 
-export type { Speech, SpeechActions, SpeechRow, SpeechView } from '@/features/speech'
+export type { Speech, SpeechActions, SpeechRow, SpeechView } from '../model/speechView'
 
 /** Until the app's actions are connected a tap does nothing and a search finds nothing. */
 export const NO_SPEECH: SpeechActions = {

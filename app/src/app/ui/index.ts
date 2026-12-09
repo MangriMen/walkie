@@ -2,4 +2,3 @@
 // form and the typed message to the room, the feed to the messages, the speech models to speechSettings; the app's
 // intents are connected last (ui.connect).
 export { type Intents, type Ui, mountUi } from './App'
-export type { FeedMsg } from './screens/Feed'

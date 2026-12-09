@@ -167,7 +167,7 @@ describe('the log', () => {
   afterEach(() => Object.assign(console, console0))
 
   it('opening it shows the collected console lines; Copy puts them on the clipboard', async () => {
-    const { installLog } = await import('../src/shared/log') // the same module instance the page uses
+    const { installLog } = await import('../src/shared/log/log') // the same module instance the page uses
     installLog('9.9.9')
     console.info('hello from the test')
     button('Settings').click()
@@ -203,7 +203,7 @@ describe('the log', () => {
   })
 
   it('Select all selects the whole log', async () => {
-    const { installLog } = await import('../src/shared/log')
+    const { installLog } = await import('../src/shared/log/log')
     installLog('9.9.9')
     button('Settings').click()
     button('Select all', sheet()).click()

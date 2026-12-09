@@ -16,7 +16,7 @@
 //
 // Only the socket of the current attempt is listened to: one given up on (timed out, refused) is ignored.
 import { CLOSE_DENIED, ERR_DENIED } from 'walkie-relay-core/protocol'
-import { createTimers } from '@/shared/timers'
+import { createTimers } from '@/shared/utils'
 import { startPing } from './ping'
 
 /** Where the link is (see the table at the top). */

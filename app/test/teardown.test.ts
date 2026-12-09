@@ -1,7 +1,7 @@
 // What stops when the page goes away. Run: bun run test from the repo root.
 import { expect, test } from 'vitest'
 
-const { createTeardown } = await import('../src/shared/teardown')
+const { createTeardown } = await import('../src/shared/utils/teardown')
 
 test('run: stops everything added, in the order added, once', () => {
   const teardown = createTeardown()

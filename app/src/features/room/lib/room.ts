@@ -4,7 +4,6 @@
 import type { EvenAppBridge } from '@evenrealities/even_hub_sdk'
 import type { Display } from '@/features/glasses'
 import { secretOk } from '../model/crypto'
-import type { JoinForm } from '@/shared/types'
 import type { Ptt } from '@/features/speech'
 import type { AppStore, Msg } from '@/features/status'
 import type { Messages } from '@/features/messages'
@@ -12,6 +11,7 @@ import { createRoomEvents, linkPatch } from './roomEvents'
 import { createDraft, formNotice } from '../model/roomForm'
 import { createRoomLink } from './roomLink'
 import { createRoomStorage } from '../api/roomStorage'
+import type { JoinForm } from '../model/roomForm'
 
 /** What the room shows on the phone besides the store (main.ts hands in the ui functions). */
 export interface RoomView {

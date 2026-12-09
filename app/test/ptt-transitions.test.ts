@@ -12,7 +12,7 @@ Object.assign(globalThis, {
 })
 
 const { createPtt } = await import('../src/features/speech/lib/ptt')
-const { setLangPref, t } = await import('../src/shared/i18n')
+const { setLangPref, t } = await import('../src/shared/i18n/i18n')
 setLangPref('en')
 
 beforeEach(() => vi.useFakeTimers())

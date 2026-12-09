@@ -101,7 +101,7 @@ const { createMessages } = await import('../src/features/messages/lib/messages')
 const { initialState, msg } = await import('../src/features/status/model/model')
 const { glassesHeader, phoneStatus } = await import('../src/features/status/model/status')
 const { createStore } = await import('../src/features/status/model/store')
-const { setLangPref, t } = await import('../src/shared/i18n')
+const { setLangPref, t } = await import('../src/shared/i18n/i18n')
 setLangPref('en')
 
 const check = (s: string) => keysOf.get(s)!.check

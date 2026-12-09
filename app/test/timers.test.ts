@@ -2,7 +2,7 @@
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 Object.assign(globalThis, { window: globalThis })
-const { createSoonest, createTimers } = await import('../src/shared/timers')
+const { createSoonest, createTimers } = await import('../src/shared/utils/timers')
 
 beforeEach(() => vi.useFakeTimers())
 afterEach(() => vi.useRealTimers())

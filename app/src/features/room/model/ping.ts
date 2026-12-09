@@ -3,7 +3,7 @@
 // wake from sleep) are not judged: the pong may simply not have been processed yet. A new ping is sent only when none
 // is outstanding, otherwise its clock would restart every tick and never run out.
 import { PING } from 'walkie-relay-core/protocol'
-import { createTimers } from '@/shared/timers'
+import { createTimers } from '@/shared/utils'
 
 // A tick every 10 s; a ping unanswered for 15 s drops the socket; a tick later than 20 s is not judged.
 const TICK_MS = 10000

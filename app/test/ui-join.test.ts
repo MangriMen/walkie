@@ -2,8 +2,8 @@
 // The join screen: the room secret, the server and the key, joining, a new room, scanning, the hint under the form,
 // and switching between the join screen and the room (store.room).
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import type { JoinForm } from '../src/shared/types'
 import { $, NO_INTENTS, button, buttons, field, mount, pressEnter, redraw, settle, typeInto, visible, type Ui } from './ui-dom'
+import type { JoinForm } from '../src/features/room/model/roomForm'
 
 const HINT = 'Messages are encrypted: only people with this secret can read them. Share it only with your group.'
 const SHORT = 'The secret is too short: at least 12 letters or digits, not counting dashes and spaces'

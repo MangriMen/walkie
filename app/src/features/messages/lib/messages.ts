@@ -1,5 +1,5 @@
 // The messages of the room as the app keeps them: the last 100, drawn on the phone at most once per frame.
-import type { RelayMsg } from '@/shared/types'
+import type { RelayMsg } from '../model/message'
 
 const KEEP = 100
 

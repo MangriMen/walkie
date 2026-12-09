@@ -14,7 +14,7 @@ const { glassesHeader, phoneStatus } = await import('../src/features/status/mode
 const { initialState, noteOf } = await import('../src/features/status/model/model')
 type State = import('../src/features/status/model/model').State
 type PhoneStatus = import('../src/features/status/model/status').PhoneStatus
-const { setLangPref } = await import('../src/shared/i18n')
+const { setLangPref } = await import('../src/shared/i18n/i18n')
 setLangPref('en')
 
 const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()

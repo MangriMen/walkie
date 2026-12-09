@@ -1,8 +1,8 @@
 // A bottom sheet: a native modal <dialog> (focus trap, Esc and the backdrop come with it) with a title and a close
 // button. The dialog keeps its own open state; a SheetControl opens and closes it.
 import type { JSX } from '@solidjs/web'
-import { closeOnBackdrop } from '../dom'
-import { t } from '../text'
+import { closeOnBackdrop } from './dom'
+import { t } from './text'
 import { IconClose } from './icons'
 
 export interface SheetControl {

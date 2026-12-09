@@ -1,6 +1,6 @@
 // The app store (status/model/store.ts) as a Solid signal: the screen redraws what a change touches, nothing else.
 import { type Accessor, createMemo, createSignal, onSettled } from 'solid-js'
-import type { Store } from '@/features/status'
+import type { Store } from '../model/store'
 
 /** The store's value as a signal, for the life of the calling component. */
 export function useStore<T extends object>(store: Store<T>): Accessor<T> {

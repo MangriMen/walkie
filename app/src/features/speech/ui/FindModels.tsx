@@ -1,10 +1,10 @@
 // Finding more speech models: a name is searched on Hugging Face (each repo found has Add), an "owner/name" or a
 // link is added directly. The line under it says where models come from, what happened, or what went wrong.
 import { For, createSignal } from 'solid-js'
-import { parseRepo } from '@/features/speech'
-import { errText } from '@/shared/util'
-import type { SpeechActions } from '../speech'
-import { t } from '../text'
+import { parseRepo } from '../api/modelStore'
+import { errText } from '@/shared/utils'
+import type { SpeechActions } from './speechModels'
+import { t } from '@/shared/ui-kit'
 
 interface Found {
   repo: string

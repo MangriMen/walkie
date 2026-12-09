@@ -10,7 +10,7 @@ Object.assign(globalThis, {
   localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
 })
 
-const { setLangPref } = await import('../src/shared/i18n')
+const { setLangPref } = await import('../src/shared/i18n/i18n')
 setLangPref('en')
 
 /** A fake model start: `ready` is settled by the test. */

@@ -10,11 +10,11 @@ Object.assign(globalThis, {
   localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
 })
 
-let handler!: import('@/features/speech').SpeechActions // what the sheet asks for: the last rig's
+let handler!: import('../src/features/speech/model/speechView').SpeechActions // what the sheet asks for: the last rig's
 const shown: (string | null)[] = [] // the active model id of every redraw of the sheet
 
 /** The sheet as main.ts hands it in (ui.speech). */
-const view: import('@/features/speech').SpeechView = {
+const view: import('../src/features/speech/model/speechView').SpeechView = {
   show: (_rows, active) => void shown.push(active),
   progress() {},
 }

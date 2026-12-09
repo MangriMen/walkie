@@ -1,7 +1,7 @@
 // The join form's fields, kept outside the component: the app fills in the saved server and key (fill), and the
 // secret of a room just left goes back into its field.
 import { createEffect, createMemo, createSignal } from 'solid-js'
-import type { JoinForm } from '@/shared/types'
+import type { JoinForm } from '../model/roomForm'
 
 export type JoinFields = ReturnType<typeof createJoinFields>
 

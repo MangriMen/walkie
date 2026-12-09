@@ -2,13 +2,13 @@
 // status line under them (the dot says the state, the text why, then the check code).
 import { For, Show } from 'solid-js'
 import type { PhoneStatus } from '@/features/status'
-import { Check } from '../components/Check'
-import { createCopied } from '../components/copied'
-import { IconCheck, IconCopy, IconMenu, IconQr } from '../components/icons'
-import { copyText } from '../dom'
-import type { Speech } from '../speech'
-import { t } from '../text'
-import { SpeechChip } from './Models'
+import { Check } from '@/shared/ui-kit'
+import { createCopied } from '@/shared/ui-kit'
+import { IconCheck, IconCopy, IconMenu, IconQr } from '@/shared/ui-kit'
+import { copyText } from '@/shared/ui-kit'
+import type { Speech } from '@/features/speech/ui'
+import { t } from '@/shared/ui-kit'
+import { SpeechChip } from '@/features/speech/ui'
 
 type Line = Extract<PhoneStatus, { kind: 'status' }>
 

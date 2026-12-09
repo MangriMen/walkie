@@ -2,10 +2,10 @@
 // first. Not on the phone: Download. Downloading: the MB so far, a bar, and Cancel.
 import { Show, createSignal } from 'solid-js'
 import { hasKey } from '@/shared/i18n'
-import { Progress } from '../components/Progress'
-import { IconTrash } from '../components/icons'
-import type { SpeechActions, SpeechRow } from '../speech'
-import { t } from '../text'
+import { Progress } from '@/shared/ui-kit'
+import { IconTrash } from '@/shared/ui-kit'
+import type { SpeechActions, SpeechRow } from './speechModels'
+import { t } from '@/shared/ui-kit'
 
 const BIG_MODEL = 150e6 // bytes: worth a word about the memory it takes
 const ARMED_MS = 3000

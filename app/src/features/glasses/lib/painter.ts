@@ -2,7 +2,7 @@
 // view after a feed change and the frame for it: feedView.ts; the writes: writer.ts. What the reader does (swipes,
 // hiding the text): display.ts.
 import type { EvenAppBridge } from '@evenrealities/even_hub_sdk'
-import { createSoonest } from '@/shared/timers'
+import { createSoonest } from '@/shared/utils'
 import type { HeaderLine, HeaderView } from '@/features/status'
 import type { DisplayOptions } from './display'
 import { type Feed, type FeedChange, LIVE_VIEW, type View, afterChange, feedRows, render } from '../model/feedView'

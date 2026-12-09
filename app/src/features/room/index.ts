@@ -1,5 +1,5 @@
 export { createRoom } from './lib/room'
 export type { Room } from './lib/room'
-export { formatSecret, generateSecret, secretOk } from './model/crypto'
+export { formatSecret } from './model/crypto'
 export { photoScans } from './model/roomForm'
-export type { PhotoScan } from './model/roomForm'
+export type { JoinForm, PhotoScan } from './model/roomForm'

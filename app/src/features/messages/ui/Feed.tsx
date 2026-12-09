@@ -2,7 +2,7 @@
 // within two minutes. Stays at the bottom while the reader is at the bottom.
 import { For, Show, createEffect, createMemo } from 'solid-js'
 import { clockText } from '@/shared/i18n'
-import { t, worded } from '../text'
+import { t, worded } from '@/shared/ui-kit'
 
 const SAME_AUTHOR_S = 120 // seconds between two messages of one author that share the author line
 const BOTTOM_PX = 40 // this close to the bottom counts as at the bottom

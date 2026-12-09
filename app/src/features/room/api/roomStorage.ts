@@ -2,7 +2,7 @@
 // Leave and are filled in at the next start even without a saved room), and the room to rejoin at the next start.
 import type { EvenAppBridge } from '@evenrealities/even_hub_sdk'
 import { queued } from '@/platform/bridge'
-import type { JoinForm } from '@/shared/types'
+import type { JoinForm } from '../model/roomForm'
 
 /** What was saved ('' = nothing). */
 export interface SavedRoom extends JoinForm {

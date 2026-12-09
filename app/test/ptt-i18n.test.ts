@@ -9,7 +9,7 @@ Object.assign(globalThis, {
 })
 
 const { createPtt } = await import('../src/features/speech/lib/ptt')
-const { t, tr, lang, setLangPref, setClockPref, clockText } = await import('../src/shared/i18n')
+const { t, tr, lang, setLangPref, setClockPref, clockText } = await import('../src/shared/i18n/i18n')
 
 const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))

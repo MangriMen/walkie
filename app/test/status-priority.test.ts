@@ -16,7 +16,7 @@ const { glassesHeader, phoneStatus } = await import('../src/features/status/mode
 const { NO_ERRORS, initialState, noteOf, withError } = await import('../src/features/status/model/model')
 const { createStore } = await import('../src/features/status/model/store')
 const { createDisplay } = await import('../src/features/glasses/lib/display')
-const { setLangPref, t, tr } = await import('../src/shared/i18n')
+const { setLangPref, t, tr } = await import('../src/shared/i18n/i18n')
 type State = import('../src/features/status/model/model').State
 setLangPref('en')
 

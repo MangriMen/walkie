@@ -10,7 +10,7 @@ Object.assign(globalThis, {
   location: { host: 'x', protocol: 'http:' },
 })
 
-const { setLangPref } = await import('../src/shared/i18n')
+const { setLangPref } = await import('../src/shared/i18n/i18n')
 setLangPref('en')
 
 // the field values of the join form, as the ui hands them to submit() and returns them from fill()
@@ -57,7 +57,7 @@ const { createRoom } = await import('../src/features/room/lib/room')
 const { initialState, msg } = await import('../src/features/status/model/model')
 const { createStore } = await import('../src/features/status/model/store')
 type State = import('../src/features/status/model/model').State
-type JoinForm = import('../src/shared/types').JoinForm
+type JoinForm = import('../src/features/room/model/roomForm').JoinForm
 
 const SECRET = 'A9S0-6BKP-6KWA-8EMJ'
 

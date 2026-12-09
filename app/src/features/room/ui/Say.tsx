@@ -1,7 +1,7 @@
 // Typing instead of talking: the message field and Send. A message the app could not send stays in the field.
 import { createSignal } from 'solid-js'
-import { IconSend } from '../components/icons'
-import { t } from '../text'
+import { IconSend } from '@/shared/ui-kit'
+import { t } from '@/shared/ui-kit'
 
 export type Draft = ReturnType<typeof createDraft>
 

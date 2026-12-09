@@ -70,7 +70,7 @@ const { createStore } = await import('../src/features/status/model/store')
 type State = import('../src/features/status/model/model').State
 type PhoneStatus = import('../src/features/status/model/status').PhoneStatus
 type Ptt = import('../src/features/speech/lib/ptt').Ptt
-const { setLangPref, t } = await import('../src/shared/i18n')
+const { setLangPref, t } = await import('../src/shared/i18n/i18n')
 setLangPref('en')
 
 const RU: Model = { id: 'm1', kind: 'transducer', lang: 'ru' }

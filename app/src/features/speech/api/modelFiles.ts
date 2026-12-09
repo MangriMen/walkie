@@ -2,7 +2,7 @@
 // cancelled), deleting them. The sheet that shows them and the choice of the model: speechSettings.ts.
 import { downloadModel, findModel, isInstalled, allModels, removeModel } from './modelStore'
 import { t } from '@/shared/i18n'
-import { errText } from '@/shared/util'
+import { errText } from '@/shared/utils'
 
 /** The error line of the sheet: a function, so a language change translates it ('' = none). */
 export type Note = string | (() => string)

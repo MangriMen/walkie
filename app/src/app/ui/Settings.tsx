@@ -1,14 +1,14 @@
 // The settings sheet: the language, the time format, the mark for new messages while the text is hidden, the log,
 // and Leave room (in a room only).
 import { createSignal } from 'solid-js'
-import { getAlertPref, setAlertPref } from '@/shared/alert'
+import { getAlertPref, setAlertPref } from '@/features/glasses'
 import { type ClockPref, type LangPref, getClockPref, getLangPref, setClockPref, setLangPref } from '@/shared/i18n'
 import { logText } from '@/shared/log'
-import { createCopied } from '../components/copied'
-import { Seg } from '../components/Seg'
-import { Sheet, type SheetControl } from '../components/Sheet'
-import { copyText } from '../dom'
-import { t, worded } from '../text'
+import { createCopied } from '@/shared/ui-kit'
+import { Seg } from '@/shared/ui-kit'
+import { Sheet, type SheetControl } from '@/shared/ui-kit'
+import { copyText } from '@/shared/ui-kit'
+import { t, worded } from '@/shared/ui-kit'
 
 export function Settings(props: { control: SheetControl; inRoom: boolean; onLeave(): void }) {
   const [alert, setAlert] = createSignal(getAlertPref())

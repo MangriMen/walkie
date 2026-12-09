@@ -1,9 +1,9 @@
 // Interface language (English / Russian) and the clock format. Both are per-device preferences kept in
 // localStorage, with an "auto" choice: the language follows the WebView's, the clock follows the language
 // (the phone's own 12/24 h setting cannot be read from a WebView).
-import { EN, type Key } from './strings/en'
-import { RU } from './strings/ru'
-import { load, save } from './util'
+import { EN, type Key } from './en'
+import { RU } from './ru'
+import { load, save } from '@/shared/utils'
 
 export type { Key }
 

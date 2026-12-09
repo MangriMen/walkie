@@ -9,7 +9,7 @@
 //
 // After close() no callback of the options is called: every report goes through one gate.
 import { KEY_RE, PROTOCOL } from 'walkie-relay-core/protocol'
-import type { RelayMsg } from '@/shared/types'
+import type { RelayMsg } from '@/features/messages'
 import type { RoomKeys } from '../model/crypto'
 import { relayFrames } from '../model/frames'
 import { createInbox } from '../model/inbox'

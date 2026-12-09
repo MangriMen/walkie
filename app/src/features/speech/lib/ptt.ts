@@ -23,7 +23,7 @@
 //   rec    a late answer             -     sent to the room of its own recording; the recording is not disturbed
 import type { SttClient } from '../model/stt'
 import { t } from '@/shared/i18n'
-import { createTimers } from '@/shared/timers'
+import { createTimers } from '@/shared/utils'
 import type { Phase } from '@/features/status'
 
 /** Where a transcript goes. say() returns false when it could not be sent (offline). */

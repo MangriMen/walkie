@@ -14,7 +14,7 @@ Object.assign(globalThis, {
 
 const { createDisplay } = await import('../src/features/glasses/lib/display')
 const { framed } = await import('../src/features/status/model/status')
-const { setLangPref } = await import('../src/shared/i18n')
+const { setLangPref } = await import('../src/shared/i18n/i18n')
 setLangPref('en')
 
 type Msg = { id: number; uid: number; name: string; text: string; ts: number }

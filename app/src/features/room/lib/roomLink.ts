@@ -7,11 +7,11 @@ import { queued } from '@/platform/bridge'
 import { type RoomKeys, cryptoInfo, deriveRoom } from '../model/crypto'
 import { type RelayClient, type RelayEvents, relayUrl, startRelay } from '../api/relay'
 import { t, tr } from '@/shared/i18n'
-import type { JoinForm } from '@/shared/types'
-import { abortable, fallbackUid } from '@/shared/util'
+import { abortable, fallbackUid } from '@/shared/utils'
 import { type AppStore, type Msg, limitNow } from '@/features/status'
 import { linkPatch } from './roomEvents'
 import type { RoomStorage } from '../api/roomStorage'
+import type { JoinForm } from '../model/roomForm'
 
 /** One join: the room and how it was started. */
 export interface Joining {
