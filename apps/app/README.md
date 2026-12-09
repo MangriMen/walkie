@@ -21,7 +21,9 @@ bunx evenhub upload walkie.ehpk -m "what changed"   # bump the version in app.js
 
 A build stays private until testers are added (`evenhub testers add`, `evenhub promote <version> --to beta`). A public release goes through review in the Even Hub portal. Nothing is uploaded or promoted without the owner's go-ahead.
 
-The `network` permission in `app.json` lists the relay and Hugging Face. Developer mode reaches other hosts too. On an installed beta build a plain `ws://` address on the LAN worked, but a user-entered `wss://` relay on another host is not verified yet: check it with an installed beta build before telling users that their own relay works there.
+The `network` permission in `app.json` lists the relay and Hugging Face. Developer mode reaches other hosts too. On an installed beta build a plain `ws://` address on the LAN works, and so does a user-entered `wss://` relay on a host that is not in the whitelist, so the whitelist does not block a user's own relay.
+
+Checked 2026-12-10: beta 0.1.0 installed from Even Hub (no dev server running), Server = a Node relay behind a Cloudflare quick tunnel (`wss://<random>.trycloudflare.com`, not in `app.json`) with an access key. The app joined a room and sent a message, and the relay counted it (the phone showed the daily message counter go down); without the key the relay refused (access denied). Not checked: delivery to a second client (the room had one member).
 
 ## `src/`
 

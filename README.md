@@ -91,7 +91,7 @@ The picker lists more models, with sizes. Any [sherpa-onnx](https://github.com/k
 
 ## Your own relay
 
-By default the app uses a relay run by the developer on Cloudflare's free plan. You can run your own and enter it in the *Server* field on the phone: `192.168.1.5:8766`, `relay.example.com` (becomes `wss://`) or a full `ws(s)://` URL. If the relay has an access key, enter it in *Access key*.
+By default the app uses a relay run by the developer on Cloudflare's free plan. You can run your own and enter it in the *Server* field on the phone: `192.168.1.5:8766`, `relay.example.com` (becomes `wss://`) or a full `ws(s)://` URL. If the relay has an access key, enter it in *Access key*. Any host works, including the installed beta build; it does not have to be on a list.
 
 - **Cloudflare Workers:** free, no server to keep, `wss://` out of the box. See [apps/server-cf/README.md](apps/server-cf/README.md).
 - **Node or Bun:** for your LAN, your computer or a VPS. See [apps/server-node/README.md](apps/server-node/README.md).
