@@ -33,7 +33,7 @@ const blockedIps = new Map<string, number>()
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
     if (req.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
-      return new Response('walkie relay\n')
+      return new Response(env.RELEASE_TAG ? `walkie relay ${env.RELEASE_TAG}\n` : 'walkie relay\n')
     }
 
     const offered = offeredProtocols(req.headers.get('Sec-WebSocket-Protocol'))

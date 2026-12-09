@@ -1,0 +1,291 @@
+name: release
+
+# Runs only for a tag vX.Y.Z. The tag is created by the owner. deploy-cf and deploy-hub each wait for the owner's
+# approval (Environments production-cf / production-hub, Required reviewers). See CONTRIBUTING.md, "Releasing".
+# Rules for this file: the tag and other untrusted strings are read from environment variables, never expanded into
+# `run:` text; secrets are set only on the one step that needs them; no caches (a cache saved by other code must not
+# reach a job that holds a secret); no `pull_request_target`, no `workflow_run`.
+on:
+  push:
+    tags: ['v*']
+
+permissions: {}
+
+concurrency:
+  group: release
+  cancel-in-progress: false
+
+env:
+  RELAY_HTTP: https://walkie-relay.mangrimen.workers.dev/
+  RELAY_WS: wss://walkie-relay.mangrimen.workers.dev
+  WRANGLER_SEND_METRICS: 'false'
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    permissions:
+      contents: read
+      actions: read
+    outputs:
+      version: ${{ steps.meta.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Check the tag against the repository
+        id: meta
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          [[ "$tag" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "::error::tag '$tag' is not vX.Y.Z"; exit 1; }
+          version="${tag#v}"
+          [ "$(jq -r .version apps/app/app.json)" = "$version" ] || { echo "::error::apps/app/app.json version differs from the tag"; exit 1; }
+          [ "$(jq -r .version apps/app/package.json)" = "$version" ] || { echo "::error::apps/app/package.json version differs from the tag"; exit 1; }
+          grep -Fq "## [$version]" CHANGELOG.md || { echo "::error::CHANGELOG.md has no entry for $version"; exit 1; }
+          git fetch --no-tags origin main
+          git merge-base --is-ancestor "$GITHUB_SHA" origin/main || { echo "::error::the tagged commit is not on main"; exit 1; }
+          prev=$(git tag --list 'v[0-9]*.[0-9]*.[0-9]*' | grep -vx "$tag" | sort -V | tail -n1 || true)
+          if [ -n "$prev" ]; then
+            newest=$(printf '%s\n%s\n' "$prev" "$tag" | sort -V | tail -n1)
+            [ "$newest" = "$tag" ] || { echo "::error::$tag is not newer than $prev"; exit 1; }
+          fi
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          {
+            echo "## Release $tag"
+            echo "Previous tag: ${prev:-none}"
+            echo '### Changes under .github/ and in wrangler.toml since the previous tag (read before approving)'
+            echo '```'
+            if [ -n "$prev" ]; then git diff --stat "$prev" "$GITHUB_SHA" -- .github apps/server-cf/wrangler.toml; fi
+            echo '```'
+            if [ -n "$prev" ] && git diff "$prev" "$GITHUB_SHA" -- apps/server-cf/wrangler.toml | grep -Eq '^[+-].*(migrations|new_sqlite_classes|renamed_classes|deleted_classes)'; then
+              echo '**Durable Object migrations changed: wrangler rollback will not work across this deploy.**'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+      - name: Wait for green CI on this commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 60); do
+            runs=$(gh run list --repo "$GITHUB_REPOSITORY" --workflow ci.yml --commit "$GITHUB_SHA" --json status,conclusion)
+            if [ "$(jq '[.[] | select(.conclusion=="success")] | length' <<<"$runs")" -gt 0 ]; then
+              echo "CI is green for $GITHUB_SHA"
+              exit 0
+            fi
+            if [ "$(jq '[.[] | select(.status!="completed")] | length' <<<"$runs")" -eq 0 ] && [ "$(jq length <<<"$runs")" -gt 0 ]; then
+              echo "::error::CI finished without success for $GITHUB_SHA"
+              exit 1
+            fi
+            sleep 20
+          done
+          echo "::error::no finished CI run for $GITHUB_SHA"
+          exit 1
+
+  build:
+    needs: verify
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      sha256: ${{ steps.hash.outputs.sha256 }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          no-cache: true
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Build the speech recognizer (wasm, no cache)
+        run: |
+          set -euo pipefail
+          mkdir -p tools/wasm/out
+          docker run --rm -v "$PWD/tools/wasm:/src" -v "$PWD/tools/wasm/out:/out" \
+            emscripten/emsdk:4.0.23@sha256:86537645c51e44899812d29820ee3b64b96c321ebb2aba4416a04ceeb1bcde62 bash /src/build.sh
+          cp tools/wasm/out/asr.js tools/wasm/out/asr.wasm apps/app/src/platform/sherpa/
+      - name: Build and pack the app
+        working-directory: apps/app
+        run: |
+          set -euo pipefail
+          bun run build
+          bunx evenhub pack app.json dist -o walkie.ehpk --sdk-ver 0.0.16
+      - name: Hash the package
+        id: hash
+        working-directory: apps/app
+        run: |
+          set -euo pipefail
+          sum=$(sha256sum walkie.ehpk | cut -d' ' -f1)
+          echo "walkie.ehpk sha256: $sum"
+          echo "sha256=$sum" >> "$GITHUB_OUTPUT"
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: walkie-ehpk
+          path: apps/app/walkie.ehpk
+          if-no-files-found: error
+          retention-days: 30
+
+  deploy-cf:
+    needs: [verify, build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production-cf
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          no-cache: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      - run: bun install --frozen-lockfile --ignore-scripts
+      - name: Refuse to deploy an older tag over a newer one
+        run: |
+          set -euo pipefail
+          tag="$GITHUB_REF_NAME"
+          live=$(curl -fsS --max-time 20 "$RELAY_HTTP" | sed -n 's/^walkie relay \(v[0-9]*\.[0-9]*\.[0-9]*\)$/\1/p' || true)
+          echo "live: ${live:-unknown}, deploying: $tag"
+          if [ -n "$live" ] && [ "$(printf '%s\n%s\n' "$live" "$tag" | sort -V | tail -n1)" != "$tag" ]; then
+            echo "::error::the live relay runs $live, newer than $tag"
+            exit 1
+          fi
+      - name: Deploy the relay
+        working-directory: apps/server-cf
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          set -euo pipefail
+          bunx wrangler deploy \
+            --var "RELEASE_TAG:$GITHUB_REF_NAME" \
+            --tag "$GITHUB_REF_NAME" \
+            --message "release $GITHUB_REF_NAME ($GITHUB_SHA)" \
+            --durable-objects-code-update-mode immediate
+      - name: Wait until the live relay reports this tag
+        run: |
+          set -euo pipefail
+          for _ in $(seq 1 30); do
+            if curl -fsS --max-time 10 "$RELAY_HTTP" | grep -Fxq "walkie relay $GITHUB_REF_NAME"; then
+              echo "live relay reports $GITHUB_REF_NAME"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::the live relay does not report $GITHUB_REF_NAME"
+          exit 1
+      - name: Smoke test on the live relay
+        run: node test/e2e.mjs --only smoke --url "$RELAY_WS"
+      - name: Deployment state (information only)
+        continue-on-error: true
+        working-directory: apps/server-cf
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: bunx wrangler deployments status --json
+
+  deploy-hub:
+    needs: [verify, build, deploy-cf]
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    environment: production-hub
+    permissions:
+      contents: read
+    env:
+      EH_HOME: ${{ runner.temp }}/eh
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          no-cache: true
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 24
+      # Only the app's dependencies (the pinned evenhub-cli is among them), no lifecycle scripts.
+      - run: bun install --frozen-lockfile --ignore-scripts --filter walkie-app
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: walkie-ehpk
+          path: ${{ runner.temp }}/pkg
+      - name: Check the package is the one that was built
+        env:
+          EXPECTED: ${{ needs.build.outputs.sha256 }}
+        run: |
+          set -euo pipefail
+          actual=$(sha256sum "$RUNNER_TEMP/pkg/walkie.ehpk" | cut -d' ' -f1)
+          [ "$actual" = "$EXPECTED" ] || { echo "::error::walkie.ehpk differs from the built package"; exit 1; }
+          echo "sha256 ok: $actual"
+      - name: Upload to Even Hub (stays Private; promote to beta is a manual step)
+        env:
+          HUB_CREDENTIALS: ${{ secrets.EVENHUB_CREDENTIALS }}
+        run: |
+          set -uo pipefail
+          umask 077
+          export XDG_CONFIG_HOME="$EH_HOME"
+          mkdir -p "$XDG_CONFIG_HOME/evenhub"
+          cred="$XDG_CONFIG_HOME/evenhub/credentials.yaml"
+          printf '%s\n' "$HUB_CREDENTIALS" > "$cred"
+          while IFS= read -r line; do
+            v="${line#*: }"
+            v="${v//\"/}"
+            [ "${#v}" -ge 8 ] && echo "::add-mask::$v"
+          done < "$cred"
+          before=$(sha256sum "$cred" | cut -d' ' -f1)
+          cd apps/app
+          set +e
+          bunx evenhub upload "$RUNNER_TEMP/pkg/walkie.ehpk" -m "release $GITHUB_REF_NAME ($GITHUB_SHA)" --json > "$RUNNER_TEMP/upload.json"
+          code=$?
+          set -e
+          jq -r '{exit, message, hint}' "$RUNNER_TEMP/upload.json" 2>/dev/null || echo "(no JSON output)"
+          after=$(sha256sum "$cred" | cut -d' ' -f1)
+          if [ "$before" != "$after" ]; then
+            echo "::warning::credentials.yaml changed during the run (token refresh). If the next run fails with code 2, run evenhub login locally and replace the EVENHUB_CREDENTIALS secret."
+          fi
+          case "$code" in
+            0) echo "uploaded" ;;
+            2) echo "::error::not signed in (exit 2): log in again locally and replace the EVENHUB_CREDENTIALS secret" ;;
+            4) echo "::error::this version already exists on the hub (exit 4)" ;;
+            8) echo "::error::hub limit reached (exit 8)" ;;
+            10) echo "::error::network error (exit 10): the upload may have landed, check 'evenhub ls' before retrying" ;;
+            11) echo "::error::the upload landed but a local step failed (exit 11)" ;;
+            *) echo "::error::evenhub upload failed (exit $code)" ;;
+          esac
+          exit "$code"
+      - name: Remove the credentials
+        if: always()
+        run: rm -rf "$EH_HOME" "$RUNNER_TEMP/upload.json"
+
+  release:
+    needs: [verify, deploy-hub]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: walkie-ehpk
+          path: ${{ runner.temp }}/pkg
+      - name: Publish the GitHub Release with the package
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.verify.outputs.version }}
+        run: |
+          set -euo pipefail
+          awk -v v="## [$VERSION]" 'index($0, v) == 1 {on=1; next} /^## \[/ {on=0} on' CHANGELOG.md > "$RUNNER_TEMP/notes.md"
+          cp "$RUNNER_TEMP/pkg/walkie.ehpk" "$RUNNER_TEMP/walkie-$VERSION.ehpk"
+          # a draft first, then published: the release is immutable once published
+          gh release create "$GITHUB_REF_NAME" "$RUNNER_TEMP/walkie-$VERSION.ehpk" \
+            --repo "$GITHUB_REPOSITORY" --verify-tag --draft \
+            --title "$GITHUB_REF_NAME" --notes-file "$RUNNER_TEMP/notes.md"
+          gh release edit "$GITHUB_REF_NAME" --repo "$GITHUB_REPOSITORY" --draft=false
