@@ -28,26 +28,9 @@ const LOOPBACK = new Set(['127.0.0.1', '::1', 'localhost'])
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
   const key = env.RELAY_KEY || undefined
   const open = env.OPEN_RELAY === '1'
-  const limits = limitsFrom(n => env[n])
-  if (!env.DAILY_CONNECT_CAP) limits.dailyConnectCap = Infinity // a shared cap only makes sense for a quota (Cloudflare)
-  if (!env.IP_MSGS_DAY) limits.ipMsgsDay = Infinity // the same for the per-IP message budget
-
-  if (key && (key.length < KEY_MIN || !KEY_RE.test(key))) {
-    console.error(`RELAY_KEY must be ${KEY_MIN}-64 characters of A-Z a-z 0-9 . _ ~ - (the app sends it as a subprotocol)`)
-    process.exit(1)
-  }
-  let host = env.HOST
-  if (!key && !open) {
-    if (host && !LOOPBACK.has(host)) {
-      console.error(
-        `HOST=${host} without RELAY_KEY: set RELAY_KEY (${KEY_MIN}+ characters) or OPEN_RELAY=1 for a relay open to everyone`,
-      )
-      process.exit(1)
-    }
-    host ??= '127.0.0.1'
-    console.log('No RELAY_KEY: listening on this computer only. For Wi-Fi/LAN set RELAY_KEY (16+ characters) or OPEN_RELAY=1.')
-  }
-  host ??= '0.0.0.0'
+  const limits = nodeLimits(env)
+  checkKey(key)
+  const host = listenHost(env.HOST, key, open)
 
   return {
     port: Number(env.PORT ?? 8766),
@@ -61,4 +44,46 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
     ipSockets: positive(env.IP_SOCKETS, 50),
     limits,
   }
+}
+
+/** The limits from the environment, with the two that only a quota needs off unless set. */
+function nodeLimits(env: NodeJS.ProcessEnv): Limits {
+  const limits = limitsFrom(n => env[n])
+
+  if (!env.DAILY_CONNECT_CAP) {
+    limits.dailyConnectCap = Infinity // a shared cap only makes sense for a quota (Cloudflare)
+  }
+
+  if (!env.IP_MSGS_DAY) {
+    limits.ipMsgsDay = Infinity // the same for the per-IP message budget
+  }
+
+  return limits
+}
+
+/** A RELAY_KEY the app cannot send as a subprotocol stops the process. */
+function checkKey(key: string | undefined) {
+  if (key && (key.length < KEY_MIN || !KEY_RE.test(key))) {
+    console.error(`RELAY_KEY must be ${KEY_MIN}-64 characters of A-Z a-z 0-9 . _ ~ - (the app sends it as a subprotocol)`)
+    process.exit(1)
+  }
+}
+
+/** Where to listen: without a key (and not OPEN_RELAY=1) on this computer only, and HOST may not say otherwise. */
+function listenHost(host: string | undefined, key: string | undefined, open: boolean): string {
+  if (key || open) {
+    return host ?? '0.0.0.0'
+  }
+
+  if (host && !LOOPBACK.has(host)) {
+    console.error(
+      `HOST=${host} without RELAY_KEY: set RELAY_KEY (${KEY_MIN}+ characters) or OPEN_RELAY=1 for a relay open to everyone`,
+    )
+
+    process.exit(1)
+  }
+
+  console.log('No RELAY_KEY: listening on this computer only. For Wi-Fi/LAN set RELAY_KEY (16+ characters) or OPEN_RELAY=1.')
+
+  return host ?? '127.0.0.1'
 }

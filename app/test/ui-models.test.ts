@@ -4,7 +4,7 @@
 // No network: the app side (setSpeechHandler) is a stub.
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import { BUILTIN } from '../src/asr/modelStore'
-import { $, button, buttons, mount, pressEnter, radio, settle, typeInto, visible, type Ui } from './ui-dom'
+import { $, button, buttons, mount, pressEnter, radio, redraw, settle, typeInto, visible, type Ui } from './ui-dom'
 
 type Rows = Parameters<Ui['setSpeech']>[0]
 type Row = Rows[number]
@@ -34,8 +34,10 @@ let h: {
   search: Mock<(q: string) => Promise<Found[]>>
   add: Mock<(repo: string) => Promise<void>>
 }
+
 beforeEach(async () => {
   ui = await mount()
+
   h = {
     select: vi.fn<(id: string) => void>(),
     pick: vi.fn<(id: string) => void>(),
@@ -46,8 +48,10 @@ beforeEach(async () => {
     search: vi.fn(async (_q: string): Promise<Found[]> => []),
     add: vi.fn(async (_repo: string) => {}),
   }
+
   ui.setSpeechHandler(h)
 })
+
 afterEach(() => vi.useRealTimers())
 
 const sheet = () => $<HTMLDialogElement>('#sheet')
@@ -55,7 +59,8 @@ const chip = () => button('Speech recognition settings')
 // contract: a model row carries data-id (setProgress finds the row by it)
 const row = (id: string) => $(`#speechRows [data-id="${id}"]`)
 const headings = () => [...$('#speechRows').querySelectorAll('h3')].map(e => e.textContent)
-const WELCOME_RU = /^Русский.*GigaAM v4 · 247 MB · best quality$/
+// the size keeps its unit on the same line (a no-break space), as in the model rows
+const WELCOME_RU = /^Русский.*GigaAM v4 · 247\u00a0MB · best quality$/
 
 describe('first run (no model chosen)', () => {
   it('the chip says Choose, the sheet opens by itself with three big choices', () => {
@@ -65,8 +70,8 @@ describe('first run (no model chosen)', () => {
     expect($('#sheetTitle').textContent).toBe('Speech recognition')
     expect(sheet().textContent).toContain('Which language will you speak?')
     expect(visible(button(WELCOME_RU))).toBe(true)
-    expect(visible(button(/^English.*Zipformer small · 28 MB · fast$/))).toBe(true)
-    expect(visible(button(/^Other languages.*Whisper base · 161 MB$/))).toBe(true)
+    expect(visible(button(/^English.*Zipformer small · 28\u00a0MB · fast$/))).toBe(true)
+    expect(visible(button(/^Other languages.*Whisper base · 161\u00a0MB$/))).toBe(true)
     expect(sheet().textContent).toContain('More models below.')
   })
 
@@ -86,6 +91,7 @@ describe('first run (no model chosen)', () => {
       '',
       null,
     )
+
     expect(buttons(/^English.*fast$/)).toHaveLength(0)
     expect(buttons(WELCOME_RU)).toHaveLength(1)
   })
@@ -145,10 +151,12 @@ describe('the model list', () => {
   it('a row shows the title and a note: our wording, the size, and a RAM warning for big models', () => {
     ui.setSpeech(ready(), 'gigaam-v4', '', null)
     expect(row('gigaam-v4').textContent).toContain('GigaAM v4')
+
     // the size keeps its unit on the same line (a no-break space)
     expect(row('gigaam-v4').textContent).toContain(
       'Best: punctuation, numbers in digits, English words in Latin · 247 MB · uses lots of RAM',
     )
+
     expect(row('ru-small').textContent).toContain('Fast, no punctuation · 27 MB')
     expect(row('ru-small').textContent).not.toContain('RAM')
   })
@@ -204,6 +212,7 @@ describe('the model list', () => {
     ui.setSpeech(ready(), 'gigaam-v4', '', null)
     const del = button('Delete GigaAM v4')
     del.click()
+    redraw()
     expect(h.remove).not.toHaveBeenCalled()
     expect(del.textContent).toBe('Delete?')
     del.click()
@@ -216,6 +225,7 @@ describe('the model list', () => {
     const del = button('Delete Zipformer small')
     del.click()
     vi.advanceTimersByTime(3000)
+    redraw()
     expect(del.textContent).toBe('')
     expect(del.querySelector('svg')).not.toBeNull()
     del.click()
@@ -267,6 +277,7 @@ describe('the Whisper language', () => {
 describe('finding more models', () => {
   const query = () => $<HTMLInputElement>('#findQ')
   const note = () => $('#findNote')
+
   const search = (q: string) => {
     typeInto(query(), q)
     button('Search').click()
@@ -282,6 +293,7 @@ describe('finding more models', () => {
       { repo: 'csukuangfj/sherpa-onnx-whisper-small', added: false },
       { repo: 'csukuangfj/sherpa-onnx-whisper-tiny', added: true },
     ])
+
     search('  whisper ')
     expect(note().textContent).toBe('Searching…')
     await settle()

@@ -46,11 +46,17 @@ export class Rooms {
   /** The room `id`, created with its daily count on first use. */
   open(id: string): RoomState {
     let r = this.map.get(id)
+
     if (!r) {
       let count = this.days.get(id)
-      if (!count) this.days.set(id, (count = { day: '', n: 0 }))
+
+      if (!count) {
+        this.days.set(id, (count = { day: '', n: 0 }))
+      }
+
       this.map.set(id, (r = { store: new MemoryStore(this.history, count), conns: new Set(), lastDrop: 0 }))
     }
+
     return r
   }
 
@@ -62,29 +68,50 @@ export class Rooms {
 
   /** If nobody is joined: wipe the room now, or EMPTY_TTL_MS after the last drop. */
   afterEmpty(id: string, r: RoomState) {
-    if (joinedConns(r).length) return
+    if (joinedConns(r).length) {
+      return
+    }
+
     clearTimeout(r.timer)
     const wait = r.lastDrop + EMPTY_TTL_MS - Date.now()
-    if (wait <= 0) this.wipeIfEmpty(id, r)
-    else r.timer = setTimeout(() => this.wipeIfEmpty(id, r), wait) // somebody dropped a moment ago: they may come back
+
+    if (wait <= 0) {
+      this.wipeIfEmpty(id, r)
+    } else {
+      r.timer = setTimeout(() => this.wipeIfEmpty(id, r), wait) // somebody dropped a moment ago: they may come back
+    }
   }
 
   /** A room with no sockets, no timer and no history was only opened: forget it at once. */
   forgetIfUnused(id: string, r: RoomState) {
-    if (!r.conns.size && !r.timer && this.isLive(id, r) && !r.store.since(0, 1).length) this.map.delete(id)
+    if (!r.conns.size && !r.timer && this.isLive(id, r) && !r.store.since(0, 1).length) {
+      this.map.delete(id)
+    }
   }
 
   /** Daily counts of rooms that are gone, from another day. */
   pruneDays(now: number) {
     const today = utcDay(now)
-    for (const [id, d] of this.days) if (d.day !== today && !this.map.has(id)) this.days.delete(id)
+
+    for (const [id, d] of this.days) {
+      if (d.day !== today && !this.map.has(id)) {
+        this.days.delete(id)
+      }
+    }
   }
 
   private wipeIfEmpty(id: string, r: RoomState) {
     clearTimeout(r.timer)
     r.timer = undefined
-    if (joinedConns(r).length || !this.isLive(id, r)) return
+
+    if (joinedConns(r).length || !this.isLive(id, r)) {
+      return
+    }
+
     this.map.delete(id)
-    for (const c of r.conns) c.ws.close(1001, 'room closed') // sockets that never joined must not keep a deleted room alive
+
+    for (const c of r.conns) {
+      c.ws.close(1001, 'room closed') // sockets that never joined must not keep a deleted room alive
+    }
   }
 }

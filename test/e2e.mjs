@@ -9,18 +9,24 @@
 // Run the main suite against a relay with generous limits (IP_ROOMS_10MIN=1000 IP_CONNECTS_10MIN=1000).
 const arg = n => {
   const i = process.argv.indexOf('--' + n)
+
   return i > 0 ? process.argv[i + 1] : undefined
 }
+
 const base = arg('url') ?? 'ws://127.0.0.1:8766'
 const key = arg('key') ?? process.env.RELAY_KEY // the environment keeps the key out of the shell history
 const only = arg('only')
 let fails = 0
+
 const ok = (cond, what) => {
-  if (!cond) {
+  if (cond) {
+    console.log('ok  ', what)
+  } else {
     fails++
     console.log('FAIL', what)
-  } else console.log('ok  ', what)
+  }
 }
+
 const sleep = ms => new Promise(r => setTimeout(r, ms))
 const ABC = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789'
 const room = () => Array.from(crypto.getRandomValues(new Uint8Array(26)), b => ABC[b % 36]).join('')
@@ -34,61 +40,83 @@ function open(code, { protocols = offer(), noJoin, uid = 1, extra = {} } = {}) {
     const ws = new WebSocket(`${base}/?room=${code}`, protocols)
     const q = []
     let wake
+
     ws.onmessage = e => {
       q.push(JSON.parse(e.data))
       wake?.()
     }
+
     ws.onerror = () => reject(new Error('socket error'))
+
     ws.onclose = e => {
       q.push({ type: '_closed', code: e.code })
       wake?.()
     }
+
     const c = {
       ws,
       q,
       send: o => ws.send(typeof o === 'string' ? o : JSON.stringify(o)),
       async next(ms = 3000) {
         const t0 = Date.now()
+
         while (!q.length) {
-          if (Date.now() - t0 > ms) return null
+          if (Date.now() - t0 > ms) {
+            return null
+          }
+
           await new Promise(r => {
             wake = r
             setTimeout(r, 100)
           })
         }
+
         return q.shift()
       },
       async all(ms = 400) {
         await sleep(ms)
+
         return q.splice(0)
       },
     }
+
     ws.onopen = () => {
-      if (!noJoin) c.send({ type: 'join', room: code, uid, ...extra })
+      if (!noJoin) {
+        c.send({ type: 'join', room: code, uid, ...extra })
+      }
+
       resolve(c)
     }
   })
 }
+
 // refused = the relay answers with {type:'error'} and closes with a 44xx code (so the app can show the reason)
 const refused = (code, protocols = offer()) =>
   new Promise(res => {
     const ws = new WebSocket(`${base}/?room=${code}`, protocols.length ? protocols : undefined)
     let msg = null
     ws.onerror = () => res('socket error')
+
     ws.onmessage = e => {
       msg = JSON.parse(e.data)
     }
+
     ws.onclose = e => res(e.code >= 4400 && e.code < 4500 && msg?.type === 'error' ? msg.message : false)
     ws.onopen = () => setTimeout(() => ws.readyState === 1 && (ws.close(), res(false)), 1500)
   })
 
 if (only === 'gate') {
   const results = []
-  for (let i = 0; i < (key ? 14 : 6); i++) results.push(await refused(room())) // a valid key relaxes per-IP limits 4x
+
+  for (let i = 0; i < (key ? 14 : 6); i++) {
+    results.push(await refused(room())) // a valid key relaxes per-IP limits 4x
+  }
+
   ok(
     results.some(r => r && r.startsWith('too many')),
     'one IP cannot open unlimited rooms (readable reason)',
   )
+
   console.log(fails ? `${fails} FAILED` : 'OK')
   process.exit(fails ? 1 : 0)
 }
@@ -97,14 +125,22 @@ if (only === 'sockets') {
   // Node relay only (Cloudflare has no such limit): IP_SOCKETS=3, x4 with a valid key
   const cap = key ? 12 : 3
   const held = []
-  for (let i = 0; i < cap; i++) held.push(await open(room(), { noJoin: true }))
+
+  for (let i = 0; i < cap; i++) {
+    held.push(await open(room(), { noJoin: true }))
+  }
+
   const over = await refused(room())
   ok(over === 'too many open connections', `socket number ${cap + 1} from one IP is refused with a reason (${over})`)
   held[0].ws.close()
   await sleep(300)
   const again = await open(room(), { uid: 5 })
   ok((await again.next())?.type === 'joined', 'a closed socket frees its place')
-  for (const c of held) c.ws.close()
+
+  for (const c of held) {
+    c.ws.close()
+  }
+
   again.ws.close()
   console.log(fails ? `${fails} FAILED` : 'OK')
   process.exit(fails ? 1 : 0)
@@ -139,10 +175,12 @@ if (only === 'budget') {
   // two messages, then the socket closes: a Cloudflare room reports what the Gate has not heard of yet on close
   const A = await open(room())
   await A.next()
+
   for (let i = 1; i <= 2; i++) {
     A.send({ type: 'say', c: payload(40 + i), cid: i })
     await A.next()
   }
+
   A.ws.close()
   await sleep(500)
   const B = await open(room()) // another room, same IP
@@ -150,17 +188,25 @@ if (only === 'budget') {
   let sent = 0
   let why
   let sawLimit = false
+
   for (let i = 1; i <= want && !why; i++) {
     B.send({ type: 'say', c: payload(40 + i), cid: i })
     let m = await B.next()
+
     while (m?.type === 'limit') {
       sawLimit = m.message === LIMIT // told with the last message the budget allowed
       m = await B.next()
     }
-    if (m?.type === 'msg') sent++
-    else why = m?.message
+
+    if (m?.type === 'msg') {
+      sent++
+    } else {
+      why = m?.message
+    }
+
     await sleep(550) // under the per-connection rate (2/s)
   }
+
   ok(sent === want - 2 && why === LIMIT, `budget shared across rooms and sockets: ${sent} + 2 of ${want}, then "${why}"`)
   ok(sawLimit, 'the last allowed message is followed by a limit frame')
   B.send('{"type":"ping"}')
@@ -177,12 +223,15 @@ if (only === 'budget') {
 }
 
 ok((await refused(room(), [])) === 'update the app', 'a client without the walkie-v2 subprotocol is told to update')
+
 ok(
   (await refused(room(), ['walkie-v1', 'k.whatever'])) === 'update the app',
   'a v1 client (even with a key) gets a readable refusal, not a broken handshake',
 )
+
 ok((await refused('bad')) === 'bad room code', 'malformed room code is refused with a reason')
 ok((await refused('ABCDEFGH')) === 'bad room code', 'an old 8-character code is refused')
+
 if (key) {
   ok((await refused(room(), ['walkie-v2'])) === 'access denied', 'no key is refused with a readable reason')
   ok((await refused(room(), ['walkie-v2', 'k.wrong'])) === 'access denied', 'wrong key is refused with a readable reason')
@@ -194,10 +243,12 @@ const j = await a.next()
 ok(j?.type === 'joined' && j.room === R && j.epoch && j.members === 1, 'join -> joined with epoch and member count')
 a.send({ type: 'say', c: P, cid: 1 })
 const m1 = await a.next()
+
 ok(
   m1?.type === 'msg' && m1.id === 1 && m1.c === P && m1.cid === 1 && m1.uid === 1 && !('text' in m1),
   'say is echoed to the sender as an opaque payload with id and cid',
 )
+
 a.send({ type: 'say', c: P, cid: 1 })
 a.send({ type: 'say', c: payload(41), cid: 2 })
 const m2 = await a.next()
@@ -215,10 +266,12 @@ const live = await b.next()
 ok(live?.c === payload(42) && live.id === 3, 'live messages reach others')
 b.ws.close()
 await sleep(200)
+
 ok(
   (await a.all(200)).some(m => m.type === 'members' && m.members === 1),
   'the others hear when a member drops',
 )
+
 const c = await open(R, { uid: 2, extra: { lastSeenId: 2, epoch: j.epoch } })
 await c.next()
 const cb = await c.all()
@@ -232,7 +285,10 @@ wrongRoom.send({ type: 'join', room: 'Z'.repeat(26) })
 ok((await wrongRoom.next())?.message === 'bad room code', 'join for another room is refused')
 wrongRoom.ws.close()
 
-for (let i = 0; i < 12; i++) e.send({ type: 'say', c: payload(40 + i) })
+for (let i = 0; i < 12; i++) {
+  e.send({ type: 'say', c: payload(40 + i) })
+}
+
 const burst = await e.all(800)
 ok(burst.some(m => m.message === 'slow down') && burst.filter(m => m.type === 'msg').length <= 7, 'burst limit: slow down')
 
@@ -242,17 +298,23 @@ const zz = await open(Z)
 await zz.next() // stays, so a leave does not delete the room
 const z = await open(Z)
 await z.next()
+
 for (let i = 0; i < 2; i++) {
   z.send({ type: 'leave' })
   z.send({ type: 'join', room: Z, uid: 1 })
 }
+
 z.send({ type: 'say', c: P })
 const zr = await z.all(400)
 ok(zr.some(m => m.message === 'slow down') && !zr.some(m => m.type === 'msg'), 'leave + join does not refill the burst')
 
 const f = await open(room())
 await f.next()
-for (let i = 0; i < 40; i++) f.send('junk')
+
+for (let i = 0; i < 40; i++) {
+  f.send('junk')
+}
+
 ok(
   (await f.all(600)).some(m => m.type === '_closed' && m.code === 4429),
   'a flood of refused frames closes the socket (4429)',
@@ -261,6 +323,7 @@ ok(
 const big = await open(room())
 await big.next()
 big.send({ type: 'say', c: 'y'.repeat(5000) })
+
 ok(
   (await big.all(500)).some(m => m.type === '_closed' && m.code === 1009),
   'oversized frame closes the socket (1009)',
@@ -305,10 +368,12 @@ const d2 = await open(D)
 await d2.next()
 early.send({ type: 'join', room: D, uid: 9 })
 const back = await early.all(500)
+
 ok(
   back.some(m => m.type === '_closed') || (back.some(m => m.type === 'joined') && !back.some(m => m.type === 'msg')),
   'a socket that predates a deleted room does not resurrect its history',
 )
+
 d2.ws.close()
 
 const p = await open(room())

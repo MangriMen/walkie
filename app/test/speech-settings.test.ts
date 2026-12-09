@@ -2,7 +2,9 @@
 // of the model in use asks for a restart. The sheet (ui) and the model files (modelStore) are fakes. Run: bun run test
 // from the repo root.
 import { beforeEach, expect, test, vi } from 'vitest'
+
 const mem = new Map<string, string>()
+
 Object.assign(globalThis, {
   window: globalThis,
   localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
@@ -11,6 +13,7 @@ Object.assign(globalThis, {
 type Handler = Record<'pick' | 'select' | 'setLang' | 'remove', (arg: string) => unknown>
 let handler!: Handler
 const shown: (string | null)[] = [] // the active model id of every redraw of the sheet
+
 vi.doMock('../src/ui', () => ({
   setSpeech: (_rows: unknown, active: string | null) => void shown.push(active),
   setProgress() {},
@@ -22,6 +25,7 @@ const WHISPER = { id: 'wh', kind: 'whisper', lang: 'multi', repo: 'x/wh' }
 const CUSTOM = { id: 'custom', kind: 'transducer', lang: 'de', repo: 'y/de' }
 const ALL = [RU, WHISPER, CUSTOM]
 const onPhone = new Set<string>()
+
 vi.doMock('../src/asr/modelStore', () => ({
   BUILTIN: [RU, WHISPER],
   allModels: () => ALL,
@@ -33,6 +37,7 @@ vi.doMock('../src/asr/modelStore', () => ({
   searchRepos: async () => [],
   resolveRepo: async () => ({ info: CUSTOM }),
 }))
+
 const { createSpeechSettings, loadSpeechChoice } = await import('../src/app/speechSettings')
 
 const flush = () => new Promise(r => setTimeout(r, 0))
@@ -42,6 +47,7 @@ function rig() {
   const choice = loadSpeechChoice()
   let restarts = 0
   createSpeechSettings({ choice, restart: () => void restarts++ })
+
   return { choice, restarts: () => restarts }
 }
 

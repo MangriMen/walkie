@@ -17,6 +17,7 @@ const cases: [string, string][] = [
 
 test.each(cases)('the longest message of %s fits the relay limit', async (_, ch) => {
   const keys = await deriveRoom('a secret for the wire test', 1000)
+
   for (const part of splitText(ch.repeat(MAX_TEXT * 3))) {
     const c = keys.encrypt({ u: 2 ** 48 - 1, n: ch.repeat(MAX_NAME), t: part, c: 2 ** 53 - 1, s: Date.now() })
     expect(c.length, `${Array.from(part).length} characters`).toBeLessThanOrEqual(DEFAULT_LIMITS.maxCipher)

@@ -5,6 +5,9 @@
     "unicorn",
     "oxc"
   ],
+  "jsPlugins": [
+    "@stylistic/eslint-plugin"
+  ],
   "categories": {
     "correctness": "error",
     "suspicious": "warn",
@@ -18,8 +21,127 @@
     "eslint/no-underscore-dangle": "off",
     "unicorn/no-array-reverse": "off",
     "oxc/no-map-spread": "off",
-    "unicorn/prefer-array-find": "off"
+    "unicorn/prefer-array-find": "off",
+    "eslint/curly": [
+      "error",
+      "all"
+    ],
+    "@stylistic/padding-line-between-statements": [
+      "error",
+      {
+        "blankLine": "always",
+        "prev": "*",
+        "next": [
+          "block-like",
+          "function",
+          "class",
+          "return",
+          "multiline-expression"
+        ]
+      },
+      {
+        "blankLine": "always",
+        "prev": [
+          "block-like",
+          "function",
+          "class",
+          "multiline-expression"
+        ],
+        "next": "*"
+      },
+      {
+        "blankLine": "always",
+        "prev": [
+          "directive",
+          "import"
+        ],
+        "next": "*"
+      },
+      {
+        "blankLine": "any",
+        "prev": "import",
+        "next": "import"
+      },
+      {
+        "blankLine": "any",
+        "prev": "directive",
+        "next": "directive"
+      }
+    ],
+    "eslint/no-use-before-define": [
+      "error",
+      {
+        "functions": false,
+        "classes": true,
+        "variables": true
+      }
+    ],
+    "eslint/max-lines-per-function": [
+      "error",
+      {
+        "max": 60,
+        "skipBlankLines": true,
+        "skipComments": true
+      }
+    ],
+    "eslint/max-lines": [
+      "error",
+      {
+        "max": 300,
+        "skipBlankLines": true,
+        "skipComments": true
+      }
+    ],
+    "eslint/max-statements": [
+      "error",
+      25
+    ],
+    "eslint/complexity": [
+      "error",
+      12
+    ],
+    "eslint/max-depth": [
+      "error",
+      3
+    ],
+    "eslint/max-nested-callbacks": [
+      "error",
+      3
+    ],
+    "eslint/max-params": [
+      "error",
+      4
+    ],
+    "eslint/no-nested-ternary": "error",
+    "eslint/no-negated-condition": "error",
+    "eslint/no-else-return": "error",
+    "eslint/no-lonely-if": "error",
+    "eslint/no-shadow": "error",
+    "eslint/prefer-const": "error",
+    "eslint/no-param-reassign": "error",
+    "eslint/func-style": [
+      "error",
+      "declaration",
+      {
+        "allowArrowFunctions": true
+      }
+    ],
+    "eslint/prefer-arrow-callback": "error"
   },
+  "overrides": [
+    {
+      "files": [
+        "**/test/**",
+        "test/**"
+      ],
+      "rules": {
+        "eslint/max-lines-per-function": "off",
+        "eslint/max-statements": "off",
+        "eslint/max-lines": "off",
+        "eslint/complexity": "off"
+      }
+    }
+  ],
   "ignorePatterns": [
     "**/dist",
     "**/dist-ehpk",

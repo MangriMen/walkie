@@ -4,6 +4,7 @@
 import { afterEach, beforeEach, describe, expect, it, test, vi } from 'vitest'
 
 const sockets: FakeWs[] = []
+
 class FakeWs {
   static CONNECTING = 0
   static OPEN = 1
@@ -26,7 +27,10 @@ class FakeWs {
   }
   close() {
     this.closedByClient = true
-    if (this.readyState < 2) this.readyState = 2
+
+    if (this.readyState < 2) {
+      this.readyState = 2
+    }
   }
   open() {
     this.readyState = 1
@@ -34,7 +38,9 @@ class FakeWs {
   }
   /** A frame from the relay. Like a browser, a socket that is not open delivers nothing. */
   receive(o: unknown) {
-    if (this.readyState === 1) this.onmessage?.({ data: JSON.stringify(o) })
+    if (this.readyState === 1) {
+      this.onmessage?.({ data: JSON.stringify(o) })
+    }
   }
   /** The close event (after close() or when the link drops). */
   drop(code = 1006) {
@@ -54,9 +60,13 @@ const listen = (prefix: string) => ({
   removeEventListener: (type: string, fn: () => void) => void listeners.get(prefix + type)?.delete(fn),
 })
 const doc = { ...listen('doc:'), visibilityState: 'visible' }
+
 const fire = (type: 'online' | 'visibilitychange') => {
-  for (const fn of listeners.get(type === 'online' ? type : `doc:${type}`) ?? []) fn()
+  for (const fn of listeners.get(type === 'online' ? type : `doc:${type}`) ?? []) {
+    fn()
+  }
 }
+
 Object.assign(globalThis, {
   window: globalThis,
   WebSocket: FakeWs,
@@ -64,6 +74,7 @@ Object.assign(globalThis, {
   document: doc,
   ...listen(''),
 })
+
 Object.defineProperty(globalThis, 'navigator', { value: { language: 'en' }, configurable: true })
 const { startRelay } = await import('../src/room/relay')
 const { deriveRoom, generateSecret } = await import('../src/room/crypto')
@@ -79,6 +90,7 @@ beforeEach(() => {
   listeners.clear()
   doc.visibilityState = 'visible'
 })
+
 afterEach(() => {
   vi.clearAllTimers()
   vi.useRealTimers()
@@ -88,13 +100,10 @@ afterEach(() => {
 })
 
 type Client = ReturnType<typeof startRelay>
+
 /** A client whose callbacks are all written to `log`; `hook` runs inside each callback (after it is logged). */
 function start(url = 'ws://127.0.0.1:1', hook: (name: string, client: Client) => void = () => {}) {
   const log: string[] = []
-  const note = (s: string) => {
-    log.push(s)
-    hook(s.split(' ')[0], client)
-  }
   const client: Client = startRelay({
     url,
     keys,
@@ -110,13 +119,22 @@ function start(url = 'ws://127.0.0.1:1', hook: (name: string, client: Client) =>
     onUndelivered: n => note(`undelivered ${n}`),
     onState: (ok, err, fatal) => note(`state ${ok ? 'ok' : 'down'}${err ? ` "${err}"` : ''}${fatal ? ' fatal' : ''}`),
   })
+
+  function note(s: string) {
+    log.push(s)
+    hook(s.split(' ')[0], client)
+  }
+
   return { client, log }
 }
+
 const joined = (ws: FakeWs, members = 1) => ws.receive({ type: 'joined', epoch: 'e1', members })
+
 const connect = (ws: FakeWs) => {
   ws.open()
   joined(ws)
 }
+
 const states = (log: string[]) => log.filter(l => l.startsWith('state'))
 
 describe('reconnecting', () => {
@@ -126,6 +144,7 @@ describe('reconnecting', () => {
     expect(states(log)).toEqual(['state ok'])
     sockets[0].drop()
     expect(states(log)).toEqual(['state ok', 'state down'])
+
     for (const delay of [1000, 2000, 4000, 8000, 16000, 30000, 30000]) {
       const n = sockets.length
       vi.advanceTimersByTime(delay - 1)
@@ -189,11 +208,13 @@ describe('reconnecting', () => {
 
   test('an address the URL parser lets through but WebSocket refuses is fatal', () => {
     const real = globalThis.WebSocket
+
     Object.assign(globalThis, {
       WebSocket: function refuse() {
         throw new SyntaxError('bad port')
       },
     })
+
     const { log } = start()
     Object.assign(globalThis, { WebSocket: real })
     vi.advanceTimersByTime(600_000)
@@ -216,10 +237,12 @@ describe('reconnecting', () => {
   test('a link that leaves a ping unanswered for 15 s is dropped and tried again; any answer keeps it', () => {
     const { log } = start()
     connect(sockets[0])
+
     for (let i = 0; i < 12; i++) {
       vi.advanceTimersByTime(10_000)
       sockets[0].receive({ type: 'pong' })
     }
+
     expect(sockets[0].sent.filter(s => s.includes('ping')).length, 'pinged every 10 s').toBeGreaterThan(5)
     expect(states(log)).toEqual(['state ok'])
 
@@ -235,10 +258,12 @@ describe('reconnecting', () => {
   test('"online" and the app becoming visible reconnect at once instead of waiting out the backoff', () => {
     start()
     sockets[0].drop()
+
     for (const delay of [1000, 2000, 4000]) {
       vi.advanceTimersByTime(delay)
       sockets.at(-1)!.drop()
     }
+
     expect(sockets).toHaveLength(4) // now waiting 8 s
     fire('online')
     expect(sockets).toHaveLength(5)
@@ -330,7 +355,9 @@ describe('after close()', () => {
   // the timer was set after the report and outlived the close).
   it('closing from inside onState when the link drops: no reconnect afterwards', () => {
     const { log } = start(undefined, (name, client) => {
-      if (name === 'state' && log.at(-1) === 'state down') client.close()
+      if (name === 'state' && log.at(-1) === 'state down') {
+        client.close()
+      }
     })
     connect(sockets[0])
     sockets[0].drop()
@@ -346,7 +373,9 @@ describe('after close()', () => {
   // onState(true) still came).
   it('closing from inside a callback of the join: the callbacks that follow are not delivered', () => {
     const { log } = start(undefined, (name, client) => {
-      if (name === 'reset') client.close()
+      if (name === 'reset') {
+        client.close()
+      }
     })
     connect(sockets[0])
     expect(log).toEqual(['reset'])

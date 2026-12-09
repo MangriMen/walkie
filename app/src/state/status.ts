@@ -37,6 +37,7 @@ export const LIVE: HeaderView = { kind: 'live', older: false }
 /** The glasses header for the page in `view`. Derived from the state, so a reconnect cannot overwrite "listening…". */
 export function glassesHeader(s: State, now: number, view: HeaderView = LIVE): HeaderLine {
   const until = s.note.until - now
+
   return { ...framed(headerText(s, now), batteryCorner(s), view), wakeIn: until > 0 ? until : 0 }
 }
 
@@ -44,36 +45,60 @@ export function glassesHeader(s: State, now: number, view: HeaderView = LIVE): H
 export function framed(text: string, corner: string, view: HeaderView): Omit<HeaderLine, 'wakeIn'> {
   if (view.kind === 'hidden') {
     const note = `${view.marked ? '● ' : ''}${t(view.unread ? 'hiddenNew' : 'hiddenNone', { n: view.unread })}`
+
     return { left: `${text} · ${note}`, right: [corner] }
   }
+
   if (view.kind === 'history') {
     return { left: `${text} · -${view.top}${view.pending ? ` · +${view.pending}` : ''}`, right: [corner] }
   }
+
   // the feed reads newest first: with two messages or more the right end says where the older ones are, after the battery
   const older = view.older ? t('olderBelow') : ''
+
   return { left: text, right: [[corner, older].filter(Boolean).join(' · '), older, corner] }
 }
 
 /** The status part of the header, without the decoration of the view. */
 function headerText(s: State, now: number): string {
-  if (!s.room) return t('noRoom')
+  if (!s.room) {
+    return t('noRoom')
+  }
+
   const label = `#${s.roomLabel}`
-  if (s.phase === 'rec') return `${label} ${t('gListening')}`
-  if (s.phase === 'stt') return `${label} ${t('gTranscribing')}`
-  if (s.conn.kind === 'ok') return `${label} ${connectedText(s, now)}`
-  if (s.conn.kind === 'connecting') return `${label} ${t('gConnecting')}`
+
+  if (s.phase === 'rec') {
+    return `${label} ${t('gListening')}`
+  }
+
+  if (s.phase === 'stt') {
+    return `${label} ${t('gTranscribing')}`
+  }
+
+  if (s.conn.kind === 'ok') {
+    return `${label} ${connectedText(s, now)}`
+  }
+
+  if (s.conn.kind === 'connecting') {
+    return `${label} ${t('gConnecting')}`
+  }
+
   return `${label} ${connText(s.conn)}`
 }
 
 /** Connected: the daily limit, else the model, the note or the hint, and how few messages are left. */
 function connectedText(s: State, now: number): string {
   const limit = limitNow(s, now)
-  if (limit) return t(`g.${limit}` as Key) // the short form: the full text does not fit the header
+
+  if (limit) {
+    return t(`g.${limit}` as Key) // the short form: the full text does not fit the header
+  }
 
   const note = noteNow(s, now)
   const model = msg(s.modelLabel)
   const hint = note || (model ? t('tapToTalk') : t('pickOnPhone'))
   const left = !note && roomLow(s, now) ? ` · ${t('gLeft', { n: roomLeftNow(s, now) })}` : '' // next to the hint, not instead of it
+
   return `${model ? `${model} · ` : ''}${hint}${left}`
 }
 
@@ -86,7 +111,9 @@ function batteryCorner(s: State): string {
 
 /** The phone status line (outside a room: the notice under the join form). */
 export function phoneStatus(s: State, now: number): PhoneStatus {
-  if (!s.room) return { kind: 'notice', text: msg(s.joinNotice || topError(s)) }
+  if (!s.room) {
+    return { kind: 'notice', text: msg(s.joinNotice || topError(s)) }
+  }
 
   const check = s.roomLabel === '…' ? '' : s.roomLabel // '…' = the key is still being derived
   const line = (dot: Extract<PhoneStatus, { kind: 'status' }>['dot'], text: string): PhoneStatus => ({
@@ -97,14 +124,34 @@ export function phoneStatus(s: State, now: number): PhoneStatus {
   })
 
   // The dot says the state; the line under the code says why, when there is something to say.
-  if (s.phase === 'rec') return line('listening', t('recording'))
-  if (s.phase === 'stt') return line('connecting', t('transcribing'))
+  if (s.phase === 'rec') {
+    return line('listening', t('recording'))
+  }
+
+  if (s.phase === 'stt') {
+    return line('connecting', t('transcribing'))
+  }
+
   const error = topError(s)
-  if (error) return line('error', msg(error))
-  if (s.conn.kind === 'connecting') return line('connecting', t('connecting'))
-  if (s.conn.kind !== 'ok') return line('error', connText(s.conn) || t('reconnecting'))
+
+  if (error) {
+    return line('error', msg(error))
+  }
+
+  if (s.conn.kind === 'connecting') {
+    return line('connecting', t('connecting'))
+  }
+
+  if (s.conn.kind !== 'ok') {
+    return line('error', connText(s.conn) || t('reconnecting'))
+  }
+
   const limit = limitNow(s, now)
-  if (limit) return line('error', tr(limit))
+
+  if (limit) {
+    return line('error', tr(limit))
+  }
+
   return line('paused', connectedLine(s, now))
 }
 
@@ -116,6 +163,7 @@ function connectedLine(s: State, now: number): string {
 /** "1234 messages left today" once the relay has said so. */
 function quotaLine(s: State, now: number): string {
   const left = roomLeftNow(s, now)
+
   return left >= 0 ? t('leftToday', { n: left }) : ''
 }
 
@@ -126,6 +174,7 @@ function batteryLine(s: State): string {
 /** " · crypto: slow (4.2 s)" only when the key derivation fell back to the slow JS path; the normal case is not worth a line. */
 function cryptoLine(s: State): string {
   const info = s.crypto
+
   return info && info.path !== 'fast' && info.ms >= 3000
     ? `${t('crypto', { path: t('cryptoSlow') })} (${secondsText(info.ms)})`
     : ''
@@ -134,7 +183,11 @@ function cryptoLine(s: State): string {
 // --- shared ---
 
 /** The text of a link that is not up ('' = no link). */
-const connText = (conn: Conn) => (conn.kind === 'error' ? msg(conn.text) : '')
+function connText(conn: Conn): string {
+  return conn.kind === 'error' ? msg(conn.text) : ''
+}
 
 /** "1.8 s" / "1,8 с" */
-const secondsText = (ms: number) => `${(ms / 1000).toFixed(1)} ${t('secShort')}`.replace('.', lang() === 'ru' ? ',' : '.')
+function secondsText(ms: number): string {
+  return `${(ms / 1000).toFixed(1)} ${t('secShort')}`.replace('.', lang() === 'ru' ? ',' : '.')
+}

@@ -94,9 +94,11 @@ const MAX_REC_MS = 120000
  */
 export function isNoise(raw: string): boolean {
   const core = raw.replace(/[^\p{L}\p{N}]/gu, '')
+
   return !core || /^[\p{Script=Latin}\p{Script=Cyrillic}]$/u.test(core)
 }
 
+// oxlint-disable-next-line eslint/max-lines-per-function -- a factory: its state and short inner functions live in one closure
 export function createPtt(d: PttDeps): Ptt {
   let phase: Phase = 'idle'
   let take: Take = { startedAt: 0, limitHit: false }
@@ -109,18 +111,34 @@ export function createPtt(d: PttDeps): Ptt {
   /** The only place the phase changes. */
   function enter(next: Phase, { note = '', quiet = false, cancel = false }: Change = {}) {
     timers.clear()
-    if (phase === 'rec' && next !== 'rec') d.mic(false)
-    if (cancel) d.recognizer()?.cancel()
+
+    if (phase === 'rec' && next !== 'rec') {
+      d.mic(false)
+    }
+
+    if (cancel) {
+      d.recognizer()?.cancel()
+    }
+
     phase = next
-    if (quiet) d.quiet?.(next)
-    else d.changed(next, note)
+
+    if (quiet) {
+      d.quiet?.(next)
+    } else {
+      d.changed(next, note)
+    }
   }
 
   // --- events ---
 
   function toggle(online: boolean) {
-    if (phase === 'rec') return stop()
-    if (phase === 'idle' && online) start()
+    if (phase === 'rec') {
+      return stop()
+    }
+
+    if (phase === 'idle' && online) {
+      start()
+    }
   }
 
   function start() {
@@ -133,7 +151,10 @@ export function createPtt(d: PttDeps): Ptt {
 
   function stop(limitHit = false) {
     const length = performance.now() - take.startedAt
-    if (length < MIN_REC_MS) return enter('idle', { note: t('tooShort'), cancel: true })
+
+    if (length < MIN_REC_MS) {
+      return enter('idle', { note: t('tooShort'), cancel: true })
+    }
 
     take.limitHit = limitHit
     outbox = d.outbox()
@@ -145,15 +166,26 @@ export function createPtt(d: PttDeps): Ptt {
   function text(raw: string) {
     const said = isNoise(raw) ? '' : raw.trim()
     const sent = said ? (outbox?.say(said) ?? false) : false
-    if (phase === 'stt') return enter('idle', { note: answerNote(said, sent) })
+
+    if (phase === 'stt') {
+      return enter('idle', { note: answerNote(said, sent) })
+    }
 
     // A late answer (after the watchdog gave up) is still sent, but must not disturb a newer recording.
-    if (sent && phase === 'idle') d.changed('idle', t('sentLate')) // the watchdog said "no result" before: correct it
+    if (sent && phase === 'idle') {
+      d.changed('idle', t('sentLate')) // the watchdog said "no result" before: correct it
+    }
   }
 
   function answerNote(said: string, sent: boolean): string {
-    if (!said) return t('nothingHeard')
-    if (!sent) return t('offlineNotSent')
+    if (!said) {
+      return t('nothingHeard')
+    }
+
+    if (!sent) {
+      return t('offlineNotSent')
+    }
+
     return take.limitHit ? t('recLimit') : ''
   }
 
@@ -175,7 +207,10 @@ export function createPtt(d: PttDeps): Ptt {
     onText: text,
 
     cancel() {
-      if (phase === 'idle') return
+      if (phase === 'idle') {
+        return
+      }
+
       drop({ note: t('recCancelled'), cancel: true }) // the answer, when it comes, is dropped
     },
 

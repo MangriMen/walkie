@@ -42,6 +42,7 @@ export function loadSpeechChoice(): SpeechChoice {
 }
 
 /** Wires the settings sheet (ui/models.ts) and finds out which models are already on the phone. */
+// oxlint-disable-next-line eslint/max-lines-per-function -- a factory: its state and short inner functions live in one closure
 export function createSpeechSettings({ choice, restart }: SpeechSettingsDeps): void {
   const installed = new Set<string>()
   const progress = new Map<string, number>() // 0..1 while downloading
@@ -83,7 +84,10 @@ export function createSpeechSettings({ choice, restart }: SpeechSettingsDeps): v
   /** The active model's files are gone. */
   function forgetFiles(id: string) {
     // an added model is gone from the list with its files: nothing is chosen any more
-    if (!BUILTIN.some(b => b.id === id)) setModel(null)
+    if (!BUILTIN.some(b => b.id === id)) {
+      setModel(null)
+    }
+
     restart() // reports "model not downloaded" until it is fetched again
   }
 
@@ -92,27 +96,45 @@ export function createSpeechSettings({ choice, restart }: SpeechSettingsDeps): v
   /** First run: the model is chosen and fetched in one tap. */
   function pick(id: string) {
     const m = findModel(id)
-    if (!m) return
+
+    if (!m) {
+      return
+    }
+
     choose(m)
-    if (!installed.has(m.id)) void download(m.id)
+
+    if (!installed.has(m.id)) {
+      void download(m.id)
+    }
   }
 
   function select(id: string) {
     const m = findModel(id)
-    if (!m || m.id === choice.model?.id) return // the one in use: nothing to restart
+
+    if (!m || m.id === choice.model?.id) {
+      return // the one in use: nothing to restart
+    }
+
     choose(m)
   }
 
   function setLang(lang: string) {
-    if (lang === choice.whisperLang) return
+    if (lang === choice.whisperLang) {
+      return
+    }
+
     choice.whisperLang = lang
     save('whisperLang', lang)
     show()
-    if (choice.model?.kind === 'whisper') restart()
+
+    if (choice.model?.kind === 'whisper') {
+      restart()
+    }
   }
 
   async function search(q: string) {
     const known = new Set(allModels().map(m => m.repo.toLowerCase()))
+
     return (await searchRepos(q)).map(repo => ({ repo, added: known.has(repo.toLowerCase()) }))
   }
 
@@ -124,15 +146,23 @@ export function createSpeechSettings({ choice, restart }: SpeechSettingsDeps): v
 
   async function remove(id: string) {
     const m = findModel(id)
-    if (!m) return
+
+    if (!m) {
+      return
+    }
+
     try {
       await removeModel(m)
       installed.delete(id)
       note = ''
-      if (id === choice.model?.id) forgetFiles(id)
+
+      if (id === choice.model?.id) {
+        forgetFiles(id)
+      }
     } catch (err) {
       note = () => t('deleteFailed', { err: errText(err) })
     }
+
     show()
   }
 
@@ -142,19 +172,28 @@ export function createSpeechSettings({ choice, restart }: SpeechSettingsDeps): v
 
   async function download(id: string) {
     const m = findModel(id)
-    if (!m || progress.has(id)) return
+
+    if (!m || progress.has(id)) {
+      return
+    }
 
     note = ''
     progress.set(id, 0)
     const ac = new AbortController()
     aborts.set(id, ac)
     show()
+
     try {
       await downloadModel(m, f => showProgress(id, f), ac.signal)
       installed.add(id)
-      if (m.id === choice.model?.id) restart() // clears "download the speech model" once it is loaded
+
+      if (m.id === choice.model?.id) {
+        restart() // clears "download the speech model" once it is loaded
+      }
     } catch (err) {
-      if (!ac.signal.aborted) note = () => t('downloadFailed', { err: errText(err) })
+      if (!ac.signal.aborted) {
+        note = () => t('downloadFailed', { err: errText(err) })
+      }
     }
 
     aborts.delete(id)
@@ -167,7 +206,9 @@ export function createSpeechSettings({ choice, restart }: SpeechSettingsDeps): v
   async function findInstalled() {
     await Promise.all(
       allModels().map(async m => {
-        if (await isInstalled(m.id)) installed.add(m.id)
+        if (await isInstalled(m.id)) {
+          installed.add(m.id)
+        }
       }),
     )
   }
@@ -179,6 +220,7 @@ export function createSpeechSettings({ choice, restart }: SpeechSettingsDeps): v
       setModel(BUILTIN[0])
       restart()
     }
+
     show()
   }
 

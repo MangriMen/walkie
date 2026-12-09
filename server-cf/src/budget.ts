@@ -8,7 +8,10 @@ import type { Sock } from './sockets.ts'
 
 /** `n` messages of the socket's IP to the Gate; the IP's budget left, or null if the Gate could not be asked. */
 export async function report(env: Env, a: Sock, n = a.pend ?? 0): Promise<number | null> {
-  if (!n || !a.ip) return null
+  if (!n || !a.ip) {
+    return null
+  }
+
   try {
     return await gateFor(env, a.ip).spend(a.ip, n, a.key ?? 'open')
   } catch {
@@ -22,10 +25,16 @@ export async function sync(env: Env, ws: WebSocket, a: Sock) {
   const n = a.pend ?? 0
   ws.serializeAttachment({ ...a, pend: 0 })
   const left = await report(env, a, n)
+
   try {
     const cur = ws.deserializeAttachment() as Sock | null
-    if (!cur || cur.dead) return
+
+    if (!cur || cur.dead) {
+      return
+    }
+
     const pend = cur.pend ?? 0
+
     ws.serializeAttachment(
       left === null
         ? { ...cur, pend: pend + n, left: Math.max(cur.left ?? 1, 1) } // Gate unreachable: retry with the next message

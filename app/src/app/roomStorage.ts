@@ -32,6 +32,7 @@ export function createRoomStorage(bridge: EvenAppBridge) {
       const server = await read('server')
       const key = await read('relayKey')
       const room = await read('room')
+
       return { server, key, room }
     },
   }

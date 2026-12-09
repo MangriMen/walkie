@@ -19,19 +19,27 @@ export interface Energy {
 export function energy(pcm: Uint8Array): Energy {
   const view = new DataView(pcm.buffer, pcm.byteOffset, pcm.byteLength & ~1)
   const frames: number[] = []
+
   for (let at = 0; at + FRAME <= view.byteLength / 2; at += FRAME) {
     let sum = 0
+
     for (let i = at; i < at + FRAME; i++) {
       const v = view.getInt16(i * 2, true)
       sum += v * v
     }
+
     frames.push(Math.sqrt(sum / FRAME))
   }
-  if (!frames.length) return { speech: false, peak: 0, floor: 0 }
+
+  if (!frames.length) {
+    return { speech: false, peak: 0, floor: 0 }
+  }
+
   const sorted = frames.slice().sort((a, b) => a - b)
   const floor = sorted[Math.floor(sorted.length * 0.1)]
   const limit = Math.max(ABS_MIN, floor * REL)
   const loud = frames.filter(r => r > limit).length
+
   return { speech: loud >= MIN_FRAMES, peak: sorted[sorted.length - 1], floor }
 }
 
@@ -54,30 +62,38 @@ export class PauseDetector {
 
   feed(pcm: Uint8Array): boolean {
     let ready = false
+
     for (let i = 0; i < pcm.length; i++) {
       if (this.low < 0) {
         this.low = pcm[i]
         continue
       }
+
       const v = (((pcm[i] << 8) | this.low) << 16) >> 16
       this.low = -1
       this.sum += v * v
+
       if (++this.n === FRAME) {
         ready = this.frame(Math.sqrt(this.sum / FRAME)) || ready
         this.sum = 0
         this.n = 0
       }
     }
+
     return ready
   }
 
   private frame(rms: number): boolean {
     this.floor = this.floor < 0 || rms < this.floor ? rms : this.floor + (rms - this.floor) * 0.002
     this.frames++
+
     if (rms > Math.max(ABS_MIN, this.floor * REL)) {
       this.heard = true
       this.quiet = 0
-    } else this.quiet++
+    } else {
+      this.quiet++
+    }
+
     return this.heard && this.quiet >= PAUSE_FRAMES && this.frames >= MIN_CHUNK_FRAMES
   }
 

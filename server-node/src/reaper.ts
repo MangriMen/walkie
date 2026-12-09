@@ -17,14 +17,22 @@ const STATS_MS = 10 * 60 * 1000
 
 export function startReaper(rooms: Rooms, limits: Limits, stats: Stats, openSockets: () => number) {
   const sweepMs = Math.min(30000, Math.max(250, limits.unjoinedMs / 2))
+
   setInterval(() => {
     const now = Date.now()
-    for (const r of rooms.values())
-      for (const c of r.conns)
-        if (isStale(c.att.joined, c.last, c.since, now, limits) || c.ws.bufferedAmount > MAX_BUFFERED) {
+
+    for (const r of rooms.values()) {
+      for (const c of r.conns) {
+        if (
+          isStale({ joined: c.att.joined, lastFrame: c.last, unjoinedSince: c.since }, now, limits) ||
+          c.ws.bufferedAmount > MAX_BUFFERED
+        ) {
           stats.idle++
           c.ws.terminate()
         }
+      }
+    }
+
     rooms.pruneDays(now)
   }, sweepMs).unref()
 
@@ -32,6 +40,7 @@ export function startReaper(rooms: Rooms, limits: Limits, stats: Stats, openSock
     console.log(
       `stats: open=${openSockets()} rooms=${rooms.size} connects=${stats.connects} refused=${stats.refused} idle=${stats.idle}`,
     )
+
     Object.assign(stats, newStats())
   }, STATS_MS).unref()
 }

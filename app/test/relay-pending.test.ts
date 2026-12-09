@@ -2,6 +2,7 @@
 import { expect, test, vi } from 'vitest'
 
 const sockets: FakeWs[] = []
+
 class FakeWs {
   static OPEN = 1
   static CONNECTING = 0
@@ -25,6 +26,7 @@ class FakeWs {
     this.onmessage?.({ data: JSON.stringify(o) })
   }
 }
+
 Object.assign(globalThis, {
   window: globalThis,
   WebSocket: FakeWs,
@@ -33,6 +35,7 @@ Object.assign(globalThis, {
   addEventListener() {},
   removeEventListener() {},
 })
+
 Object.defineProperty(globalThis, 'navigator', { value: { language: 'en' }, configurable: true })
 const { startRelay } = await import('../src/room/relay')
 const { deriveRoom, generateSecret } = await import('../src/room/crypto')
@@ -56,8 +59,10 @@ function start() {
     onLimit: m => void limits.push(m),
     onState() {},
   })
+
   return { client, undelivered, got, limits }
 }
+
 const joined = (ws: FakeWs, epoch = 'e1') => ws.receive({ type: 'joined', epoch, members: 1 })
 const says = (ws: FakeWs) =>
   ws.sent

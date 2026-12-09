@@ -47,19 +47,35 @@ export const budgetAtt = (left: number, now: number) => ({ left, pend: 0, day: u
 /** Which of `shards` Gate objects owns an IP (FNV-1a of its ip key): all its counters live in one place. */
 export function gateShard(ip: string, shards: number): number {
   let h = 0x811c9dc5
-  for (const ch of ipKey(ip)) h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193)
+
+  for (const ch of ipKey(ip)) {
+    h = Math.imul(h ^ ch.charCodeAt(0), 0x01000193)
+  }
+
   return (h >>> 0) % shards
 }
 
 /** Keeps a map at most MAX_TRACKED: first drops what `cheap` says, then the oldest inserted, down to 3/4. */
 function trim<V>(m: Map<string, V>, cheap: (v: V) => boolean) {
-  if (m.size <= MAX_TRACKED) return
-  for (const [k, v] of m) if (cheap(v)) m.delete(k)
+  if (m.size <= MAX_TRACKED) {
+    return
+  }
+
+  for (const [k, v] of m) {
+    if (cheap(v)) {
+      m.delete(k)
+    }
+  }
+
   for (const k of m.keys()) {
-    if (m.size <= (MAX_TRACKED * 3) / 4) break
+    if (m.size <= (MAX_TRACKED * 3) / 4) {
+      break
+    }
+
     m.delete(k)
   }
 }
+
 const crossed = (before: number, after: number, step: number) => Math.floor(after / step) > Math.floor(before / step)
 
 /** Admission by connection: wrong-key throttle, per-IP rate, rooms per IP, a cap for the whole relay per day; and
@@ -75,10 +91,16 @@ export class AdmissionGate {
   dirty = false
 
   /** null = let in, otherwise the refusal. `key`: see keyCheck ('ok' relaxes the per-IP limits). */
+  // oxlint-disable-next-line eslint/max-params -- the gate API (ip, ..., now, limits, key) is shared by both relays and their tests
   admit(ip: string, room: string, now: number, limits: Limits, key: KeyCheck = 'open'): Refusal | null {
     const k = ipKey(ip)
-    if ((this.blocked.get(k) ?? 0) > now) return { message: BLOCKED, code: CLOSE_BUSY }
+
+    if ((this.blocked.get(k) ?? 0) > now) {
+      return { message: BLOCKED, code: CLOSE_BUSY }
+    }
+
     const rec = this.record(k, now)
+
     if (key === 'bad') {
       if (++rec.fails >= KEY_FAILS_MAX) {
         this.blocked.delete(k) // re-inserted last: trim drops the oldest blocks first
@@ -86,36 +108,60 @@ export class AdmissionGate {
         trim(this.blocked, until => until <= now)
         this.dirty = true
       }
+
       return { message: ERR_DENIED, code: CLOSE_DENIED }
     }
 
     this.rollDay(now)
-    if (this.total >= limits.dailyConnectCap) return { message: ERR_RELAY_FULL, code: CLOSE_BUSY }
+
+    if (this.total >= limits.dailyConnectCap) {
+      return { message: ERR_RELAY_FULL, code: CLOSE_BUSY }
+    }
 
     const f = key === 'ok' ? TRUSTED_FACTOR : 1
-    if (rec.n >= limits.ipConnects10min * f) return { message: ERR_TOO_MANY_CONNECTS, code: CLOSE_BUSY }
-    if (!rec.rooms.has(room) && rec.rooms.size >= limits.ipRooms10min * f)
+
+    if (rec.n >= limits.ipConnects10min * f) {
+      return { message: ERR_TOO_MANY_CONNECTS, code: CLOSE_BUSY }
+    }
+
+    if (!rec.rooms.has(room) && rec.rooms.size >= limits.ipRooms10min * f) {
       return { message: ERR_TOO_MANY_ROOMS, code: CLOSE_BUSY }
+    }
+
     rec.n++
     rec.rooms.add(room)
-    if (crossed(this.total, ++this.total, TOTAL_STEP)) this.dirty = true
+
+    if (crossed(this.total, ++this.total, TOTAL_STEP)) {
+      this.dirty = true
+    }
+
     return null
   }
 
   /** Messages the IP may still send today (negative = over). */
   msgsLeft(ip: string, now: number, limits: Limits, key: KeyCheck = 'open'): number {
     this.rollDay(now)
+
     return limits.ipMsgsDay * (key === 'ok' ? TRUSTED_FACTOR : 1) - (this.msgs.get(ipKey(ip)) ?? 0)
   }
 
   /** A room reports `n` messages of the IP; returns what is left for today. */
+  // oxlint-disable-next-line eslint/max-params -- the gate API (ip, ..., now, limits, key), as admit
   spend(ip: string, n: number, now: number, limits: Limits, key: KeyCheck = 'open'): number {
     this.rollDay(now)
     const k = ipKey(ip)
     const before = this.msgs.get(k) ?? 0
-    if (!this.msgs.has(k)) trim(this.msgs, c => c < MSG_STEP)
+
+    if (!this.msgs.has(k)) {
+      trim(this.msgs, c => c < MSG_STEP)
+    }
+
     this.msgs.set(k, before + n)
-    if (crossed(before, before + n, MSG_STEP)) this.dirty = true
+
+    if (crossed(before, before + n, MSG_STEP)) {
+      this.dirty = true
+    }
+
     return this.msgsLeft(ip, now, limits, key)
   }
 
@@ -128,6 +174,7 @@ export class AdmissionGate {
         .filter(([, v]) => keep(v))
         .sort((a, b) => by(b[1]) - by(a[1]))
         .slice(0, PERSIST_MAX)
+
     return {
       day: this.day,
       total: this.total,
@@ -145,26 +192,43 @@ export class AdmissionGate {
   }
 
   restore(s: GateState, now: number) {
-    for (const [k, until] of s.blocked ?? []) if (until > now) this.blocked.set(k, until)
-    if (s.day !== utcDay(now)) return
+    for (const [k, until] of s.blocked ?? []) {
+      if (until > now) {
+        this.blocked.set(k, until)
+      }
+    }
+
+    if (s.day !== utcDay(now)) {
+      return
+    }
+
     ;[this.day, this.total] = [s.day, s.total]
-    for (const [k, n] of s.msgs ?? []) this.msgs.set(k, n)
+
+    for (const [k, n] of s.msgs ?? []) {
+      this.msgs.set(k, n)
+    }
   }
 
   private rollDay(now: number) {
     const today = utcDay(now)
-    if (this.day === today) return
+
+    if (this.day === today) {
+      return
+    }
+
     ;[this.day, this.total] = [today, 0]
     this.msgs.clear()
   }
 
   private record(k: string, now: number): IpRecord {
     let rec = this.ips.get(k)
+
     if (!rec || now - rec.start > WINDOW_MS) {
       this.ips.delete(k) // re-inserted last: trim drops the oldest windows first
       trim(this.ips, r => now - r.start > WINDOW_MS)
       this.ips.set(k, (rec = { start: now, n: 0, rooms: new Set(), fails: 0 }))
     }
+
     return rec
   }
 }

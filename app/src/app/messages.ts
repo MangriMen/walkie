@@ -13,7 +13,10 @@ export function createMessages(myUid: () => number) {
 
   /** A reconnect delivers up to 100 messages in a burst: draw once per frame, not once per message. */
   function render() {
-    if (frame) return
+    if (frame) {
+      return
+    }
+
     frame = requestAnimationFrame(() => {
       frame = 0
       setFeed(list, myUid())
@@ -37,7 +40,11 @@ export function createMessages(myUid: () => number) {
     add(m: RelayMsg) {
       list.push(m)
       added++
-      if (list.length > KEEP) list.shift()
+
+      if (list.length > KEEP) {
+        list.shift()
+      }
+
       render()
     },
 

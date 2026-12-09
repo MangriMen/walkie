@@ -1,7 +1,9 @@
 // Run: bun run test from the repo root. Joining and leaving while the keys are still being derived.
 import { expect, test } from 'vitest'
+
 const mem = new Map<string, string>()
 const sockets: string[] = []
+
 class FakeWs {
   static OPEN = 1
   readyState = 0
@@ -16,7 +18,9 @@ class FakeWs {
   set onclose(_: unknown) {}
   set onerror(_: unknown) {}
 }
+
 Object.defineProperty(globalThis, 'navigator', { value: { language: 'en' }, configurable: true })
+
 Object.assign(globalThis, {
   window: globalThis,
   addEventListener() {},
@@ -26,6 +30,7 @@ Object.assign(globalThis, {
   document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' },
   location: { host: 'x', protocol: 'http:' },
 })
+
 const form = { server: 'ws://127.0.0.1:1', key: '' }
 const { createRoom } = await import('../src/app/room')
 const { initialState } = await import('../src/state/model')

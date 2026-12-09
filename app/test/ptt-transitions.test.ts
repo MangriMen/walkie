@@ -3,11 +3,14 @@
 // of createPtt is used. (Timing of the watchdog: ptt-timing.test.ts; races with cancel and leave: ptt-race.test.ts.)
 // Run: bun run test from the repo root.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+
 const mem = new Map<string, string>()
+
 Object.assign(globalThis, {
   window: globalThis,
   localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
 })
+
 const { createPtt } = await import('../src/speech/ptt')
 const { setLangPref, t } = await import('../src/shared/i18n')
 setLangPref('en')
@@ -33,11 +36,13 @@ function rig() {
     recognizer: () => recognizer,
     outbox: () => {
       const to = room // the room as it was when the outbox was asked for
+
       return { say: text => online && (said.push({ room: to, text }), true) }
     },
     changed: (phase, note) => void log.push(`changed ${phase}${note ? ` ${note}` : ''}`),
   })
   const mics = () => log.filter(l => l.startsWith('mic'))
+
   return {
     ptt,
     log,
@@ -174,10 +179,12 @@ describe('stt', () => {
     const { ptt, log, said, record } = rig()
     record()
     ptt.onText('  hello there  ')
+
     expect(
       said.map(s => s.text),
       'trimmed',
     ).toEqual(['hello there'])
+
     expect(ptt.phase).toBe('idle')
     expect(log.at(-1)).toBe('changed idle')
   })
@@ -369,6 +376,7 @@ describe('the mic is switched off exactly once after any way out of a recording'
     leave: (r: ReturnType<typeof rig>) => r.ptt.leave(),
     fail: (r: ReturnType<typeof rig>) => r.ptt.fail(),
   }
+
   test.each(Object.keys(exits) as (keyof typeof exits)[])('%s', exit => {
     const r = rig()
     r.ptt.toggle(true)

@@ -1,6 +1,7 @@
 // The server address the user typed -> the URL the app connects to. ws:// vs wss:// decides whether the access key
 // (a subprotocol) travels in clear text. Run: bun run test from the repo root.
 import { expect, test } from 'vitest'
+
 Object.assign(globalThis, { location: { host: 'page.example:5173', protocol: 'http:' } })
 const { KEY_RE, checkRelayUrl, relayUrl } = await import('../src/room/relay')
 
@@ -43,13 +44,17 @@ test('an explicit ws:// or wss:// is kept as typed', () => {
 test('checkRelayUrl accepts only usable ws and wss addresses', () => {
   expect(checkRelayUrl('ws://a.b')?.protocol).toBe('ws:')
   expect(checkRelayUrl('wss://a.b:8443/x')?.host).toBe('a.b:8443')
+
   for (const bad of ['http://a.b', 'https://a.b', 'ftp://a.b', 'garbage', '', 'wss://a.b:99999', 'ws://']) {
     expect(checkRelayUrl(bad), bad).toBeNull()
   }
 })
 
 test('an access key must be a valid subprotocol token', () => {
-  for (const ok of ['abcdefghij0123456789', 'a-B_c.d~e', 'x']) expect(KEY_RE.test(ok), ok).toBe(true)
+  for (const ok of ['abcdefghij0123456789', 'a-B_c.d~e', 'x']) {
+    expect(KEY_RE.test(ok), ok).toBe(true)
+  }
+
   for (const bad of ['', 'has space', 'semi;colon', 'comma,key', 'ключключключ', 'a'.repeat(65), 'new\nline']) {
     expect(KEY_RE.test(bad), JSON.stringify(bad)).toBe(false)
   }

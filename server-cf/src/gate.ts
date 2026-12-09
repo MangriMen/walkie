@@ -31,6 +31,7 @@ export class Gate extends DurableObject<Env> {
     const refusal = this.gate.admit(ip, room, now, this.limits, key)
     const left = refusal ? 0 : this.gate.msgsLeft(ip, now, this.limits, key)
     await this.save(now)
+
     return { refusal, left }
   }
 
@@ -39,6 +40,7 @@ export class Gate extends DurableObject<Env> {
     const now = await this.load()
     const left = this.gate.spend(ip, n, now, this.limits, key)
     await this.save(now)
+
     return left
   }
 
@@ -46,14 +48,22 @@ export class Gate extends DurableObject<Env> {
   private async load(): Promise<number> {
     if (!this.loaded) {
       const saved = await this.ctx.storage.get<GateState>('state')
-      if (saved) this.gate.restore(saved, Date.now())
+
+      if (saved) {
+        this.gate.restore(saved, Date.now())
+      }
+
       this.loaded = true
     }
+
     return Date.now()
   }
   /** One row write, only when a step was crossed or a block added (see AdmissionGate.snapshot). */
   private async save(now: number) {
-    if (!this.gate.dirty) return
+    if (!this.gate.dirty) {
+      return
+    }
+
     this.gate.dirty = false
     await this.ctx.storage.put('state', this.gate.snapshot(now))
   }

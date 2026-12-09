@@ -1,12 +1,15 @@
 // Run: bun run test from the repo root. The glasses page: wrapping by pixel width, the scroll window, the anchor
 // in a full feed, untrusted text.
 import { expect, test } from 'vitest'
+
 Object.defineProperty(globalThis, 'navigator', { value: { language: 'en' }, configurable: true })
+
 Object.assign(globalThis, {
   window: globalThis,
   document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' },
   location: { host: 'x' },
 })
+
 const { createDisplay } = await import('../src/glasses/display')
 const { framed } = await import('../src/state/status')
 type HeaderView = import('../src/state/status').HeaderView
@@ -27,10 +30,12 @@ test('wrapping by pixel width', () => {
       ' и ещё несколько обычных слов в конце фразы',
     INNER_W,
   )
+
   ok(
     rows.every(r => getTextWidth(r) <= INNER_W),
     `every row fits the width (${rows.length} rows)`,
   )
+
   ok(
     rows.join('').replace(/ /g, '') ===
       'Слово' +
@@ -38,21 +43,26 @@ test('wrapping by pixel width', () => {
         'иещёнесколькообычныхсловвконцефразы',
     'wrapping loses no characters',
   )
+
   ok(wrap('', INNER_W).length === 1 && wrap('a\nb', INNER_W).join('|') === 'a|b', 'empty text and explicit newlines')
 })
 
 test('hanging indent: continuation rows are indented and still fit', () => {
   const rows = wrap('слово '.repeat(60), INNER_W, 2)
+
   ok(
     rows.length > 2 && !rows[0].startsWith(' ') && rows.slice(1).every(r => r.startsWith('  ') && r[2] !== ' '),
     'rows after the first are indented',
   )
+
   ok(
     rows.every(r => getTextWidth(r) <= INNER_W),
     'indented rows fit the width',
   )
+
   ok(wrap('a\n\nb', INNER_W, 2).join('|') === 'a||  b', 'an empty row stays empty, a new paragraph is indented')
   const long = wrap('Я'.repeat(200), INNER_W, 2)
+
   ok(
     long.every(r => getTextWidth(r) <= INNER_W) && long.join('').replace(/ /g, '') === 'Я'.repeat(200),
     'a cut word loses nothing',
@@ -75,11 +85,13 @@ const writes: { id: number; content: string }[] = []
 const bridge: any = { textContainerUpgrade: async (c: any) => (writes.push({ id: c.containerID, content: c.content }), true) }
 const msg = (text: string, name = 'Ann') => ({ id: 0, uid: 1, name, text, ts: 0 })
 type Msg = ReturnType<typeof msg>
+
 /** The feed as app/messages.ts keeps it: an added message is counted, clear() starts a new generation. */
 function feedOf(msgs: Msg[]) {
   const list = [...msgs]
   let generation = 0
   let added = list.length
+
   return {
     list,
     get generation() {
@@ -103,6 +115,7 @@ function feedOf(msgs: Msg[]) {
     },
   }
 }
+
 const body = () => writes.filter(w => w.id === 1).at(-1)!.content
 const head = () => writes.filter(w => w.id === 2).at(-1)!.content
 const bodyWrites = () => writes.filter(w => w.id === 1).length
@@ -119,29 +132,35 @@ test('live page and history paging', async () => {
   )
   d.schedule()
   await sleep(500)
+
   ok(
     hint(head()) === 'HEAD older ▼' && lines().length === 8 && num(lines()[0]) === 20 && num(lines()[7]) === 13,
     'live page: 8 newest rows, newest first, header in its own container',
   )
+
   d.edge('newer')
   await sleep(500)
   ok(bodyWrites() === 1, 'a swipe "newer" on the live page does nothing')
   d.edge('older')
   await sleep(500)
+
   ok(
     head() === 'HEAD · -5' && num(lines()[0]) === 15 && lines().length === 15 && num(lines().at(-1)!) === 1,
     `"older" opens a history page 5 rows down (${head()}), up to the oldest`,
   )
+
   const writesBefore = bodyWrites()
   d.edge('older')
   await sleep(500)
   ok(bodyWrites() === writesBefore, 'at the oldest message "older" does nothing')
   d.edge('newer')
   await sleep(500)
+
   ok(
     hint(head()) === 'HEAD older ▼' && lines().length === 8 && num(lines()[0]) === 20,
     '"newer" from the first history page is back on the live page',
   )
+
   d.edge('older')
   d.edge('older')
   await sleep(500)
@@ -165,16 +184,19 @@ test('a long feed: pages are limited in bytes and overlap', async () => {
   d.edge('older')
   await sleep(500)
   const page1 = lines()
+
   ok(
     new TextEncoder().encode(body()).length <= 1950,
     `a history page fits one write (${new TextEncoder().encode(body()).length} bytes, ${page1.length} rows)`,
   )
+
   d.edge('older')
   await sleep(500)
   const page2 = lines()
   ok(page2.slice(0, 3).join() === page1.slice(-3).join(), 'the next page repeats the last 3 rows of the previous one')
   d.edge('newer')
   await sleep(500)
+
   ok(
     lines().slice(5, 8).join() === page2.slice(0, 3).join(),
     'going back: the reader sees the screen above, and the 3 rows that were at the top of the page just left are still there',
@@ -229,10 +251,12 @@ test('the time opens every message; one message needs no "older" hint', async ()
 test('hint right-aligned in the header', async () => {
   const { rightAligned } = await import('../src/glasses/rows')
   const line = rightAligned('#G2TA EN · tap to talk', 'older ▼')
+
   ok(
     line.endsWith('older ▼') && getTextWidth(line) <= INNER_W && getTextWidth(line) > INNER_W - 12,
     `the hint is at the right edge (${Math.round(getTextWidth(line))} of ${INNER_W} px)`,
   )
+
   ok(rightAligned('x'.repeat(60), 'older ▼') === 'x'.repeat(60), 'no room: the hint is dropped, the left text stays whole')
 })
 
@@ -245,6 +269,7 @@ test('untrusted text', async () => {
   )
   d.schedule()
   await sleep(300)
+
   ok(
     new TextEncoder().encode(body()).length <= 1950 && !/[\t\r]/.test(body()),
     `tabs, carriage returns and zero-width characters cannot grow the page (${body().length} characters)`,

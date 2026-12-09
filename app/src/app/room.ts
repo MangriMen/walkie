@@ -55,6 +55,7 @@ interface Ready {
 
 export type Room = ReturnType<typeof createRoom>
 
+// oxlint-disable-next-line eslint/max-lines-per-function -- a factory: its state and short inner functions live in one closure
 export function createRoom({ bridge, store, messages, ptt, display, view }: RoomDeps) {
   const storage = createRoomStorage(bridge)
   const draft = createDraft()
@@ -100,7 +101,11 @@ export function createRoom({ bridge, store, messages, ptt, display, view }: Room
     waiting = ctl
 
     const ready = await prepare(j.code, ctl.signal).catch(err => keysFailed(err, ctl.signal))
-    if (!ready) return
+
+    if (!ready) {
+      return
+    }
+
     waiting = null
     storage.saveRoom(j.code)
     connect(j, ready)
@@ -117,24 +122,31 @@ export function createRoom({ bridge, store, messages, ptt, display, view }: Room
 
     const { uid, name } = await abortable(user, signal)
     store.set({ myUid: uid }) // also when getUserInfo failed: our own messages must still be recognised as ours
+
     return { keys, uid, name }
   }
 
   async function whoAmI(): Promise<{ uid: number; name: string }> {
     try {
       const info = await queued(() => bridge.getUserInfo())
+
       return { uid: Number(info.uid) || fallbackUid(), name: info.name } // the simulator returns the id as a string
     } catch (err) {
       console.error('bridge getUserInfo failed:', err)
+
       return { uid: fallbackUid(), name: '' }
     }
   }
 
   /** null: the join was aborted (a later join or Leave took over), or the device cannot derive keys (back to the join screen). */
   function keysFailed(err: unknown, signal: AbortSignal): null {
-    if (signal.aborted) return null
+    if (signal.aborted) {
+      return null
+    }
+
     console.error('key derivation failed:', err)
     leave(() => t('noCrypto'))
+
     return null
   }
 
@@ -152,7 +164,10 @@ export function createRoom({ bridge, store, messages, ptt, display, view }: Room
 
   function linkChanged(j: Joining, ok: boolean, err: string, fatal: boolean) {
     // The saved room cannot be rejoined (e.g. the server now wants a key): back to the join screen, saying why.
-    if (fatal && j.auto) return leave(() => t('cannotRejoin', { code: j.code, err: tr(err) }))
+    if (fatal && j.auto) {
+      return leave(() => t('cannotRejoin', { code: j.code, err: tr(err) }))
+    }
+
     events.onState(ok, err, fatal)
   }
 
@@ -161,7 +176,11 @@ export function createRoom({ bridge, store, messages, ptt, display, view }: Room
   /** The Join button. The form is checked first, and kept on its own: it survives Leave. Resolves once connecting. */
   async function submit(code: string, form: JoinForm) {
     const notice = formNotice(form)
-    if (notice) return store.set({ joinNotice: notice })
+
+    if (notice) {
+      return store.set({ joinNotice: notice })
+    }
+
     storage.saveForm(form)
     await join({ code, form, auto: false })
   }
@@ -169,22 +188,38 @@ export function createRoom({ bridge, store, messages, ptt, display, view }: Room
   /** At startup: fill in the saved server and key, and rejoin the saved room. */
   async function restore() {
     let saved: SavedRoom
+
     try {
       saved = await storage.load()
     } catch (err) {
       return console.error('getLocalStorage failed:', err)
     }
+
     const form = view.fill(saved)
-    if (store.get().room || touched) return // joined (or joined and left) by hand while the storage was being read
-    if (secretOk(saved.room)) void join({ code: saved.room, form, auto: true })
-    else if (saved.room) storage.saveRoom('') // a code from an older format: do not rejoin it
+
+    if (store.get().room || touched) {
+      return // joined (or joined and left) by hand while the storage was being read
+    }
+
+    if (secretOk(saved.room)) {
+      void join({ code: saved.room, form, auto: true })
+    } else if (saved.room) {
+      storage.saveRoom('') // a code from an older format: do not rejoin it
+    }
   }
 
   /** Sends a transcript or a typed text. false = not connected right now. */
   function say(text: string, fromField = false): boolean {
-    if (limitNow(store.get())) return false // the status line says why
+    if (limitNow(store.get())) {
+      return false // the status line says why
+    }
+
     const sent = relay?.say(text) ?? false
-    if (sent && fromField) draft.keep(text)
+
+    if (sent && fromField) {
+      draft.keep(text)
+    }
+
     return sent
   }
 

@@ -4,6 +4,7 @@ import { expect, test } from 'vitest'
 import { spawn } from 'node:child_process'
 import { connect } from 'node:net'
 import { fileURLToPath } from 'node:url'
+
 Object.assign(globalThis, {
   window: globalThis,
   addEventListener() {},
@@ -11,6 +12,7 @@ Object.assign(globalThis, {
   document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' },
   location: { host: 'x' },
 })
+
 const { startRelay } = await import('../src/room/relay')
 const { deriveRoom, generateSecret } = await import('../src/room/crypto')
 
@@ -19,14 +21,22 @@ const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
 
 async function waitForPort(port: number, timeoutMs = 10_000) {
   const deadline = Date.now() + timeoutMs
+
   for (;;) {
     const up = await new Promise<boolean>(res => {
       const sock = connect(port, '127.0.0.1')
       sock.once('connect', () => (sock.destroy(), res(true)))
       sock.once('error', () => (sock.destroy(), res(false)))
     })
-    if (up) return
-    if (Date.now() > deadline) throw new Error(`relay did not start listening on port ${port} within ${timeoutMs} ms`)
+
+    if (up) {
+      return
+    }
+
+    if (Date.now() > deadline) {
+      throw new Error(`relay did not start listening on port ${port} within ${timeoutMs} ms`)
+    }
+
     await sleep(50)
   }
 }
@@ -36,6 +46,7 @@ test('two clients through the real Node relay', async () => {
     env: { ...process.env, PORT: '8795', IP_ROOMS_10MIN: '1000', IP_CONNECTS_10MIN: '1000' },
     stdio: 'ignore',
   })
+
   try {
     await waitForPort(8795)
     const url = 'ws://127.0.0.1:8795'
@@ -58,6 +69,7 @@ test('two clients through the real Node relay', async () => {
         onMembers: n => (members = n),
         onState: (connected, error, fatal) => (state = { connected, error, fatal }),
       })
+
       return { r, got, st: () => state, members: () => members }
     }
 
@@ -70,14 +82,17 @@ test('two clients through the real Node relay', async () => {
 
     ok(ann.r.say('Привет от Ann 👋'), 'say returns true when connected')
     await sleep(300)
+
     ok(
       bob.got.length === 1 && bob.got[0].text === 'Привет от Ann 👋' && bob.got[0].name === 'Ann' && bob.got[0].uid === 11,
       "Bob reads Ann's message: text, name and real uid come from the ciphertext",
     )
+
     ok(ann.got.length === 1 && ann.got[0].text === 'Привет от Ann 👋', 'Ann gets her own echo')
 
     ann.r.say('x'.repeat(900))
     await sleep(300)
+
     ok(
       bob.got.length === 3 && bob.got[1].text.length === 500 && bob.got[2].text.length === 400,
       'a long text goes as messages of at most 500 characters, split on the client before encryption',
@@ -95,6 +110,7 @@ test('two clients through the real Node relay', async () => {
       ws.onmessage = e => out.push(String(e.data))
       setTimeout(() => (ws.close(), res(out)), 500)
     })
+
     ok(
       raw.length === 4 && raw.every(l => !l.includes('Ann') && !l.includes('Привет')) && raw[1].includes('"c":"'),
       'what the relay sends a stranger with the room id has no names or text',

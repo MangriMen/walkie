@@ -11,12 +11,18 @@ function pixels(text: string, scale: number) {
   const n = qr.getModuleCount() + 8
   const size = n * scale
   const data = new Uint8ClampedArray(size * size * 4).fill(255)
-  for (let y = 0; y < size; y++)
+
+  for (let y = 0; y < size; y++) {
     for (let x = 0; x < size; x++) {
       const r = Math.floor(y / scale) - 4
       const c = Math.floor(x / scale) - 4
-      if (r >= 0 && c >= 0 && r < n - 8 && c < n - 8 && qr.isDark(r, c)) data.fill(0, (y * size + x) * 4, (y * size + x) * 4 + 3)
+
+      if (r >= 0 && c >= 0 && r < n - 8 && c < n - 8 && qr.isDark(r, c)) {
+        data.fill(0, (y * size + x) * 4, (y * size + x) * 4 + 3)
+      }
     }
+  }
+
   return { data, size }
 }
 

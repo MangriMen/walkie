@@ -18,14 +18,20 @@ export const TYPES: Record<string, string> = {
 /** The file for a request URL, or null when it would leave `dir` (`..`, encoded slashes or backslashes, NUL). */
 export function staticFile(dir: string, url: string): string | null {
   let path: string
+
   try {
     path = decodeURIComponent(new URL(url, 'http://x').pathname)
   } catch {
     return null // malformed %-escape
   }
-  if (path.includes('\0')) return null
+
+  if (path.includes('\0')) {
+    return null
+  }
+
   const root = resolve(dir)
   const file = resolve(root, `.${path.endsWith('/') || path.endsWith('\\') ? `${path}index.html` : path}`)
+
   return file.startsWith(root + sep) ? file : null
 }
 
@@ -34,7 +40,10 @@ export const httpHandler = (dir: string | undefined) => async (req: IncomingMess
   try {
     await serve(dir, req, res)
   } catch {
-    if (!res.headersSent) res.writeHead(400)
+    if (!res.headersSent) {
+      res.writeHead(400)
+    }
+
     res.end()
   }
 }
@@ -42,11 +51,17 @@ export const httpHandler = (dir: string | undefined) => async (req: IncomingMess
 async function serve(dir: string | undefined, req: IncomingMessage, res: ServerResponse) {
   if (!dir || (req.method !== 'GET' && req.method !== 'HEAD')) {
     res.writeHead(200, { 'content-type': 'text/plain' }).end('walkie relay\n')
+
     return
   }
+
   const file = staticFile(dir, req.url ?? '/')
+
   try {
-    if (!file) throw new Error('outside')
+    if (!file) {
+      throw new Error('outside')
+    }
+
     const body = await readFile(file)
     res.writeHead(200, { 'content-type': TYPES[extname(file)] ?? 'application/octet-stream' }).end(body)
   } catch {

@@ -1,5 +1,6 @@
 // A group of timers cancelled together. Run: bun run test from the repo root.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+
 Object.assign(globalThis, { window: globalThis })
 const { createTimers } = await import('../src/shared/timers')
 

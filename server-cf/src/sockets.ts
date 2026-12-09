@@ -33,6 +33,7 @@ export const closeQuietly = (ws: WebSocket, code: number, reason: string) => {
  *  refusal); never a k.* subprotocol (the key) in the answer. */
 export function upgraded(client: WebSocket, offered: string[]): Response {
   const protocol = pickProtocol(offered)
+
   return new Response(null, {
     status: 101,
     webSocket: client,
@@ -47,5 +48,6 @@ export function refuse(offered: string[], message: string, code: number): Respon
   server.accept()
   server.send(JSON.stringify(errorFrame(message)))
   server.close(code, message)
+
   return upgraded(client, offered)
 }

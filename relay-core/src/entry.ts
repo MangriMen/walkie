@@ -35,9 +35,18 @@ export const roomParam = (url: URL) => (url.searchParams.get('room') ?? '').toUp
 /** Checks that cost nothing and touch no state: subprotocol, room code, origin. null = let in.
  *  The access key is checked by `keyCheck` and counted by the AdmissionGate (guessing is throttled per IP). */
 export function checkEntry(offered: string[], room: string, origin?: string | null, allowedOrigins?: string[]): Refusal | null {
-  if (!offered.includes(PROTOCOL)) return { message: ERR_OLD_CLIENT, code: CLOSE_OLD_CLIENT }
-  if (!ROOM_RE.test(room)) return { message: ERR_BAD_ROOM, code: CLOSE_BAD_ROOM }
-  if (allowedOrigins?.length && !allowedOrigins.includes(origin ?? '')) return { message: ERR_ORIGIN, code: CLOSE_DENIED }
+  if (!offered.includes(PROTOCOL)) {
+    return { message: ERR_OLD_CLIENT, code: CLOSE_OLD_CLIENT }
+  }
+
+  if (!ROOM_RE.test(room)) {
+    return { message: ERR_BAD_ROOM, code: CLOSE_BAD_ROOM }
+  }
+
+  if (allowedOrigins?.length && !allowedOrigins.includes(origin ?? '')) {
+    return { message: ERR_ORIGIN, code: CLOSE_DENIED }
+  }
+
   return null
 }
 
@@ -45,15 +54,24 @@ export function checkEntry(offered: string[], room: string, origin?: string | nu
 export function sameKey(given: string, wanted: string): boolean {
   let d = given.length ^ wanted.length
   const n = Math.max(given.length, wanted.length, KEY_MAX)
-  for (let i = 0; i < n; i++) d |= (given.charCodeAt(i) || 0) ^ (wanted.charCodeAt(i) || 0)
+
+  for (let i = 0; i < n; i++) {
+    d |= (given.charCodeAt(i) || 0) ^ (wanted.charCodeAt(i) || 0)
+  }
+
   return d === 0
 }
 
 /** 'open' = the relay has no key; otherwise whether the offered `k.<key>` matches. */
 export type KeyCheck = 'open' | 'ok' | 'bad'
+
 export function keyCheck(offered: string[], relayKey?: string): KeyCheck {
-  if (!relayKey) return 'open'
+  if (!relayKey) {
+    return 'open'
+  }
+
   const given = offered.find(p => p.startsWith('k.'))?.slice(2)
+
   return given !== undefined && sameKey(given, relayKey) ? 'ok' : 'bad'
 }
 
@@ -61,6 +79,7 @@ export function keyCheck(offered: string[], relayKey?: string): KeyCheck {
  *  refusal instead of a broken handshake). Never a `k.*` one: the key must not be echoed into response headers. */
 export const pickProtocol = (offered: Iterable<string>): string | undefined => {
   const list = [...offered]
+
   return list.includes(PROTOCOL) ? PROTOCOL : list.find(p => !p.startsWith('k.'))
 }
 
@@ -78,12 +97,20 @@ export function ipKey(ip: string): string {
     .replace(/^\[|\]$/g, '')
     .replace(/%.*$/, '')
   const v4 = /^::ffff:(\d+\.\d+\.\d+\.\d+)$/i.exec(a)
-  if (v4) return v4[1]
-  if (!a.includes(':')) return a
+
+  if (v4) {
+    return v4[1]
+  }
+
+  if (!a.includes(':')) {
+    return a
+  }
+
   const [head, tail] = a.split('::')
   const h = head ? head.split(':') : []
-  const t = tail === undefined ? [] : tail ? tail.split(':') : []
+  const t = tail ? tail.split(':') : [] // no "::" (undefined) or nothing after it: no tail groups
   const groups = tail === undefined ? h : [...h, ...Array(Math.max(0, 8 - h.length - t.length)).fill('0'), ...t]
+
   return `${groups
     .slice(0, 4)
     .map(g => (parseInt(g, 16) || 0).toString(16))

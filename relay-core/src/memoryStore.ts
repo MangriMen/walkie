@@ -26,7 +26,11 @@ export class MemoryStore implements RoomStore {
   append(uid: number, c: string, ts: number, cid: number | null): StoredMsg {
     const m = { id: this.next++, uid, c, ts, cid }
     this.msgs.push(m)
-    if (this.msgs.length > this.keep) this.msgs.shift()
+
+    if (this.msgs.length > this.keep) {
+      this.msgs.shift()
+    }
+
     return m
   }
   since(lastId: number, limit: number) {
@@ -39,7 +43,10 @@ export class MemoryStore implements RoomStore {
     return this.count.day === day ? this.count.n : 0
   }
   countDay(day: string) {
-    if (this.count.day !== day) [this.count.day, this.count.n] = [day, 0]
+    if (this.count.day !== day) {
+      ;[this.count.day, this.count.n] = [day, 0]
+    }
+
     this.count.n++
   }
 }

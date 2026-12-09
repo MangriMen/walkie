@@ -28,20 +28,33 @@ wss.on('connection', connectionHandler(cfg, new AdmissionGate(), rooms, stats))
 startReaper(rooms, cfg.limits, stats, () => wss.clients.size)
 
 const http = createServer(httpHandler(cfg.staticDir))
+
 http.on('upgrade', (req: IncomingMessage, socket: Duplex, head: Buffer) => {
   wss.handleUpgrade(req, socket, head, ws => wss.emit('connection', ws, req))
 })
+
 http.listen(cfg.port, cfg.host, () =>
-  console.log(
-    `walkie relay on ${cfg.host}:${cfg.port}${cfg.key ? ' (access key required)' : cfg.open ? ' (open relay, no key)' : ''}${cfg.staticDir ? `, serving ${cfg.staticDir}` : ''}`,
-  ),
+  console.log(`walkie relay on ${cfg.host}:${cfg.port}${accessNote()}${cfg.staticDir ? `, serving ${cfg.staticDir}` : ''}`),
 )
+
+/** Who may connect, for the startup line. */
+function accessNote(): string {
+  if (cfg.key) {
+    return ' (access key required)'
+  }
+
+  return cfg.open ? ' (open relay, no key)' : ''
+}
 
 // Restart / stop: tell the clients (1012 = service restart, they reconnect), then exit.
 function shutdown() {
-  for (const ws of wss.clients) ws.close(1012, 'restarting')
+  for (const ws of wss.clients) {
+    ws.close(1012, 'restarting')
+  }
+
   http.close()
   setTimeout(() => process.exit(0), 500)
 }
+
 process.on('SIGTERM', shutdown)
 process.on('SIGINT', shutdown)

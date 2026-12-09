@@ -9,7 +9,9 @@ export const utcDay = (now = Date.now()) => new Date(now).toISOString().slice(0,
  * (a key derivation cannot be stopped); its result, or its error, is ignored.
  */
 export function abortable<T>(p: Promise<T>, signal: AbortSignal): Promise<T> {
-  if (signal.aborted) return Promise.reject(signal.reason)
+  if (signal.aborted) {
+    return Promise.reject(signal.reason)
+  }
 
   return new Promise<T>((resolve, reject) => {
     const onAbort = () => reject(signal.reason)
@@ -38,9 +40,13 @@ export function save(key: string, value: string) {
  *  everyone, each person would see the others' messages as their own. Kept in the storage, so it stays the same. */
 export function fallbackUid(): number {
   const saved = Number(load('uid'))
-  if (Number.isSafeInteger(saved) && saved > 0) return saved
+
+  if (Number.isSafeInteger(saved) && saved > 0) {
+    return saved
+  }
 
   const id = 2 ** 31 + Math.floor(Math.random() * 2 ** 31) // above real Even ids (32-bit), a safe integer
   save('uid', String(id))
+
   return id
 }

@@ -91,7 +91,11 @@ export function feedRows(list: readonly RelayMsg[]): string[] {
 export function pageEnd(rows: readonly string[], from: number, limit: number): number {
   let used = 0
   let end = from
-  while (end < rows.length && used + bytes(rows[end]) + 1 <= limit) used += bytes(rows[end++]) + 1
+
+  while (end < rows.length && used + bytes(rows[end]) + 1 <= limit) {
+    used += bytes(rows[end++]) + 1
+  }
+
   return Math.max(end, from + 1)
 }
 
@@ -102,49 +106,83 @@ export function pageEnd(rows: readonly string[], from: number, limit: number): n
  * On the live page every swipe is such an event, there is nothing to scroll there.
  */
 export function flip(view: View, dir: 'older' | 'newer', rows: readonly string[], limit: number): View | null {
-  if (view.kind === 'hidden') return null
+  if (view.kind === 'hidden') {
+    return null
+  }
+
   return dir === 'older' ? older(view, rows, limit) : newer(view)
 }
 
 function older(view: Exclude<View, Hidden>, rows: readonly string[], limit: number): View | null {
   if (view.kind === 'live') {
-    if (rows.length <= VIEW) return null // everything is on the live page
+    if (rows.length <= VIEW) {
+      return null // everything is on the live page
+    }
+
     return { kind: 'history', top: VIEW - OVERLAP, pending: 0, redraw: true }
   }
 
   const end = pageEnd(rows, view.top, limit)
-  if (end >= rows.length) return null // the oldest message is on the screen
+
+  if (end >= rows.length) {
+    return null // the oldest message is on the screen
+  }
+
   return { ...view, top: end - OVERLAP, redraw: true }
 }
 
 function newer(view: Exclude<View, Hidden>): View | null {
-  if (view.kind === 'live') return null
+  if (view.kind === 'live') {
+    return null
+  }
+
   const top = view.top - (VIEW - OVERLAP)
+
   return top > 0 ? { ...view, top, redraw: true } : LIVE_VIEW
 }
 
 /** The view after the feed changed: a history page keeps the reader's place, hidden text counts the messages of others. */
 export function afterChange(view: View, change: FeedChange, s: Scene, mine: (m: RelayMsg) => boolean): View {
-  if (view.kind === 'history') return keepPlace(view, change, s)
-  if (view.kind === 'hidden') return countUnread(view, change, s, mine)
+  if (view.kind === 'history') {
+    return keepPlace(view, change, s)
+  }
+
+  if (view.kind === 'hidden') {
+    return countUnread(view, change, s, mine)
+  }
+
   return view
 }
 
 /** A new message pushes everything older down by its rows: the page stays where the reader left it. */
 function keepPlace(view: History, change: FeedChange, s: Scene): View {
   const { list, rows } = s
-  if (change.replaced || change.fresh >= list.length) return LIVE_VIEW // the page the reader was on is gone
+
+  if (change.replaced || change.fresh >= list.length) {
+    return LIVE_VIEW // the page the reader was on is gone
+  }
 
   let top = view.top
-  for (let j = list.length - change.fresh; j < list.length; j++) top += rowsOf(list[j], list[j - 1]).length
+
+  for (let j = list.length - change.fresh; j < list.length; j++) {
+    top += rowsOf(list[j], list[j - 1]).length
+  }
+
   return { ...view, top: Math.min(top, rows.length - 1), pending: view.pending + change.fresh }
 }
 
 /** Messages of others that came while the text is hidden: counted, and the header marks them for a while. */
 function countUnread(view: Hidden, change: FeedChange, s: Scene, mine: (m: RelayMsg) => boolean): View {
-  if (change.replaced) return view
+  if (change.replaced) {
+    return view
+  }
+
   const theirs = s.list.slice(s.list.length - change.fresh).filter(m => !mine(m))
-  if (!theirs.length) return view
+
+  if (!theirs.length) {
+    return view
+  }
+
   return { ...view, unread: view.unread + theirs.length, alertUntil: s.now + ALERT_MS }
 }
 
@@ -155,6 +193,7 @@ export function render(s: Scene, view: View, header: (v: HeaderView) => HeaderLi
   const marked = view.kind === 'hidden' && s.alert && s.now < view.alertUntil
   const line = header(headerView(view, s.list, marked))
   const wakes = [line.wakeIn > 0 ? s.now + line.wakeIn : 0, marked ? view.alertUntil : 0].filter(Boolean)
+
   return {
     head: withRight(line.left, ...line.right),
     body: bodyOf(s, view),
@@ -163,13 +202,25 @@ export function render(s: Scene, view: View, header: (v: HeaderView) => HeaderLi
 }
 
 function headerView(view: View, list: readonly RelayMsg[], marked: boolean): HeaderView {
-  if (view.kind === 'hidden') return { kind: 'hidden', unread: view.unread, marked }
-  if (view.kind === 'history') return { kind: 'history', top: view.top, pending: view.pending }
+  if (view.kind === 'hidden') {
+    return { kind: 'hidden', unread: view.unread, marked }
+  }
+
+  if (view.kind === 'history') {
+    return { kind: 'history', top: view.top, pending: view.pending }
+  }
+
   return { kind: 'live', older: list.length > 1 }
 }
 
 function bodyOf(s: Scene, view: View): string | null {
-  if (view.kind === 'hidden') return ' '
-  if (view.kind === 'live') return s.rows.slice(0, VIEW).join('\n') || ' '
+  if (view.kind === 'hidden') {
+    return ' '
+  }
+
+  if (view.kind === 'live') {
+    return s.rows.slice(0, VIEW).join('\n') || ' '
+  }
+
   return view.redraw ? s.rows.slice(view.top, pageEnd(s.rows, view.top, s.limit)).join('\n') : null
 }

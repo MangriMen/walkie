@@ -49,7 +49,11 @@ export interface Plain {
  *  phrase is lower-cased with its whitespace collapsed, so letter case and double spaces do not matter either. */
 export function normalizeSecret(input: string): string {
   const s = input.normalize('NFKC').trim()
-  if (!/^[A-Za-z0-9\- ]+$/.test(s)) return s.toLowerCase().replace(/\s+/g, ' ')
+
+  if (!/^[A-Za-z0-9\- ]+$/.test(s)) {
+    return s.toLowerCase().replace(/\s+/g, ' ')
+  }
+
   return s.toUpperCase().replace(/[- ]/g, '').replace(/[IL]/g, '1').replace(/O/g, '0')
 }
 
@@ -59,7 +63,11 @@ export const secretOk = (input: string) => Array.from(normalizeSecret(input)).le
  *  with dashes, with or without dashes typed; the same secret to normalizeSecret. A phrase or an empty text stays as is. */
 export function formatSecret(input: string): string {
   const s = input.trim()
-  if (!/^[A-Za-z0-9-]+$/.test(s)) return input
+
+  if (!/^[A-Za-z0-9-]+$/.test(s)) {
+    return input
+  }
+
   return s
     .toUpperCase()
     .replace(/-/g, '')
@@ -70,7 +78,11 @@ export function formatSecret(input: string): string {
 export function generateSecret(): string {
   const b = randomBytes(16)
   let s = ''
-  for (let i = 0; i < 16; i++) s += ALPHABET[b[i] & 31]
+
+  for (let i = 0; i < 16; i++) {
+    s += ALPHABET[b[i] & 31]
+  }
+
   return s.replace(/(.{4})(?=.)/g, '$1-')
 }
 
@@ -78,24 +90,36 @@ function base32(bytes: Uint8Array, chars: number): string {
   let bits = 0
   let value = 0
   let out = ''
+
   for (const b of bytes) {
     value = (value << 8) | b
     bits += 8
+
     while (bits >= 5 && out.length < chars) {
       out += ALPHABET[(value >>> (bits - 5)) & 31]
       bits -= 5
     }
+
     value &= (1 << bits) - 1
   }
-  if (out.length < chars) out += ALPHABET[(value << (5 - bits)) & 31]
+
+  if (out.length < chars) {
+    out += ALPHABET[(value << (5 - bits)) & 31]
+  }
+
   return out
 }
 
 function b64(bytes: Uint8Array): string {
   let s = ''
-  for (let i = 0; i < bytes.length; i += 0x8000) s += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+
+  for (let i = 0; i < bytes.length; i += 0x8000) {
+    s += String.fromCharCode(...bytes.subarray(i, i + 0x8000))
+  }
+
   return btoa(s)
 }
+
 const unb64 = (s: string) => Uint8Array.from(atob(s), ch => ch.charCodeAt(0))
 
 let usedPath: 'fast' | 'slow' = 'slow' // what the last pbkdf2() really used
@@ -104,6 +128,7 @@ let usedPath: 'fast' | 'slow' = 'slow' // what the last pbkdf2() really used
  *  Exported for the test that compares the two. */
 export async function pbkdf2(secret: string, rounds: number, forceNoble = false): Promise<Uint8Array> {
   const subtle = forceNoble ? undefined : globalThis.crypto?.subtle
+
   if (subtle) {
     try {
       const base = await subtle.importKey('raw', enc.encode(secret), 'PBKDF2', false, ['deriveBits'])
@@ -111,12 +136,15 @@ export async function pbkdf2(secret: string, rounds: number, forceNoble = false)
         await subtle.deriveBits({ name: 'PBKDF2', hash: 'SHA-256', salt: SALT, iterations: rounds }, base, 256),
       )
       usedPath = 'fast'
+
       return bits
     } catch (err) {
       console.warn('WebCrypto PBKDF2 failed, using the slow path:', err)
     }
   }
+
   usedPath = 'slow'
+
   return pbkdf2Async(sha256, enc.encode(secret), SALT, { c: rounds, dkLen: 32 })
 }
 
@@ -146,6 +174,7 @@ export async function deriveRoom(secret: string, rounds = ROUNDS): Promise<RoomK
     check,
     tag(uid) {
       const h = hmac(sha256, tagKey, enc.encode(String(uid)))
+
       return h[0] * 2 ** 40 + h[1] * 2 ** 32 + h[2] * 2 ** 24 + h[3] * 2 ** 16 + h[4] * 2 ** 8 + h[5] // 48 bits: a safe integer
     },
     encrypt(m) {
@@ -157,12 +186,17 @@ export async function deriveRoom(secret: string, rounds = ROUNDS): Promise<RoomK
       const out = new Uint8Array(12 + sealed.length)
       out.set(iv)
       out.set(sealed, 12)
+
       return b64(out)
     },
     decrypt(c) {
       try {
         const raw = unb64(c)
-        if (raw.length < 12 + 16) return null
+
+        if (raw.length < 12 + 16) {
+          return null
+        }
+
         const m = JSON.parse(dec.decode(gcm(key, raw.subarray(0, 12), aad).decrypt(raw.subarray(12))))
         const ok =
           typeof m?.u === 'number' &&
@@ -170,6 +204,7 @@ export async function deriveRoom(secret: string, rounds = ROUNDS): Promise<RoomK
           typeof m.t === 'string' &&
           typeof m.c === 'number' &&
           typeof m.s === 'number'
+
         return ok ? (m as Plain) : null
       } catch {
         return null

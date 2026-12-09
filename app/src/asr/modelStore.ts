@@ -100,11 +100,13 @@ export const BUILTIN: ModelInfo[] = [
 function loadCustom(): ModelInfo[] {
   try {
     const v = JSON.parse(localStorage.getItem('customModels') ?? '[]')
+
     return Array.isArray(v) ? v.filter(m => m && typeof m.id === 'string' && ROLES[m.kind as Kind]) : []
   } catch {
     return []
   }
 }
+
 export const allModels = (): ModelInfo[] => [...BUILTIN, ...loadCustom()]
 export const findModel = (id: string | null) => allModels().find(m => m.id === id)
 
@@ -112,8 +114,12 @@ const sameRepo = (a: string, b: string) => a.toLowerCase() === b.toLowerCase()
 
 /** Adds a model found by search. A repo that is already listed (built-in or added before) is left as it is. */
 export function addCustom(m: ModelInfo) {
-  if (allModels().some(x => sameRepo(x.repo, m.repo))) return
+  if (allModels().some(x => sameRepo(x.repo, m.repo))) {
+    return
+  }
+
   const rest = loadCustom().filter(x => x.id !== m.id)
+
   try {
     localStorage.setItem('customModels', JSON.stringify([...rest, m]))
   } catch {}
@@ -134,6 +140,7 @@ function db(): Promise<IDBDatabase> {
 
 async function tx<T>(mode: IDBTransactionMode, fn: (s: IDBObjectStore) => IDBRequest<T>): Promise<T> {
   const d = await db()
+
   try {
     return await new Promise<T>((res, rej) => {
       const t = d.transaction('files', mode)
@@ -158,7 +165,10 @@ export async function isInstalled(id: string): Promise<boolean> {
 
 /** Frees the space. The marker goes first, so an interrupted delete leaves a model that reads as not installed. */
 export async function removeModel(m: ModelInfo): Promise<void> {
-  for (const f of [DONE, ...rolesOf(m.kind)]) await deleteFile(m.id, f)
+  for (const f of [DONE, ...rolesOf(m.kind)]) {
+    await deleteFile(m.id, f)
+  }
+
   if (!BUILTIN.some(x => x.id === m.id)) {
     // a model that was only added by search disappears from the list together with its files
     try {
@@ -178,8 +188,13 @@ export interface Found {
 export async function searchRepos(q: string): Promise<string[]> {
   const query = /sherpa|whisper|zipformer|giga|vosk/i.test(q) ? q : `sherpa ${q}`
   const res = await fetch(`https://${HF}/api/models?limit=25&search=${encodeURIComponent(query)}`)
-  if (!res.ok) throw new Error(`search failed (HTTP ${res.status})`)
+
+  if (!res.ok) {
+    throw new Error(`search failed (HTTP ${res.status})`)
+  }
+
   const list: { id: string }[] = await res.json()
+
   return list.map(m => m.id).filter(id => !/streaming/i.test(id)) // streaming models need a different recognizer
 }
 
@@ -194,17 +209,60 @@ export function parseRepo(input: string): string | null {
     .replace(/^https?:\/\//i, '')
     .replace(/^(?:www\.)?(?:huggingface\.co|hf\.co)\//i, '')
   const m = s.match(/^([A-Za-z0-9][\w-]*\/[A-Za-z0-9][\w.-]*)(?:\/(?:tree|blob|resolve)\/\S*)?\/?(?:[?#]\S*)?$/)
+
   return m ? m[1] : null
 }
 
 type Sibling = { rfilename: string; size?: number }
 
+/** The file for each role of a model ('encoder', 'tokens'...); undefined = the repo has none. */
+type Files = Record<string, Sibling | undefined>
+
 /** Looks into a repo, decides which kind of model it is and which files to fetch. Throws if it is none we can run. */
 export async function resolveRepo(repo: string): Promise<Found> {
+  const sibs = await listFiles(repo)
+  const name = repo.toLowerCase()
+
+  if (/streaming/.test(name)) {
+    throw new Error('streaming models are not supported (use an offline one)')
+  }
+
+  const { kind, files } = pickFiles(sibs, name)
+  const { urls, bytes } = fileUrls(repo, kind, files)
+  // a built-in model found by search (or pasted) is the built-in entry, not a second copy of it
+  const builtin = BUILTIN.find(b => sameRepo(b.repo, repo))
+
+  if (builtin) {
+    return { info: builtin, urls }
+  }
+
+  const [owner, short] = repo.split('/')
+  const info: ModelInfo = {
+    id: customId(repo),
+    lang: guessLang(kind, name),
+    title: short.replace(/^sherpa-onnx-/, ''),
+    note: owner,
+    bytes,
+    kind,
+    repo,
+  }
+
+  return { info, urls }
+}
+
+/** The files of a repo, without its test data. */
+async function listFiles(repo: string): Promise<Sibling[]> {
   const res = await fetch(`https://${HF}/api/models/${repo}?blobs=true`)
-  if (!res.ok)
+
+  if (!res.ok) {
     throw new Error(res.status === 404 || res.status === 401 ? 'repo not found (or private)' : `Hugging Face: HTTP ${res.status}`)
-  const sibs: Sibling[] = ((await res.json()).siblings ?? []).filter((s: Sibling) => !/^test|\/test/i.test(s.rfilename))
+  }
+
+  return ((await res.json()).siblings ?? []).filter((s: Sibling) => !/^test|\/test/i.test(s.rfilename))
+}
+
+/** Which kind of model the files make (by the roles they cover and the repo name), and the file for each role. */
+function pickFiles(sibs: Sibling[], name: string): { kind: Kind; files: Files } {
   const onnx = sibs.filter(s => s.rfilename.endsWith('.onnx'))
   // int8 is smaller and what the phone should run
   const pick = (re: RegExp) =>
@@ -212,54 +270,59 @@ export async function resolveRepo(repo: string): Promise<Found> {
       .filter(s => re.test(s.rfilename.split('/').pop()!))
       .sort((a, b) => +/int8/.test(b.rfilename) - +/int8/.test(a.rfilename))[0]
   const tokens = sibs.find(s => s.rfilename.endsWith('tokens.txt'))
-  const [enc, dec, join] = [pick(/encoder/), pick(/decoder/), pick(/joiner/)]
-  const name = repo.toLowerCase()
-  if (/streaming/.test(name)) throw new Error('streaming models are not supported (use an offline one)')
-  let kind: Kind
-  const files: Record<string, Sibling | undefined> = { tokens }
-  if (enc && dec && join) {
-    kind = /nemo/.test(name) ? 'nemo-transducer' : 'transducer'
-    Object.assign(files, { encoder: enc, decoder: dec, joiner: join })
-  } else if (enc && dec) {
-    kind = 'whisper'
-    Object.assign(files, { encoder: enc, decoder: dec })
-  } else {
-    const model = onnx.length === 1 ? onnx[0] : pick(/^model/)
-    kind = /sense-?voice/.test(name) ? 'sense-voice' : /paraformer/.test(name) ? 'paraformer' : 'nemo-ctc'
-    Object.assign(files, { model })
+  const [encoder, decoder, joiner] = [pick(/encoder/), pick(/decoder/), pick(/joiner/)]
+
+  if (encoder && decoder && joiner) {
+    return { kind: /nemo/.test(name) ? 'nemo-transducer' : 'transducer', files: { tokens, encoder, decoder, joiner } }
   }
+
+  if (encoder && decoder) {
+    return { kind: 'whisper', files: { tokens, encoder, decoder } }
+  }
+
+  return { kind: singleFileKind(name), files: { tokens, model: onnx.length === 1 ? onnx[0] : pick(/^model/) } }
+}
+
+/** A model in one file: told apart by the repo name. */
+function singleFileKind(name: string): Kind {
+  if (/sense-?voice/.test(name)) {
+    return 'sense-voice'
+  }
+
+  return /paraformer/.test(name) ? 'paraformer' : 'nemo-ctc'
+}
+
+/** Download URLs per role and the total size. Throws if a role the kind needs has no file. */
+function fileUrls(repo: string, kind: Kind, files: Files): { urls: Record<string, string>; bytes: number } {
   const missing = rolesOf(kind).filter(r => !files[r])
-  if (missing.length) throw new Error(`not a model this app can run (no ${missing.join(', ')})`)
+
+  if (missing.length) {
+    throw new Error(`not a model this app can run (no ${missing.join(', ')})`)
+  }
+
   const urls: Record<string, string> = {}
   let bytes = 0
+
   for (const r of rolesOf(kind)) {
     const f = files[r]!
     urls[r] = `https://${HF}/${repo}/resolve/main/${f.rfilename.split('/').map(encodeURIComponent).join('/')}`
     bytes += f.size ?? 0
   }
-  // a built-in model found by search (or pasted) is the built-in entry, not a second copy of it
-  const builtin = BUILTIN.find(b => sameRepo(b.repo, repo))
-  if (builtin) return { info: builtin, urls }
-  const [owner, short] = repo.split('/')
-  const multi = kind === 'whisper' && !/\.en\b|-en\b/.test(name)
-  const lang =
-    multi || kind === 'sense-voice'
-      ? 'multi'
-      : /(^|[-_.])ru(ssian)?([-_.]|$)/.test(name)
-        ? 'ru'
-        : /(^|[-_.])en(glish)?([-_.]|$)/.test(name)
-          ? 'en'
-          : 'multi'
-  const info: ModelInfo = {
-    id: customId(repo),
-    lang,
-    title: short.replace(/^sherpa-onnx-/, ''),
-    note: owner,
-    bytes,
-    kind,
-    repo,
+
+  return { urls, bytes }
+}
+
+/** The language of an added model: Whisper (but an .en one) and SenseVoice are multilingual, others by the repo name. */
+function guessLang(kind: Kind, name: string): string {
+  if (kind === 'sense-voice' || (kind === 'whisper' && !/\.en\b|-en\b/.test(name))) {
+    return 'multi'
   }
-  return { info, urls }
+
+  if (/(^|[-_.])ru(ssian)?([-_.]|$)/.test(name)) {
+    return 'ru'
+  }
+
+  return /(^|[-_.])en(glish)?([-_.]|$)/.test(name) ? 'en' : 'multi'
 }
 
 /** Storage id of an added model: unique per repo ("owner--name"), never one of the built-in ids. */
@@ -269,6 +332,7 @@ function customId(repo: string): string {
     .split('/')
     .map(p => p.replace(/[^a-z0-9.-]+/g, '-'))
     .join('--')
+
   return BUILTIN.some(b => b.id === id) ? `hf--${id}` : id
 }
 
@@ -283,18 +347,25 @@ export async function readToBlob(reader: ReadableStreamDefaultReader<Uint8Array>
   let blob = new Blob()
   let parts: Uint8Array[] = []
   let held = 0
+
   for (;;) {
     const { done, value } = await reader.read()
-    if (done) break
+
+    if (done) {
+      break
+    }
+
     parts.push(value)
     held += value.length
     onBytes?.(value.length)
+
     if (held >= FOLD_BYTES) {
       blob = new Blob([blob, ...(parts as BlobPart[])])
       parts = []
       held = 0
     }
   }
+
   return parts.length ? new Blob([blob, ...(parts as BlobPart[])]) : blob
 }
 
@@ -305,23 +376,36 @@ export async function readToBlob(reader: ReadableStreamDefaultReader<Uint8Array>
  */
 export async function downloadModel(m: ModelInfo, progress: (frac: number) => void, signal?: AbortSignal): Promise<void> {
   await deleteFile(m.id, DONE)
+
   try {
     const urls = (await resolveRepo(m.repo)).urls
-    for (const old of ['.complete', 'encoder.int8.onnx', 'decoder.onnx', 'joiner.int8.onnx', 'tokens.txt'])
+
+    for (const old of ['.complete', 'encoder.int8.onnx', 'decoder.onnx', 'joiner.int8.onnx', 'tokens.txt']) {
       await deleteFile(m.id, old) // leftovers of the first storage layout
+    }
+
     let done = 0
+
     for (const role of rolesOf(m.kind)) {
       const res = await fetch(urls[role], { signal })
-      if (!res.ok || !res.body) throw new Error(`${role}: not found (HTTP ${res.status})`)
+
+      if (!res.ok || !res.body) {
+        throw new Error(`${role}: not found (HTTP ${res.status})`)
+      }
+
       const blob = await readToBlob(res.body.getReader(), n => {
         done += n
         progress(Math.min(1, done / m.bytes))
       })
       await putFile(m.id, role, blob)
     }
+
     await putFile(m.id, DONE, '1')
   } catch (err) {
-    for (const role of rolesOf(m.kind)) await deleteFile(m.id, role).catch(() => {})
+    for (const role of rolesOf(m.kind)) {
+      await deleteFile(m.id, role).catch(() => {})
+    }
+
     throw err
   }
 }

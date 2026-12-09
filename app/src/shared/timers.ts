@@ -17,11 +17,15 @@ export function createTimers(): Timers {
         fn()
       }, ms)
       pending.add(id)
+
       return id
     },
 
     clear() {
-      for (const id of pending) clearTimeout(id)
+      for (const id of pending) {
+        clearTimeout(id)
+      }
+
       pending.clear()
     },
   }

@@ -1,12 +1,15 @@
 // What the room glue does with the relay's answers and with the bridge: user id, errors, rejoin at startup, the Join
 // button's checks. (Joining and leaving while keys are derived is room-race.test.ts.) Run: bun run test from the repo root.
 import { beforeEach, expect, test, vi } from 'vitest'
+
 const mem = new Map<string, string>()
+
 Object.assign(globalThis, {
   window: globalThis,
   localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
   location: { host: 'x', protocol: 'http:' },
 })
+
 const { setLangPref } = await import('../src/shared/i18n')
 setLangPref('en')
 
@@ -14,12 +17,17 @@ setLangPref('en')
 const form = { server: 'wss://relay.example.com', key: '' }
 
 let deriveFails = false
+
 vi.doMock('../src/room/crypto', async importActual => {
   const actual = await importActual<typeof import('../src/room/crypto')>()
+
   return {
     ...actual,
     deriveRoom: async (secret: string) => {
-      if (deriveFails) throw new Error('no subtle')
+      if (deriveFails) {
+        throw new Error('no subtle')
+      }
+
       return { roomId: `room-${secret}`, check: 'CHK1', tag: (u: number) => u, encrypt: () => '', decrypt: () => null }
     },
   }
@@ -30,13 +38,16 @@ interface Started {
   closed: boolean
 }
 const relays: Started[] = []
+
 vi.doMock('../src/room/relay', async importActual => {
   const actual = await importActual<typeof import('../src/room/relay')>()
+
   return {
     ...actual,
     startRelay(opts: Started['opts']) {
       const r: Started = { opts, closed: false }
       relays.push(r)
+
       return { say: () => true, wake() {}, close: () => void (r.closed = true) }
     },
   }
@@ -49,9 +60,15 @@ type State = import('../src/state/model').State
 type JoinForm = import('../src/shared/types').JoinForm
 
 const SECRET = 'A9S0-6BKP-6KWA-8EMJ'
+
 const flush = async () => {
-  for (let i = 0; i < 5; i++) await new Promise(r => setTimeout(r, 0))
+  for (let i = 0; i < 5; i++) {
+    await new Promise(r => setTimeout(r, 0))
+  }
 }
+
+/** The store of the test (a new one for each). */
+let store = createStore(initialState())
 
 function rig(opts: { userInfo?: () => Promise<{ uid: number | string; name: string }>; stored?: Record<string, string> } = {}) {
   const stored = new Map(Object.entries(opts.stored ?? {}))
@@ -62,21 +79,26 @@ function rig(opts: { userInfo?: () => Promise<{ uid: number | string; name: stri
   }
   const calls: string[] = []
   const write = store.set
+
   store.set = (patch: Partial<State>) => {
     calls.push(`set ${Object.keys(patch).join(',')}`) // every write into the store, by the fields it changes
     write(patch)
   }
+
   const messages = { clear: () => void calls.push('clear'), add: (m: { text: string }) => void calls.push(`add ${m.text}`) }
   const display = { schedule: () => void calls.push('schedule') }
   const ptt = { leave() {}, phase: 'idle' }
   const fills: JoinForm[] = [] // what restore() asked the join form to fill in
+
   // the ui's fillJoinForm: a field the user is already typing in is kept
   const fill = (saved: JoinForm) => {
     fills.push(saved)
     form.server ||= saved.server
     form.key ||= saved.key
+
     return { ...form }
   }
+
   const room = createRoom({
     bridge: bridge as never,
     store,
@@ -85,13 +107,17 @@ function rig(opts: { userInfo?: () => Promise<{ uid: number | string; name: stri
     display: display as never,
     view: { show() {}, fill, putBack() {} },
   })
+
   return { room, stored, calls, fills }
 }
+
 const last = () => relays.at(-1)!
-/** The store of the test (a new one for each), and the link text in it. */
-let store = createStore(initialState())
+
+/** The link text in the store. */
+
 const link = () => {
   const { conn } = store.get()
+
   return conn.kind === 'error' ? `${msg(conn.text)}${conn.fatal ? ' (fatal)' : ''}` : conn.kind
 }
 
@@ -124,6 +150,7 @@ test('the glasses cannot say who the user is: a stable per-install id, not 0 for
   const failing = async () => {
     throw new Error('bridge timeout')
   }
+
   const err = vi.spyOn(console, 'error').mockImplementation(() => {})
   const a = rig({ userInfo: failing })
   await a.room.submit(SECRET, form)

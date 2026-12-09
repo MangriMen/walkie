@@ -15,6 +15,7 @@ let chain: Promise<unknown> = Promise.resolve()
 export function queued<T>(fn: () => Promise<T>): Promise<T> {
   const run = chain.then(() => withTimeout(fn))
   chain = run.catch(err => console.error('bridge call failed:', err))
+
   return run
 }
 
@@ -23,5 +24,6 @@ function withTimeout<T>(fn: () => Promise<T>): Promise<T> {
   const timeout = new Promise<never>((_, reject) => {
     timer = window.setTimeout(() => reject(new Error('bridge call timed out')), TIMEOUT_MS)
   })
+
   return Promise.race([fn(), timeout]).finally(() => clearTimeout(timer))
 }

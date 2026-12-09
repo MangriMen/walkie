@@ -97,7 +97,10 @@ export function createRecognizer({ store, choice }: RecognizerDeps) {
   function start() {
     stop()
     const model = choice.model
-    if (!model) return enter({ kind: 'unchosen' }) // first run: the picker on the phone offers a model per language
+
+    if (!model) {
+      return enter({ kind: 'unchosen' }) // first run: the picker on the phone offers a model per language
+    }
 
     const c = startLocalStt(model, choice.whisperLang, text => listener?.text(text), failed)
     client = c
@@ -108,9 +111,15 @@ export function createRecognizer({ store, choice }: RecognizerDeps) {
   async function loaded(c: LocalStt, mine: number, model: Model) {
     try {
       await c.ready
-      if (mine === run) enter({ kind: 'ready' })
+
+      if (mine === run) {
+        enter({ kind: 'ready' })
+      }
     } catch (err) {
-      if (mine !== run) return
+      if (mine !== run) {
+        return
+      }
+
       const missing = errText(err).includes('not downloaded')
       enter(missing ? { kind: 'missing', model } : { kind: 'failed', err })
     }

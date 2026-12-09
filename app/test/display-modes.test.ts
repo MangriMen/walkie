@@ -3,12 +3,15 @@
 // hidden-text checks: glasses.test.ts; header writes racing on a slow link: display-slow.test.ts.)
 // Run: bun run test from the repo root.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+
 Object.defineProperty(globalThis, 'navigator', { value: { language: 'en' }, configurable: true })
+
 Object.assign(globalThis, {
   window: globalThis,
   document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' },
   location: { host: 'x' },
 })
+
 const { createDisplay } = await import('../src/glasses/display')
 const { framed } = await import('../src/state/status')
 const { setLangPref } = await import('../src/shared/i18n')
@@ -31,6 +34,7 @@ function feedOf(msgs: Msg[]) {
   const list = [...msgs]
   let generation = 0
   let added = list.length
+
   return {
     list,
     get generation() {
@@ -50,6 +54,7 @@ function feedOf(msgs: Msg[]) {
     },
   }
 }
+
 type FakeFeed = ReturnType<typeof feedOf>
 
 /** A bridge that answers every write with `answer` (true = written, false = refused, 'throw' = the call failed). */
@@ -60,7 +65,11 @@ function rig(feed: FakeFeed, answer: (w: Omit<Write, 'ok'>) => boolean | 'throw'
       const w = { id: c.containerID, content: c.content, at: Date.now() }
       const a = answer(w)
       writes.push({ ...w, ok: a === true })
-      if (a === 'throw') throw new Error('bridge call timed out')
+
+      if (a === 'throw') {
+        throw new Error('bridge call timed out')
+      }
+
       return a
     },
     rebuildPageContainer: async () => true,
@@ -73,6 +82,7 @@ function rig(feed: FakeFeed, answer: (w: Omit<Write, 'ok'>) => boolean | 'throw'
     { mine: m => m.name === 'Me', alert: () => true },
   )
   const last = (id: number, ok = false) => writes.filter(w => w.id === id && (!ok || w.ok)).at(-1)?.content ?? ''
+
   return {
     d,
     writes,
@@ -82,6 +92,7 @@ function rig(feed: FakeFeed, answer: (w: Omit<Write, 'ok'>) => boolean | 'throw'
     head: () => last(2, true).replace(/\s+/g, ' '),
   }
 }
+
 const settle = (ms = 500) => vi.advanceTimersByTimeAsync(ms)
 
 beforeEach(() => {
@@ -89,6 +100,7 @@ beforeEach(() => {
   vi.spyOn(console, 'warn').mockImplementation(() => {})
   vi.spyOn(console, 'error').mockImplementation(() => {})
 })
+
 afterEach(() => {
   vi.clearAllTimers()
   vi.useRealTimers()
@@ -118,10 +130,12 @@ describe('history', () => {
     expect(rows(body()).slice(5, 8), 'the rows above the place, not the new messages').toEqual(rows(second).slice(0, 3))
     expect(body()).not.toContain('новое')
     expect(head()).toMatch(/ · \+2$/)
+
     for (let i = 0; i < 20 && head().includes(' · -'); i++) {
       d.edge('newer') // flipping back up to the live page
       await settle()
     }
+
     expect(head()).not.toContain('+')
     expect(body().split('\n')[0]).toMatch(/новое 2$/)
     expect(body().split('\n')).toHaveLength(8)
@@ -271,10 +285,12 @@ describe('a link that refuses or loses writes', () => {
     expect(bytes(body())).toBeGreaterThan(500)
     d.edge('older')
     await settle()
+
     expect(
       writes.filter(w => w.id === 1 && !w.ok),
       'no new refusal',
     ).toHaveLength(1)
+
     expect(bytes(body())).toBeLessThanOrEqual(975)
   })
 
@@ -304,10 +320,12 @@ describe('a link that refuses or loses writes', () => {
     const at = writes.filter(w => w.id === 2).map(w => w.at)
     const gaps = at.slice(1).map((t, i) => t - at[i])
     expect(gaps[0]).toBeLessThan(1000)
+
     expect(
       gaps.every((g, i) => i === 0 || g >= gaps[i - 1]),
       `growing gaps (${gaps.join(', ')})`,
     ).toBe(true)
+
     expect(Math.max(...gaps)).toBeLessThanOrEqual(10_000)
     expect(gaps.at(-1)).toBeGreaterThanOrEqual(5_000)
     setHead('H2')

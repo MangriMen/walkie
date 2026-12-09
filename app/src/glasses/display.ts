@@ -34,6 +34,7 @@ const FLIP_PAUSE = 350 // ms between two page flips: one swipe can bounce more t
  * counts them, and the page is rewritten when the reader comes back. Hidden text: a blank body, the header counts the
  * messages of others. The pages and the counts: feedView.ts; the writes: writer.ts.
  */
+// oxlint-disable-next-line eslint/max-lines-per-function -- a factory: its state and short inner functions live in one closure
 export function createDisplay(
   bridge: EvenAppBridge,
   /** The header as data (state/status.ts glassesHeader) for the page in `view`. */
@@ -56,6 +57,7 @@ export function createDisplay(
     const replaced = generation !== seen.generation || seen.added === 0
     const fresh = replaced ? 0 : Math.min(added - seen.added, list.length)
     seen = { generation, added }
+
     return { replaced, fresh }
   }
 
@@ -64,7 +66,11 @@ export function createDisplay(
   /** Redraws in `delay` ms: one redraw waits at a time, the sooner one wins (it reads everything then). */
   function schedule(delay = REDRAW_MS) {
     const at = performance.now() + delay
-    if (at >= due) return
+
+    if (at >= due) {
+      return
+    }
+
     timer.clear() // a swipe is waiting behind a slower redraw: answer sooner
     due = at
     timer.after(delay, redraw)
@@ -79,14 +85,26 @@ export function createDisplay(
 
     const frame = render(scene, view, header)
     void writer.write('head', frame.head)
-    if (frame.body !== null) void writer.write('body', frame.body)
-    if (view.kind === 'history') view = { ...view, redraw: false }
-    if (frame.wakeAt) schedule(frame.wakeAt - now)
+
+    if (frame.body !== null) {
+      void writer.write('body', frame.body)
+    }
+
+    if (view.kind === 'history') {
+      view = { ...view, redraw: false }
+    }
+
+    if (frame.wakeAt) {
+      schedule(frame.wakeAt - now)
+    }
   }
 
   /** A write failed: draw again in `delay` ms; a history page is written again too. */
   function again(which: Container, delay: number) {
-    if (which === 'body' && view.kind === 'history') view = { ...view, redraw: true }
+    if (which === 'body' && view.kind === 'history') {
+      view = { ...view, redraw: true }
+    }
+
     schedule(delay)
   }
 
@@ -98,9 +116,17 @@ export function createDisplay(
    */
   function edge(dir: 'older' | 'newer') {
     const now = performance.now()
-    if (now - writer.bodyAt < IGNORE_AFTER_WRITE || now - flipAt < FLIP_PAUSE) return
+
+    if (now - writer.bodyAt < IGNORE_AFTER_WRITE || now - flipAt < FLIP_PAUSE) {
+      return
+    }
+
     const next = flip(view, dir, feedRows(feed.list), writer.limit)
-    if (!next) return
+
+    if (!next) {
+      return
+    }
+
     view = next
     flipAt = now
     schedule(FLIP_MS)
@@ -108,15 +134,25 @@ export function createDisplay(
 
   /** Back to the live page (a new recording starts); hidden text stays hidden. */
   function follow() {
-    if (view.kind === 'history') view = LIVE_VIEW
+    if (view.kind === 'history') {
+      view = LIVE_VIEW
+    }
+
     schedule()
   }
 
   /** Hides the text (the header stays and counts the new messages) or shows the live page again. */
   function setHidden(on: boolean) {
-    if (on === (view.kind === 'hidden')) return
+    if (on === (view.kind === 'hidden')) {
+      return
+    }
+
     writer.forget('body') // the body is written again whichever way
-    if (on) seen = { generation: feed.generation, added: feed.added } // what is on the screen now is not new
+
+    if (on) {
+      seen = { generation: feed.generation, added: feed.added } // what is on the screen now is not new
+    }
+
     view = on ? HIDDEN_VIEW : LIVE_VIEW
     schedule()
   }
@@ -126,7 +162,10 @@ export function createDisplay(
    * written again, a history page goes back to the live page, hidden text stays hidden.
    */
   async function relabel(menu: MenuItem[]) {
-    if (!(await queued(() => rebuildPage(bridge, header(LIVE).left, menu)))) return
+    if (!(await queued(() => rebuildPage(bridge, header(LIVE).left, menu)))) {
+      return
+    }
+
     writer.reset()
     follow()
   }

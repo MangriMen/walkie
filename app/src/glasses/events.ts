@@ -36,6 +36,13 @@ export const glassesMenu = () => [
   { id: MENU_HIDE, name: t('menuHide') },
 ]
 
+/** What each menu item does. */
+const MENU_ACTIONS = new Map<number | undefined, (a: GlassesActions) => void>([
+  [MENU_LIVE, a => a.live()],
+  [MENU_CANCEL, a => a.cancelRecording()],
+  [MENU_HIDE, a => a.toggleText()],
+])
+
 // --- routing ---
 
 /**
@@ -51,7 +58,11 @@ export const glassesMenu = () => [
 export function routeGlassesEvents(bridge: EvenAppBridge, a: GlassesActions): () => void {
   return bridge.onEvenHubEvent(event => {
     const pcm = event.audioEvent?.audioPcm
-    if (pcm) a.pcm(pcm)
+
+    if (pcm) {
+      a.pcm(pcm)
+    }
+
     route(event, bridge, a)
   })
 }
@@ -61,27 +72,48 @@ function route(event: EvenHubEvent, bridge: EvenAppBridge, a: GlassesActions) {
   const sysType = eventTypeOf(event.sysEvent)
   const textType = eventTypeOf(event.textEvent)
   const either = (type: OsEventTypeList) => sysType === type || textType === type
+  const menuAction = MENU_ACTIONS.get(event.menuItemClickEvent?.itemID)
 
-  const menuId = event.menuItemClickEvent?.itemID
-  if (menuId === MENU_LIVE) return a.live()
-  if (menuId === MENU_CANCEL) return a.cancelRecording()
-  if (menuId === MENU_HIDE) return a.toggleText()
+  if (menuAction) {
+    return menuAction(a)
+  }
 
-  if (either(OsEventTypeList.DOUBLE_CLICK_EVENT)) return void bridge.shutDownPageContainer(1)
+  if (either(OsEventTypeList.DOUBLE_CLICK_EVENT)) {
+    return void bridge.shutDownPageContainer(1)
+  }
+
   // Press and hold on the right temple (the left one belongs to Even AI): hide or show the text. Only the start of the
   // press counts, the release is not needed.
-  if (either(OsEventTypeList.LONG_PRESS_EVENT)) return a.toggleText()
-  if (either(OsEventTypeList.CLICK_EVENT)) return a.tap()
+  if (either(OsEventTypeList.LONG_PRESS_EVENT)) {
+    return a.toggleText()
+  }
+
+  if (either(OsEventTypeList.CLICK_EVENT)) {
+    return a.tap()
+  }
 
   // Swipe on the temple: the firmware scrolls the page itself and sends these events only when the reader hits the
   // edge of the text (checked on the glasses). The rows run newest first, so SCROLL_BOTTOM_EVENT (the bottom edge)
   // means "older". Confirmed on the glasses: swipe down at the end of a page opens older rows.
-  if (textType === OsEventTypeList.SCROLL_BOTTOM_EVENT) return a.edge('older')
-  if (textType === OsEventTypeList.SCROLL_TOP_EVENT) return a.edge('newer')
+  if (textType === OsEventTypeList.SCROLL_BOTTOM_EVENT) {
+    return a.edge('older')
+  }
 
-  if (sysType === OsEventTypeList.FOREGROUND_EXIT_EVENT) return a.background()
-  if (sysType === OsEventTypeList.FOREGROUND_ENTER_EVENT) return a.foreground()
-  if (sysType === OsEventTypeList.SYSTEM_EXIT_EVENT || sysType === OsEventTypeList.ABNORMAL_EXIT_EVENT) a.exit()
+  if (textType === OsEventTypeList.SCROLL_TOP_EVENT) {
+    return a.edge('newer')
+  }
+
+  if (sysType === OsEventTypeList.FOREGROUND_EXIT_EVENT) {
+    return a.background()
+  }
+
+  if (sysType === OsEventTypeList.FOREGROUND_ENTER_EVENT) {
+    return a.foreground()
+  }
+
+  if (sysType === OsEventTypeList.SYSTEM_EXIT_EVENT || sysType === OsEventTypeList.ABNORMAL_EXIT_EVENT) {
+    a.exit()
+  }
 }
 
 // Reads the event type out of one envelope.
@@ -93,6 +125,9 @@ function route(event: EvenHubEvent, bridge: EvenAppBridge, a: GlassesActions) {
 // read CLICK on events that carry no `sysEvent` at all — and here that
 // means every incoming audio frame would fire the tap handler.
 function eventTypeOf(envelope?: { eventType?: OsEventTypeList }): OsEventTypeList | null {
-  if (!envelope) return null
+  if (!envelope) {
+    return null
+  }
+
   return envelope.eventType ?? OsEventTypeList.CLICK_EVENT
 }

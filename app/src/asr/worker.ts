@@ -33,9 +33,16 @@ async function load(model: { id: string; kind: Kind }, hint: string) {
     Promise.all(
       roles.map(async f => {
         const data = await getFile(model.id, f)
-        if (data === undefined) throw new Error('model not downloaded')
+
+        if (data === undefined) {
+          throw new Error('model not downloaded')
+        }
+
         // stored as a Blob; older installs hold an ArrayBuffer (or a string)
-        if (data instanceof Blob) return new Uint8Array(await data.arrayBuffer())
+        if (data instanceof Blob) {
+          return new Uint8Array(await data.arrayBuffer())
+        }
+
         return typeof data === 'string' ? new TextEncoder().encode(data) : new Uint8Array(data)
       }),
     ),
@@ -46,16 +53,55 @@ async function load(model: { id: string; kind: Kind }, hint: string) {
   const paths = roles.map(f => m.stringToNewUTF8('/' + f))
   const tokens = paths.pop()!
   const lang = m.stringToNewUTF8(hint)
+
   handle = m._asr_create(KIND[model.kind], paths[0] ?? 0, paths[1] ?? 0, paths[2] ?? 0, tokens, lang)
+
   ;[...paths, tokens, lang].forEach(p => m._free(p))
-  for (const f of roles) m.FS.unlink('/' + f)
-  if (!handle) throw new Error('sherpa-onnx could not create the recognizer')
+
+  for (const f of roles) {
+    m.FS.unlink('/' + f)
+  }
+
+  if (!handle) {
+    throw new Error('sherpa-onnx could not create the recognizer')
+  }
+}
+
+/** 16 kHz mono PCM -> text, with PAD of silence on both sides. */
+function recognize(pcm: Int16Array): string {
+  if (!handle) {
+    throw new Error('speech model is not loaded')
+  }
+
+  const n = pcm.length + 2 * PAD
+  const p = m._malloc(n * 4)
+
+  if (!p) {
+    throw new Error('out of memory')
+  }
+
+  const f = m.HEAPF32
+  const at = p / 4 + PAD
+  f.fill(0, p / 4, at) // silence around the speech
+  f.fill(0, at + pcm.length, p / 4 + n)
+
+  for (let i = 0; i < pcm.length; i++) {
+    f[at + i] = pcm[i] / 32768
+  }
+
+  const out = m._asr_recognize(handle, p, n)
+  m._free(p)
+  const text = m.UTF8ToString(out)
+  m._free(out)
+
+  return text
 }
 
 addEventListener('message', async (e: MessageEvent<Request>) => {
   const r = e.data
   const id = r.kind === 'create' ? 0 : r.id
   const t0 = performance.now()
+
   try {
     if (r.kind === 'create') {
       loading = load(r.model, r.hint)
@@ -63,20 +109,7 @@ addEventListener('message', async (e: MessageEvent<Request>) => {
       postMessage({ id, text: '', ms: performance.now() - t0 } satisfies Reply)
     } else {
       await loading // a tap during loading must wait, not run on a half-built recognizer
-      if (!handle) throw new Error('speech model is not loaded')
-      const n = r.pcm.length + 2 * PAD
-      const p = m._malloc(n * 4)
-      if (!p) throw new Error('out of memory')
-      const f = m.HEAPF32,
-        at = p / 4 + PAD
-      f.fill(0, p / 4, at) // silence around the speech
-      f.fill(0, at + r.pcm.length, p / 4 + n)
-      for (let i = 0; i < r.pcm.length; i++) f[at + i] = r.pcm[i] / 32768
-      const out = m._asr_recognize(handle, p, n)
-      m._free(p)
-      const text = m.UTF8ToString(out)
-      m._free(out)
-      postMessage({ id, text, ms: performance.now() - t0 } satisfies Reply)
+      postMessage({ id, text: recognize(r.pcm), ms: performance.now() - t0 } satisfies Reply)
     }
   } catch (err) {
     postMessage({ id, error: err instanceof Error ? err.message : String(err) } satisfies Reply)

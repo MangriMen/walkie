@@ -17,9 +17,15 @@ export function createTeardown(): Teardown {
     },
 
     run() {
-      if (done) return
+      if (done) {
+        return
+      }
+
       done = true
-      for (const stop of stops) stop()
+
+      for (const stop of stops) {
+        stop()
+      }
     },
   }
 }

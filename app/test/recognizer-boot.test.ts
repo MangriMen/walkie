@@ -3,8 +3,10 @@
 // bridge connects; the push-to-talk once the bridge is there (boot()). The speech model is a fake whose loading the
 // test settles. (The recognizer glue alone: recognizer.test.ts.) Run: bun run test from the repo root.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+
 const mem = new Map<string, string>()
 Object.defineProperty(globalThis, 'navigator', { value: { language: 'en' }, configurable: true })
+
 Object.assign(globalThis, {
   window: globalThis,
   localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
@@ -27,6 +29,7 @@ interface Fake {
   close(): void
 }
 const started: Fake[] = []
+
 vi.doMock('../src/asr/localStt', () => ({
   startLocalStt(m: { id: string }, _hint: string, onText: (t: string) => void, onError: (e: unknown) => void) {
     let resolve!: () => void
@@ -50,9 +53,11 @@ vi.doMock('../src/asr/localStt', () => ({
       close: () => void (f.closed = true),
     }
     started.push(f)
+
     return f
   },
 }))
+
 type Model = NonNullable<import('../src/app/recognizer').ModelChoice['model']>
 /** The choice in the speech settings, handed to the recognizer as main.ts does. */
 const speech: { model: Model | null; whisperLang: string } = { model: null, whisperLang: '' }
@@ -89,12 +94,14 @@ function parts() {
   function boot() {
     const ctl = createTalk({ store, recognizer: rec, mic: on => void mic.push(on) })
     ctl.sendTo({ say: text => (said.push(text), true) })
+
     return ctl
   }
 
   /** The phone status line and the glasses header as drawn now. */
   const line = () => fmt(phoneStatus(store.get(), Date.now()))
   const header = () => glassesHeader(store.get(), Date.now()).left
+
   return { rec, store, boot, line, header, said, mic }
 }
 
@@ -102,6 +109,7 @@ function parts() {
 function rig() {
   const p = parts()
   const ctl = p.boot()
+
   return { ...p, ctl, ptt: ctl.ptt }
 }
 
@@ -118,6 +126,7 @@ beforeEach(() => {
   started.length = 0
   speech.model = null
 })
+
 afterEach(() => {
   vi.clearAllTimers()
   vi.useRealTimers()

@@ -24,23 +24,37 @@ const blockedIps = new Map<string, number>()
 
 export default {
   async fetch(req: Request, env: Env): Promise<Response> {
-    if (req.headers.get('Upgrade')?.toLowerCase() !== 'websocket') return new Response('walkie relay\n')
+    if (req.headers.get('Upgrade')?.toLowerCase() !== 'websocket') {
+      return new Response('walkie relay\n')
+    }
 
     const offered = offeredProtocols(req.headers.get('Sec-WebSocket-Protocol'))
     const room = roomParam(new URL(req.url))
     const bad = checkEntry(offered, room, req.headers.get('Origin'), commaList(env.ALLOWED_ORIGINS))
-    if (bad) return refuse(offered, bad.message, bad.code)
+
+    if (bad) {
+      return refuse(offered, bad.message, bad.code)
+    }
 
     const ip = req.headers.get('CF-Connecting-IP') ?? 'unknown'
     const now = Date.now()
-    if ((blockedIps.get(ipKey(ip)) ?? 0) > now) return refuse(offered, BLOCKED, CLOSE_BUSY)
+
+    if ((blockedIps.get(ipKey(ip)) ?? 0) > now) {
+      return refuse(offered, BLOCKED, CLOSE_BUSY)
+    }
+
     const key = keyCheck(offered, env.RELAY_KEY)
     const { refusal, left } = await gateFor(env, ip).admit(ip, room, key)
+
     if (refusal) {
       if (refusal.message === BLOCKED) {
-        if (blockedIps.size > 1000) blockedIps.clear()
+        if (blockedIps.size > 1000) {
+          blockedIps.clear()
+        }
+
         blockedIps.set(ipKey(ip), now + WINDOW_MS)
       }
+
       return refuse(offered, refusal.message, refusal.code)
     }
 
@@ -50,6 +64,7 @@ export default {
     headers.set('X-IP', ipKey(ip))
     headers.set('X-Key', key)
     headers.set('X-Left', String(left))
+
     return env.ROOM.get(env.ROOM.idFromName(room)).fetch(new Request(req, { headers }))
   },
 }

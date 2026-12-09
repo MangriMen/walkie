@@ -18,11 +18,15 @@ export function createStore<T extends object>(initial: T): Store<T> {
 
     set(patch) {
       value = { ...value, ...patch }
-      for (const fn of subscribers) fn(value)
+
+      for (const fn of subscribers) {
+        fn(value)
+      }
     },
 
     subscribe(fn) {
       subscribers.add(fn)
+
       return () => void subscribers.delete(fn)
     },
   }

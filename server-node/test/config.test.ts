@@ -8,9 +8,11 @@ afterEach(() => vi.restoreAllMocks())
 function load(env: Record<string, string>) {
   const err = vi.spyOn(console, 'error').mockImplementation(() => {})
   vi.spyOn(console, 'log').mockImplementation(() => {})
+
   vi.spyOn(process, 'exit').mockImplementation(((code?: number) => {
     throw new Error(`exit ${code}`)
   }) as never)
+
   try {
     return { cfg: loadConfig(env as NodeJS.ProcessEnv), error: '' }
   } catch (e) {
@@ -42,6 +44,7 @@ test('defaults and overrides', () => {
   const d = load({}).cfg!
   expect([d.port, d.ipSockets, d.limits.dailyConnectCap, d.limits.ipMsgsDay]).toEqual([8766, 50, Infinity, Infinity])
   const o = load({ PORT: '9000', IP_SOCKETS: '7', IP_MSGS_DAY: '100', DAILY_CONNECT_CAP: '500', TRUST_PROXY: '1' }).cfg!
+
   expect([o.port, o.ipSockets, o.limits.ipMsgsDay, o.limits.dailyConnectCap, o.proxies]).toEqual([
     9000,
     7,
@@ -49,6 +52,7 @@ test('defaults and overrides', () => {
     500,
     ['127.0.0.1', '::1'],
   ])
+
   expect(load({ IP_SOCKETS: 'lots' }).cfg?.ipSockets, 'a bad number falls back to the default').toBe(50)
   expect(load({ IP_SOCKETS: '0' }).cfg?.ipSockets).toBe(50)
 })

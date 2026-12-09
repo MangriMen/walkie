@@ -1,10 +1,12 @@
 // Run: bun run test from the repo root. The display with a slow glasses link.
 import { expect, test } from 'vitest'
+
 Object.assign(globalThis, {
   window: globalThis,
   document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' },
   location: { host: 'x' },
 })
+
 const { createDisplay } = await import('../src/glasses/display')
 const { framed } = await import('../src/state/status')
 type HeaderView = import('../src/state/status').HeaderView
@@ -23,7 +25,11 @@ test('a header that goes A -> B -> A while writes are slow ends on A', async () 
   const bridge: any = {
     textContainerUpgrade: async (c: any) => {
       await sleep(150)
-      if (c.containerID === 2) heads.push(c.content)
+
+      if (c.containerID === 2) {
+        heads.push(c.content)
+      }
+
       return true
     },
   }
@@ -49,9 +55,16 @@ test('a failed write is retried', async () => {
   const heads: string[] = []
   const bridge: any = {
     textContainerUpgrade: async (c: any) => {
-      if (c.containerID !== 2) return true
-      if (++calls === 1) throw new Error('bridge call timed out')
+      if (c.containerID !== 2) {
+        return true
+      }
+
+      if (++calls === 1) {
+        throw new Error('bridge call timed out')
+      }
+
       heads.push(c.content)
+
       return true
     },
   }

@@ -1,10 +1,13 @@
 // How long push-to-talk waits for the recognizer, with fake timers (no real waiting). Run: bun run test from the repo root.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
+
 const mem = new Map<string, string>()
+
 Object.assign(globalThis, {
   window: globalThis,
   localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
 })
+
 const { createPtt } = await import('../src/speech/ptt')
 const { setLangPref } = await import('../src/shared/i18n')
 setLangPref('en')
@@ -21,6 +24,7 @@ function rig() {
     outbox: () => ({ say: text => (said.push(text), true) }),
     changed: (_, note) => void notes.push(note),
   })
+
   return { ptt, said, notes }
 }
 

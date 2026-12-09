@@ -1,12 +1,15 @@
 // Reading a download into a Blob in folded pieces. Run: bun run test from the repo root.
 import { expect, test } from 'vitest'
+
 Object.assign(globalThis, { window: globalThis, indexedDB: undefined })
 const { readToBlob } = await import('../src/asr/modelStore')
 
 const stream = (chunks: Uint8Array[]) => {
   let i = 0
+
   return new ReadableStream<Uint8Array>({ pull: c => (i < chunks.length ? c.enqueue(chunks[i++]) : c.close()) }).getReader()
 }
+
 const chunk = (n: number, fill: number) => new Uint8Array(n).fill(fill)
 
 test('an empty body is an empty Blob', async () => {

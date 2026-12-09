@@ -57,10 +57,15 @@ export function limitsFrom(get: (name: string) => unknown): Limits {
     unjoinedMs: 'UNJOINED_MS',
   }
   const out = { ...DEFAULT_LIMITS }
+
   for (const k of Object.keys(names) as (keyof Limits)[]) {
     const n = Number(get(names[k]))
-    if (Number.isFinite(n) && n > 0) out[k] = n
+
+    if (Number.isFinite(n) && n > 0) {
+      out[k] = n
+    }
   }
+
   return out
 }
 
@@ -68,9 +73,17 @@ export const utcDay = (now: number) => new Date(now).toISOString().slice(0, 10)
 
 export const nextUtcMidnight = (now: number) => {
   const d = new Date(now)
+
   return Date.UTC(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate() + 1)
 }
 
+/** What the stale check looks at: whether the socket joined, ms of its last frame, ms since it is not in the room. */
+export interface Liveness {
+  joined: boolean
+  lastFrame: number
+  unjoinedSince: number
+}
+
 /** The adapters drop a socket that went silent (dead link, sleeping phone) or does not join. */
-export const isStale = (joined: boolean, lastFrame: number, unjoinedSince: number, now: number, limits: Limits) =>
+export const isStale = ({ joined, lastFrame, unjoinedSince }: Liveness, now: number, limits: Limits) =>
   now - lastFrame > limits.idleMs || (!joined && now - unjoinedSince > limits.unjoinedMs)

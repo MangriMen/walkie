@@ -14,6 +14,7 @@ const freePort = () =>
   new Promise<number>((resolve, reject) => {
     const s = createServer()
     s.once('error', reject)
+
     s.listen(0, '127.0.0.1', () => {
       const { port } = s.address() as { port: number }
       s.close(() => resolve(port))
@@ -29,10 +30,17 @@ const accepts = (port: number) =>
 
 async function waitForPort(port: number, relay: ChildProcess) {
   for (let i = 0; i < 200; i++) {
-    if (relay.exitCode !== null) throw new Error(`the relay exited with ${relay.exitCode}`)
-    if (await accepts(port)) return
+    if (relay.exitCode !== null) {
+      throw new Error(`the relay exited with ${relay.exitCode}`)
+    }
+
+    if (await accepts(port)) {
+      return
+    }
+
     await new Promise(r => setTimeout(r, 50))
   }
+
   throw new Error('the relay did not start in 10 s')
 }
 
@@ -40,8 +48,10 @@ async function waitForPort(port: number, relay: ChildProcess) {
 async function scenario(env: Record<string, string>, args: string[]) {
   const port = await freePort()
   const relay = spawn(process.execPath, [main], { env: { ...process.env, PORT: String(port), ...env }, stdio: 'ignore' })
+
   try {
     await waitForPort(port, relay)
+
     return await new Promise<{ code: number; out: string }>(resolve => {
       execFile(process.execPath, [e2e, '--url', `ws://127.0.0.1:${port}`, ...args], (err, stdout, stderr) =>
         resolve({ code: err ? ((err as { code?: number }).code ?? 1) : 0, out: stdout + stderr }),

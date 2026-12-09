@@ -7,9 +7,10 @@ const ME = 7
 const T0 = 1_700_000_000 // unix seconds
 
 let ui: Ui
+
 beforeEach(async () => {
   ui = await mount()
-  ui.setRoomView('K7M2-QX9R-ABCD-1234')
+  ui.set({ room: 'K7M2-QX9R-ABCD-1234' })
 })
 
 // contract: one .msg per message, .mine on the user's own, .who for the author line (name and time)
@@ -33,11 +34,16 @@ describe('setFeed', () => {
       ],
       ME,
     )
+
     const list = items()
     expect(list.map(textOf)).toEqual(['first', 'second', 'third'])
     expect(list.map(author)).toEqual(['Anna', 'You', 'Boris'])
     expect(list.map(m => m.classList.contains('mine'))).toEqual([false, true, false])
-    for (const m of list) expect(m.querySelector('time')!.textContent).toMatch(/\d{1,2}:\d{2}/)
+
+    for (const m of list) {
+      expect(m.querySelector('time')!.textContent).toMatch(/\d{1,2}:\d{2}/)
+    }
+
     expect($('#feed').textContent).not.toContain('No messages yet')
   })
 
@@ -53,6 +59,7 @@ describe('setFeed', () => {
       ],
       ME,
     )
+
     expect(items().map(author)).toEqual(['Anna', null, 'Anna', 'Boris', 'Anna', 'Anna (2)'])
   })
 

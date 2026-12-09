@@ -2,11 +2,14 @@
 // a recording is going (app/talk.ts), a slow model that finishes after the choice changed. Run: bun run test from the
 // repo root.
 import { beforeEach, expect, test, vi } from 'vitest'
+
 const mem = new Map<string, string>()
+
 Object.assign(globalThis, {
   window: globalThis,
   localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
 })
+
 const { setLangPref } = await import('../src/shared/i18n')
 setLangPref('en')
 
@@ -29,6 +32,7 @@ const choice: { model: Model | null; whisperLang: string } = {
   model: null,
   whisperLang: '',
 }
+
 vi.doMock('../src/asr/localStt', () => ({
   startLocalStt(_m: unknown, _h: string, _onText: unknown, onError: (e: unknown) => void) {
     let resolve!: () => void
@@ -48,9 +52,11 @@ vi.doMock('../src/asr/localStt', () => ({
       onError,
     }
     started.push(f)
+
     return f
   },
 }))
+
 const { createRecognizer } = await import('../src/app/recognizer')
 const { createTalk } = await import('../src/app/talk')
 const { initialState, msg, noteOf, topError, withError } = await import('../src/state/model')
@@ -68,6 +74,7 @@ const error = () => msg(topError(store.get()))
 function storeWrites(): string[] {
   const calls: string[] = []
   store.subscribe(s => void calls.push(`store ${s.note.text}`.trim()))
+
   return calls
 }
 
@@ -75,7 +82,11 @@ function storeWrites(): string[] {
 function rig(listening = true) {
   const rec = createRecognizer({ store, choice })
   const calls = storeWrites() // after the creation: its own writes are not counted
-  if (listening) rec.listen({ text() {}, fail: () => void calls.push('fail') })
+
+  if (listening) {
+    rec.listen({ text() {}, fail: () => void calls.push('fail') })
+  }
+
   return { rec, calls }
 }
 
@@ -84,6 +95,7 @@ function talking() {
   const rec = createRecognizer({ store, choice })
   const mic: boolean[] = []
   const talk = createTalk({ store, recognizer: rec, mic: on => void mic.push(on) })
+
   return { rec, talk, mic, calls: storeWrites() }
 }
 

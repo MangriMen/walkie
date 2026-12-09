@@ -22,8 +22,14 @@ const DRAFT_MS = 10000
 
 /** Why the join form cannot be used ('' = it can): the server address, then the access key. */
 export function formNotice({ server, key }: JoinForm): Msg {
-  if (!checkRelayUrl(relayUrl(server))) return () => t('badServer')
-  if (key && !KEY_RE.test(key)) return () => t('badKey')
+  if (!checkRelayUrl(relayUrl(server))) {
+    return () => t('badServer')
+  }
+
+  if (key && !KEY_RE.test(key)) {
+    return () => t('badKey')
+  }
+
   return ''
 }
 
@@ -31,6 +37,7 @@ export function formNotice({ server, key }: JoinForm): Msg {
 export function photoScans(bridge: EvenAppBridge): { camera: PhotoScan; album: PhotoScan } {
   async function scan(take: () => Promise<AppImageAsset | null>) {
     const photo = await take()
+
     return photo ? scanPhoto(photo.mimeType, photo.base64) : undefined
   }
 
@@ -52,6 +59,7 @@ export function createDraft(): Draft {
     take() {
       const { text, at } = typed
       typed = { text: '', at: 0 }
+
       return Date.now() - at < DRAFT_MS ? text : ''
     },
   }

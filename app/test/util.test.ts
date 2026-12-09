@@ -1,9 +1,12 @@
 // The storage helpers and the fallback user id. Run: bun run test from the repo root.
 import { expect, test, vi } from 'vitest'
+
 const mem = new Map<string, string>()
+
 Object.assign(globalThis, {
   localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
 })
+
 const { abortable, fallbackUid, load, save, utcDay } = await import('../src/shared/util')
 
 test('fallbackUid: random, a safe integer above real ids, the same on every call', () => {
@@ -26,6 +29,7 @@ test('a broken storage reads as empty and writes nothing', () => {
       },
     },
   })
+
   expect(load('x')).toBeNull()
   expect(() => save('x', '1')).not.toThrow()
   expect(Number.isSafeInteger(fallbackUid())).toBe(true)

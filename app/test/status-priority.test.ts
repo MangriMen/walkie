@@ -2,13 +2,16 @@
 // error, the daily limit, the link, people in the room, the battery. Only the drawn texts are checked. (Each state on
 // its own: status.test.ts.) Run: bun run test from the repo root.
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+
 const mem = new Map<string, string>()
 Object.defineProperty(globalThis, 'navigator', { value: { language: 'en' }, configurable: true })
+
 Object.assign(globalThis, {
   window: globalThis,
   localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
   document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' },
 })
+
 const { glassesHeader, phoneStatus } = await import('../src/state/status')
 const { NO_ERRORS, initialState, noteOf, withError } = await import('../src/state/model')
 const { createStore } = await import('../src/state/store')
@@ -22,17 +25,21 @@ const today = () => new Date().toISOString().slice(0, 10)
 const pageError = () => t('pageError')
 const store = createStore(initialState())
 const set = (patch: Partial<State>) => store.set(patch)
+
 /** The phone status line as drawn now. */
 const phone = () => {
   const p = phoneStatus(store.get(), Date.now())
+
   return p.kind === 'notice' ? `notice:${p.text}` : `${p.dot}:${p.text}:${p.check}`
 }
+
 /** The glasses header (the status part) as drawn now. */
 const header = () => glassesHeader(store.get(), Date.now()).left
 const corner = () => glassesHeader(store.get(), Date.now(), { kind: 'history', top: 1, pending: 0 }).right[0]
 
 beforeEach(() => {
   vi.useFakeTimers()
+
   store.set({
     ...initialState(),
     room: 'X',
@@ -42,6 +49,7 @@ beforeEach(() => {
     modelLabel: 'RU',
   })
 })
+
 afterEach(() => {
   vi.clearAllTimers()
   vi.useRealTimers()

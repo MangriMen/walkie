@@ -41,9 +41,16 @@ export function createTalk({ store, recognizer, mic }: TalkDeps) {
    */
   function restartRecognizer() {
     const busy = ptt.phase !== 'idle'
-    if (busy) ptt.leave()
+
+    if (busy) {
+      ptt.leave()
+    }
+
     recognizer.start()
-    if (busy) store.set({ note: noteOf(t('recCancelledModel')) })
+
+    if (busy) {
+      store.set({ note: noteOf(t('recCancelledModel')) })
+    }
   }
 
   return {

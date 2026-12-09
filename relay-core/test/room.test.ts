@@ -37,9 +37,11 @@ function conn(store: MemoryStore, limits: Limits = DEFAULT_LIMITS, now = T0, ext
         now: c.now,
       })
       att = r.att
+
       return r
     },
   }
+
   return c
 }
 
@@ -48,17 +50,21 @@ test('join, say, leave', () => {
   const a = conn(store)
   const j = a.send({ type: 'join', room: ROOM.toLowerCase(), uid: 7 })
   const joined = type(j, 'joined')
+
   ok(
     j.joined && joined?.room === ROOM && joined.members === 1 && !('truncated' in joined),
     'join -> joined, members 1, no truncated',
   )
+
   ok(a.att.joined && a.att.uid === 7, 'join sets joined and uid')
   ok((j.others?.[0] as { type?: string } | undefined)?.type === 'members', 'join tells the others the new member count')
   const s = a.send({ type: 'say', c: C, cid: 1 })
+
   ok(
     s.all.length === 1 && (s.all[0] as { id: number; uid: number }).id === 1 && (s.all[0] as { uid: number }).uid === 7,
     'say goes to everybody with id and uid',
   )
+
   ok(msgOf(a.send({ type: 'say', c: 'short' }), 'error') === 'bad message', 'a payload too short is refused')
   const b = conn(store)
   b.others = 1
@@ -66,10 +72,12 @@ test('join, say, leave', () => {
   ok(type(bj, 'joined')?.members === 2 && bj.self.length === 2, 'second member: members 2 and the backlog')
   a.others = 1
   const l = a.send({ type: 'leave' })
+
   ok(
     l.left && !a.att.joined && (l.others?.[0] as { members?: number } | undefined)?.members === 1,
     'leave: left, members to the others',
   )
+
   ok(msgOf(a.send({ type: 'join', room: 'B'.repeat(26) }), 'error') === 'bad room code', 'join for another room is refused')
 })
 
@@ -81,28 +89,37 @@ test('tokens are kept across join: leave + join cannot refill the burst', () => 
   a.send({ type: 'join', room: ROOM, uid: 1 }) // 3
   a.send({ type: 'leave' }) // 4
   a.send({ type: 'join', room: ROOM, uid: 1 }) // 5 = sayBurst
+
   ok(
     msgOf(a.send({ type: 'say', c: C, cid: 1 }), 'error') === 'slow down',
     'join/leave cycles spend the burst, the next say is slowed down',
   )
+
   a.now += 1000 // 2 tokens back
   ok(a.send({ type: 'say', c: C, cid: 2 }).all.length === 1, 'tokens come back with time')
 })
 
 test('junk frames cost tokens; STRIKES_MAX refusals close the socket; pings are free', () => {
   const a = conn(new MemoryStore(100))
+
   ok(
     Array.from({ length: 50 }, () => a.send('{"type":"ping"}')).every(r => r.self.length === 1) &&
       a.att.tokens === DEFAULT_LIMITS.sayBurst,
     'pings get pongs and cost nothing',
   )
-  for (let i = 0; i < DEFAULT_LIMITS.sayBurst; i++) a.send('junk')
+
+  for (let i = 0; i < DEFAULT_LIMITS.sayBurst; i++) {
+    a.send('junk')
+  }
+
   let closed: Result['close']
   let n = 0
+
   while (!closed && n < 100) {
     closed = a.send({ type: 'nope' }).close
     n++
   }
+
   ok(n === STRIKES_MAX && closed?.code === CLOSE_BUSY, `after ${STRIKES_MAX} refusals the socket is closed (${n})`)
 })
 
@@ -148,7 +165,11 @@ test('truncated: the backlog does not reach back to lastSeenId', () => {
   const store = new MemoryStore(3)
   const w = conn(store, limits)
   const epoch = type(w.send({ type: 'join', room: ROOM, uid: 1 }), 'joined')?.epoch
-  for (let i = 0; i < 10; i++) w.send({ type: 'say', c: C })
+
+  for (let i = 0; i < 10; i++) {
+    w.send({ type: 'say', c: C })
+  }
+
   const join = (lastSeenId: number, e = epoch) =>
     conn(store, limits).send({ type: 'join', room: ROOM, uid: 2, lastSeenId, epoch: e })
   const old = join(2)
@@ -173,10 +194,12 @@ test('per-IP budget: the core spends `left` and counts `pend`; the adapter syncs
   const tomorrow = conn(new MemoryStore(100), limits, T0 + 86400000, { left: 0, pend: 0, day })
   tomorrow.send({ type: 'join', room: ROOM, uid: 1 })
   const t = tomorrow.send({ type: 'say', c: C })
+
   ok(
     t.all.length === 1 && tomorrow.att.left === 0 && needsSync(tomorrow.att),
     'a new UTC day: the say passes, left 0 asks the adapter for the new budget',
   )
+
   const none = conn(new MemoryStore(100), limits)
   none.send({ type: 'join', room: ROOM, uid: 1 })
   none.send({ type: 'say', c: C })
@@ -188,14 +211,23 @@ test('per-IP budget: the core spends `left` and counts `pend`; the adapter syncs
   const socks = [0, 1].map(() => {
     const s = conn(new MemoryStore(100), L2, T0, { left: g.msgsLeft('1.1.1.1', T0, L2), pend: 0, day })
     s.send({ type: 'join', room: ROOM, uid: 1 })
+
     return s
   })
   let sent = 0
+
   for (let i = 0; i < 200; i++) {
     const s = socks[i % 2]
-    if (s.send({ type: 'say', c: C }).all.length) sent++
-    if (needsSync(s.att)) s.att = { ...s.att, left: g.spend('1.1.1.1', s.att.pend ?? 0, T0, L2), pend: 0 }
+
+    if (s.send({ type: 'say', c: C }).all.length) {
+      sent++
+    }
+
+    if (needsSync(s.att)) {
+      s.att = { ...s.att, left: g.spend('1.1.1.1', s.att.pend ?? 0, T0, L2), pend: 0 }
+    }
   }
+
   ok(sent >= 50 && sent <= 50 + 2 * BUDGET_SYNC, `two sockets of one IP: ${sent} sent of a budget of 50 (+ at most a batch each)`)
 })
 
@@ -204,18 +236,22 @@ test('a reached limit is announced: with the last message, and in joined', () =>
   const store = new MemoryStore(100)
   const a = conn(store, limits)
   a.send({ type: 'join', room: ROOM, uid: 1 })
+
   ok(
     !a.send({ type: 'say', c: C }).all.some(m => (m as { type: string }).type === 'limit'),
     'no limit frame before the budget is used up',
   )
+
   const last = a.send({ type: 'say', c: C })
-  const frame = last.all.find(m => (m as { type: string }).type === 'limit') as { message?: string } | undefined
-  ok(frame?.message === 'room limit reached for today', 'the message that used the budget up says so, to everyone')
+  const limitFrame = last.all.find(m => (m as { type: string }).type === 'limit') as { message?: string } | undefined
+  ok(limitFrame?.message === 'room limit reached for today', 'the message that used the budget up says so, to everyone')
   const late = conn(store, limits)
+
   ok(
     type(late.send({ type: 'join', room: ROOM, uid: 2 }), 'joined')?.limit === 'room limit reached for today',
     'joined carries the limit',
   )
+
   const fresh = conn(new MemoryStore(100), limits)
   ok(type(fresh.send({ type: 'join', room: ROOM, uid: 3 }), 'joined')?.limit === undefined, 'no limit, no field')
 })
@@ -225,10 +261,12 @@ test("the sender's own address budget is announced to the sender only", () => {
   const a = conn(new MemoryStore(100), limits, T0, { left: 1, day: utcDay(T0) })
   a.send({ type: 'join', room: ROOM, uid: 1 })
   const r = a.send({ type: 'say', c: C })
+
   ok(
     r.self.some(m => (m as { type: string }).type === 'limit'),
     'self gets the limit frame',
   )
+
   ok(!r.all.some(m => (m as { type: string }).type === 'limit'), 'the others do not')
 })
 

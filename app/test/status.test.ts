@@ -1,12 +1,15 @@
 // Run: bun run test from the repo root. What the glasses header says for each state.
 import { expect, test } from 'vitest'
+
 const mem = new Map<string, string>()
 Object.defineProperty(globalThis, 'navigator', { value: { language: 'en' }, configurable: true })
+
 Object.assign(globalThis, {
   window: globalThis,
   localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
   document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' },
 })
+
 const { glassesHeader, phoneStatus } = await import('../src/state/status')
 const { initialState, noteOf } = await import('../src/state/model')
 type State = import('../src/state/model').State
@@ -55,18 +58,22 @@ test('a reached limit has a short header that fits, with the battery and "older"
   const { getTextWidth } = await import('@evenrealities/pretext')
   const { rightAligned, INNER_W } = await import('../src/glasses/rows')
   const today = new Date().toISOString().slice(0, 10)
+
   for (const lang of ['en', 'ru'] as const) {
     setLangPref(lang)
+
     for (const limit of ['room limit reached for today', 'daily limit for your address']) {
       const s: State = { ...initialState(), room: 'x', conn: { kind: 'ok' }, roomLabel: 'ABCD', limit, limitDay: today }
       const header = glassesHeader(s, Date.now()).left
       const right = lang === 'ru' ? '+100% · старые ▼' : '+100% · older ▼'
       const line = rightAligned(header, right)
+
       ok(
         line.endsWith(right) && getTextWidth(line) <= INNER_W,
         `${lang}: "${header}" + corner fit (${Math.round(getTextWidth(line))} px)`,
       )
     }
   }
+
   setLangPref('en')
 })

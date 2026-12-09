@@ -2,7 +2,9 @@
 import { expect, test } from 'vitest'
 
 const sent: { id: number; samples: number }[] = []
+
 let reply: (id: number, text: string) => void = () => {}
+
 class FakeWorker {
   onmessage: ((e: { data: unknown }) => void) | null = null
   onerror = null
@@ -10,11 +12,15 @@ class FakeWorker {
     reply = (id, text) => this.onmessage?.({ data: { id, text, ms: 1 } })
   }
   postMessage(r: { kind: string; id: number; pcm?: Int16Array }) {
-    if (r.kind === 'create') queueMicrotask(() => this.onmessage?.({ data: { id: 0, ms: 1 } }))
-    else sent.push({ id: r.id, samples: r.pcm!.length })
+    if (r.kind === 'create') {
+      queueMicrotask(() => this.onmessage?.({ data: { id: 0, ms: 1 } }))
+    } else {
+      sent.push({ id: r.id, samples: r.pcm!.length })
+    }
   }
   terminate() {}
 }
+
 Object.assign(globalThis, { Worker: FakeWorker })
 const { startLocalStt } = await import('../src/asr/localStt')
 
@@ -24,21 +30,29 @@ const RATE = 16000
 /** `ms` of speech-like sound (a 200 Hz tone, 250 ms loud and 50 ms nearly quiet, like syllables) or of silence, s16le. */
 const audio = (ms: number, loud: boolean) => {
   const s = new Int16Array((RATE * ms) / 1000)
-  if (loud)
+
+  if (loud) {
     for (let i = 0; i < s.length; i++) {
       const gain = i % (0.3 * RATE) < 0.25 * RATE ? 1 : 0.02
       s[i] = 3000 * gain * Math.sin((2 * Math.PI * 200 * i) / RATE)
     }
+  }
+
   return new Uint8Array(s.buffer)
 }
+
 /** The mic delivers 100 ms frames (3200 bytes). */
 const feed = (stt: { sendPcm(c: Uint8Array): void }, pcm: Uint8Array) => {
-  for (let at = 0; at < pcm.length; at += 3200) stt.sendPcm(pcm.subarray(at, at + 3200))
+  for (let at = 0; at < pcm.length; at += 3200) {
+    stt.sendPcm(pcm.subarray(at, at + 3200))
+  }
 }
+
 const rig = () => {
   sent.length = 0
   const texts: string[] = []
   const stt = startLocalStt({ id: 'x', kind: 'transducer' }, '', t => texts.push(t))
+
   return { stt, texts }
 }
 
@@ -49,16 +63,20 @@ test('a long recording is cut at a pause and the first phrase is decoded while t
   feed(stt, audio(8000, true))
   ok(sent.length === 0, 'no pause yet: nothing is cut')
   feed(stt, audio(800, false))
+
   ok(
     sent.length === 1 && Math.abs(sent[0].samples - 8.6 * RATE) < 0.3 * RATE,
     `the pause cuts the first phrase (${sent[0]?.samples} samples)`,
   )
+
   feed(stt, audio(3000, true))
   stt.end()
+
   ok(
     sent.length === 2 && sent[1].samples === 3.2 * RATE,
     'the end sends the rest (the last 0.2 s of the pause and the new phrase)',
   )
+
   reply(sent[1].id, 'second')
   ok(texts.length === 0, 'the text waits for every phrase')
   reply(sent[0].id, 'first')

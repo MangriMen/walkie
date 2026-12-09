@@ -24,8 +24,14 @@ export const linkPatch = (conn: Conn) => ({ conn, note: NO_NOTE })
 /** The link as the relay reports it: a fatal error stays on screen (no retries; Leave goes back), others keep the
  *  server's text while retrying. */
 export function linkState(ok: boolean, err: string, fatal: boolean): Conn {
-  if (ok) return { kind: 'ok' }
-  if (fatal) return { kind: 'error', text: () => tr(err), fatal }
+  if (ok) {
+    return { kind: 'ok' }
+  }
+
+  if (fatal) {
+    return { kind: 'error', text: () => tr(err), fatal }
+  }
+
   return { kind: 'error', text: err ? () => t('retrying', { err: tr(err) }) : () => t('offlineRetrying'), fatal }
 }
 
@@ -35,12 +41,18 @@ export function createRoomEvents({ store, messages, display, draft, putBack }: R
   }
 
   function onNotice(message: string) {
-    if (message) store.set({ note: noteOf(tr(message)) })
+    if (message) {
+      store.set({ note: noteOf(tr(message)) })
+    }
   }
 
   function onLimit(message: string) {
     const refused = message ? draft.take() : '' // a typed message the relay just refused goes back into the field
-    if (refused) putBack(refused)
+
+    if (refused) {
+      putBack(refused)
+    }
+
     store.set({ limit: message, limitDay: utcDay(), note: noteOf(message ? tr(message) : '') })
   }
 
@@ -58,7 +70,11 @@ export function createRoomEvents({ store, messages, display, draft, putBack }: R
 
   function onMsg(m: RelayMsg) {
     const { myUid, members } = store.get()
-    if (m.uid !== myUid && members < 2) store.set({ members: 2 }) // somebody else is here
+
+    if (m.uid !== myUid && members < 2) {
+      store.set({ members: 2 }) // somebody else is here
+    }
+
     messages.add(m)
     display.schedule()
   }

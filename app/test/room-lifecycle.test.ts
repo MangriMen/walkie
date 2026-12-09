@@ -7,6 +7,7 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
 
 const sockets: FakeWs[] = []
+
 class FakeWs {
   static CONNECTING = 0
   static OPEN = 1
@@ -27,22 +28,29 @@ class FakeWs {
   }
   close() {
     this.closedByClient = true
-    if (this.readyState < 2) this.readyState = 2
+
+    if (this.readyState < 2) {
+      this.readyState = 2
+    }
   }
   open() {
     this.readyState = 1
     this.onopen?.()
   }
   receive(o: unknown) {
-    if (this.readyState === 1) this.onmessage?.({ data: JSON.stringify(o) })
+    if (this.readyState === 1) {
+      this.onmessage?.({ data: JSON.stringify(o) })
+    }
   }
   drop(code = 1006) {
     this.readyState = 3
     this.onclose?.({ code })
   }
 }
+
 const mem = new Map<string, string>()
 Object.defineProperty(globalThis, 'navigator', { value: { language: 'en' }, configurable: true })
+
 Object.assign(globalThis, {
   window: globalThis,
   WebSocket: FakeWs,
@@ -58,6 +66,7 @@ Object.assign(globalThis, {
 const form = { server: 'wss://relay.example.com', key: '' }
 const lines: string[] = []
 const feeds: string[][] = []
+
 vi.doMock('../src/ui', () => ({
   setFeed: (list: { text: string }[]) => void feeds.push(list.map(m => m.text)),
   setSpeech() {},
@@ -70,17 +79,26 @@ const B = 'BBBB-CCCC-DDDD-EEEE'
 const realCrypto = await vi.importActual<typeof import('../src/room/crypto')>('../src/room/crypto')
 type Keys = Awaited<ReturnType<typeof realCrypto.deriveRoom>>
 const keysOf = new Map<string, Keys>()
-for (const s of [A, B]) keysOf.set(s, await realCrypto.deriveRoom(s, 1000))
+
+for (const s of [A, B]) {
+  keysOf.set(s, await realCrypto.deriveRoom(s, 1000))
+}
+
 // held = true: deriveRoom waits until the test releases it (a slow phone)
 let held = false
 const deriving: { secret: string; release(): void }[] = []
+
 vi.doMock('../src/room/crypto', () => ({
   ...realCrypto,
   deriveRoom: (secret: string) =>
     new Promise<Keys>(resolve => {
       const release = () => resolve(keysOf.get(secret)!)
-      if (held) deriving.push({ secret, release })
-      else release()
+
+      if (held) {
+        deriving.push({ secret, release })
+      } else {
+        release()
+      }
     }),
 }))
 
@@ -95,10 +113,15 @@ setLangPref('en')
 
 const check = (s: string) => keysOf.get(s)!.check
 const roomId = (s: string) => keysOf.get(s)!.roomId
+
 const flush = async () => {
-  for (let i = 0; i < 10; i++) await vi.advanceTimersByTimeAsync(0)
+  for (let i = 0; i < 10; i++) {
+    await vi.advanceTimersByTimeAsync(0)
+  }
+
   await vi.advanceTimersByTimeAsync(20) // the fake timers also run requestAnimationFrame (16 ms)
 }
+
 const release = (secret: string) => deriving.find(d => d.secret === secret)!.release()
 /** The store of the test: a new one for each. */
 let store = createStore(initialState())
@@ -112,11 +135,13 @@ function rig(opts: { stored?: Record<string, string>; userInfo?: () => Promise<{
     getUserInfo: opts.userInfo ?? (async () => ({ uid: 42, name: 'Ann' })),
   }
   const count = { redraws: 0, schedules: 0, leaves: 0 }
+
   // the phone status line as drawn (at most once per frame), and the glasses redraws asked for
   connectRedraw(store, {
     phone: p => void lines.push(p.kind === 'notice' ? `notice:${p.text}` : `${p.dot}:${p.text}:${p.check}`),
     glasses: () => void count.redraws++,
   })
+
   const messages = createMessages(() => store.get().myUid)
   const room = createRoom({
     bridge: bridge as never,
@@ -133,14 +158,17 @@ function rig(opts: { stored?: Record<string, string>; userInfo?: () => Promise<{
   })
   /** The glasses header (the status part) as drawn now. */
   const header = () => glassesHeader(store.get(), Date.now()).left
+
   return { room, header, messages, stored, count }
 }
+
 /** The relay accepts the socket: open, then "joined". */
 const accept = (ws: FakeWs, members = 1) => {
   ws.open()
   ws.receive({ type: 'joined', epoch: 'e1', members })
 }
-const say = (ws: FakeWs, secret: string, id: number, uid: number, text: string) =>
+
+const say = (ws: FakeWs, secret: string, { id, uid, text }: { id: number; uid: number; text: string }) =>
   ws.receive({ type: 'msg', id, c: keysOf.get(secret)!.encrypt({ u: uid, n: uid === 42 ? 'Ann' : 'Bob', t: text, c: id, s: 0 }) })
 
 beforeEach(() => {
@@ -157,6 +185,7 @@ beforeEach(() => {
   mem.clear()
   store = createStore(initialState())
 })
+
 afterEach(() => {
   vi.clearAllTimers()
   vi.useRealTimers()
@@ -194,7 +223,7 @@ describe('joining', () => {
     await room.submit(A, form)
     accept(sockets[0])
     const schedules = count.schedules
-    say(sockets[0], A, 1, 9, 'hi from Bob')
+    say(sockets[0], A, { id: 1, uid: 9, text: 'hi from Bob' })
     await flush()
     expect(messages.list.map(m => [m.name, m.text])).toEqual([['Bob', 'hi from Bob']])
     expect(feeds.at(-1)).toEqual(['hi from Bob'])
@@ -210,7 +239,7 @@ describe('joining', () => {
     accept(sockets[0])
     await flush()
     expect(lines.at(-1)).toBe(`paused:${t('onlyYou')}:${check(A)}`)
-    say(sockets[0], A, 1, 9, 'hi from Bob')
+    say(sockets[0], A, { id: 1, uid: 9, text: 'hi from Bob' })
     await flush()
     expect(lines.at(-1)).not.toContain(t('onlyYou'))
   })
@@ -228,10 +257,12 @@ describe('joining', () => {
     expect(state().room).toBe('')
     expect(stored.get('room')).toBe('')
     expect(lines.at(-1)).toBe('notice:')
+
     // a frame the old socket still had in flight: the closed relay reports nothing, the feed stays empty
     sockets[0].onmessage?.({
       data: JSON.stringify({ type: 'msg', id: 9, c: keysOf.get(A)!.encrypt({ u: 9, n: 'Bob', t: 'ghost', c: 9, s: 0 }) }),
     })
+
     sockets[0].drop()
     await flush()
     expect(messages.list).toEqual([])
@@ -285,10 +316,12 @@ describe('while the keys are being derived', () => {
     await flush()
     const second = room.submit(B, form)
     await flush()
+
     for (const s of order) {
       release(s)
       await flush()
     }
+
     await Promise.all([first, second])
     await flush()
     expect(sockets.map(s => s.url)).toEqual([`wss://relay.example.com/?room=${roomId(B)}`])

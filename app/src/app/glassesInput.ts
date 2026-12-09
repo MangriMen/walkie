@@ -39,20 +39,33 @@ export function listenToGlasses(d: GlassesInputDeps): () => void {
   function tap() {
     display.follow() // a tap starts or stops talking: show the newest lines again
     const s = store.get()
-    if (!s.room) return
+
+    if (!s.room) {
+      return
+    }
 
     const model = recognizer.modelState
-    if (model !== 'ready') return modelNotReady(model)
+
+    if (model !== 'ready') {
+      return modelNotReady(model)
+    }
 
     // A recording that could not be sent is not started: the limit is told before anything is said, not after
     const online = s.conn.kind === 'ok'
     const limit = limitNow(s)
-    if (ptt.phase === 'idle' && online && limit) return hint(tr(limit))
+
+    if (ptt.phase === 'idle' && online && limit) {
+      return hint(tr(limit))
+    }
+
     ptt.toggle(online)
   }
 
   function modelNotReady(model: Exclude<ModelState, 'ready'>) {
-    if (model === 'failed') recognizer.start()
+    if (model === 'failed') {
+      recognizer.start()
+    }
+
     hint(t(NOT_READY[model]))
   }
 
@@ -68,7 +81,11 @@ export function listenToGlasses(d: GlassesInputDeps): () => void {
    */
   function background() {
     store.set({ foreground: false })
-    if (ptt.phase !== 'rec') return
+
+    if (ptt.phase !== 'rec') {
+      return
+    }
+
     ptt.leave()
     hint(t('recCancelled'))
   }

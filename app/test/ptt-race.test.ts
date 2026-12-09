@@ -1,10 +1,13 @@
 // Run: bun run test from the repo root. A transcript that was cancelled or whose room was left is never sent.
 import { expect, test } from 'vitest'
+
 const mem = new Map<string, string>()
+
 Object.assign(globalThis, {
   window: globalThis,
   localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
 })
+
 const { createPtt } = await import('../src/speech/ptt')
 const { setLangPref } = await import('../src/shared/i18n')
 setLangPref('en')
@@ -20,8 +23,10 @@ function rig() {
     outbox: () => ({ say: text => (log.said.push(text), true) }),
     changed() {},
   })
+
   return { ptt, log }
 }
+
 async function recordAndStop(ptt: ReturnType<typeof rig>['ptt']) {
   ptt.toggle(true)
   await sleep(1300) // longer than the minimum recording

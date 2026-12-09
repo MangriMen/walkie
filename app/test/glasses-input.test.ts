@@ -3,13 +3,16 @@
 // repo root.
 import { OsEventTypeList } from '@evenrealities/even_hub_sdk'
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest'
+
 const mem = new Map<string, string>()
 Object.defineProperty(globalThis, 'navigator', { value: { language: 'en' }, configurable: true })
+
 Object.assign(globalThis, {
   window: globalThis,
   localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
   document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' },
 })
+
 const { listenToGlasses } = await import('../src/app/glassesInput')
 const { createTalk } = await import('../src/app/talk')
 const { glassesHeader } = await import('../src/state/status')
@@ -29,7 +32,9 @@ function rig(model: { state?: ModelState; client?: boolean } = {}) {
   const log: string[] = []
   const said: string[] = []
   const notes: string[] = [] // every header note written into the store, in order
+
   let handler: (e: unknown) => void = () => {}
+
   const bridge = {
     onEvenHubEvent: (h: (e: unknown) => void) => ((handler = h), () => {}),
     shutDownPageContainer() {},
@@ -52,10 +57,15 @@ function rig(model: { state?: ModelState; client?: boolean } = {}) {
     modelLabel: 'RU',
   })
   const set = store.set
+
   store.set = patch => {
-    if (patch.note?.text) notes.push(patch.note.text)
+    if (patch.note?.text) {
+      notes.push(patch.note.text)
+    }
+
     set(patch)
   }
+
   // as in main.ts
   const talk = createTalk({ store, recognizer: recognizer as never, mic: on => void log.push(on ? 'mic on' : 'mic off') })
   talk.sendTo({ say: text => (said.push(text), true) })
@@ -63,6 +73,7 @@ function rig(model: { state?: ModelState; client?: boolean } = {}) {
   /** The glasses header as drawn now. */
   const header = () => glassesHeader(store.get(), Date.now()).left
   const display = { follow() {}, setHidden() {}, hidden: () => false, edge() {} }
+
   listenToGlasses({
     bridge: bridge as never,
     store,
@@ -72,12 +83,14 @@ function rig(model: { state?: ModelState; client?: boolean } = {}) {
     room: { wake: () => void log.push('wake') } as never,
     exit() {},
   })
+
   return { send: (e: unknown) => handler(e), ptt, store, header, log, said, notes }
 }
 
 beforeEach(() => {
   vi.useFakeTimers()
 })
+
 afterEach(() => {
   vi.clearAllTimers()
   vi.useRealTimers()

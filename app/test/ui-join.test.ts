@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
 // The join screen: the room secret, the server and the key, joining, a new room, scanning, the hint under the form,
-// and switching between the join screen and the room (setRoomView).
+// and switching between the join screen and the room (store.room).
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
 import type { JoinForm } from '../src/shared/types'
-import { $, button, buttons, field, mount, pressEnter, settle, typeInto, visible, type Ui } from './ui-dom'
+import { $, button, buttons, field, mount, pressEnter, redraw, settle, typeInto, visible, type Ui } from './ui-dom'
 
 const HINT = 'Messages are encrypted: only people with this secret can read them. Share it only with your group.'
 const SHORT = 'The secret is too short: at least 12 letters or digits, not counting dashes and spaces'
@@ -12,12 +12,14 @@ const CODE = /^[0-9A-Z]{4}(-[0-9A-Z]{4}){3}$/
 let ui: Ui
 let onJoin: Mock<(code: string, form: JoinForm) => void>
 let onLeave: Mock<() => void>
+const intents = () => ({ join: onJoin, leave: onLeave, say: () => false })
+
 beforeEach(async () => {
-  ui = await mount()
   onJoin = vi.fn<(code: string, form: JoinForm) => void>()
   onLeave = vi.fn<() => void>()
-  ui.setRoomHandler(onJoin, onLeave)
+  ui = await mount({ intents: intents() })
 })
+
 afterEach(() => vi.useRealTimers())
 
 const secret = () => field('Room secret')
@@ -95,14 +97,28 @@ describe('join form', () => {
   it('an empty secret does not join', () => {
     joinBtn().click()
     expect(onJoin).not.toHaveBeenCalled()
+    expect(hint().textContent).toBe(SHORT) // one message, ours (no native "fill out this field" next to it)
   })
 
-  it('a too short secret opens Advanced when a server or key is typed there (the problem may be there)', () => {
+  it('the field has no native length check: only our message, worded like the rest of the page', () => {
+    expect(secret().required).toBe(false)
+    expect(secret().minLength).toBe(-1)
+  })
+
+  it('a too short secret leaves Advanced folded even when a server is typed there (the problem is the secret)', () => {
     typeInto(server(), 'wss://x.example')
-    typeInto(secret(), 'abcd-efgh-ij') // past the field's minlength (12 as typed), short once dashes are dropped
+    typeInto(secret(), 'abcd-efgh-ij')
     joinBtn().click()
     expect(hint().textContent).toBe(SHORT)
-    expect(advanced().open).toBe(true)
+    expect(advanced().open).toBe(false)
+  })
+
+  it('typing in the secret field clears our notice', () => {
+    typeInto(secret(), 'abcd')
+    joinBtn().click()
+    expect(hint().textContent).toBe(SHORT)
+    typeInto(secret(), 'abcd-efgh-ijkl')
+    expect(hint().textContent).toBe(HINT)
   })
 
   it('New room joins a fresh 16-character code with the typed form', () => {
@@ -119,9 +135,9 @@ describe('join form', () => {
   })
 })
 
-describe('fillJoinForm', () => {
+describe('fillForm (the saved server and key)', () => {
   it('fills an empty server and key with the saved ones, opens Advanced and returns the form', () => {
-    const form = ui.fillJoinForm({ server: 'wss://saved.example', key: 'k1' })
+    const form = ui.fillForm({ server: 'wss://saved.example', key: 'k1' })
     expect(form).toEqual({ server: 'wss://saved.example', key: 'k1' })
     expect(server().value).toBe('wss://saved.example')
     expect(key().value).toBe('k1')
@@ -130,55 +146,57 @@ describe('fillJoinForm', () => {
 
   it('keeps what the user already typed and returns the form as it is now', () => {
     typeInto(server(), ' wss://typed.example ')
-    const form = ui.fillJoinForm({ server: 'wss://saved.example', key: 'k1' })
+    const form = ui.fillForm({ server: 'wss://saved.example', key: 'k1' })
     expect(server().value).toBe(' wss://typed.example ')
     expect(key().value).toBe('k1')
     expect(form).toEqual({ server: 'wss://typed.example', key: 'k1' })
   })
 
   it('nothing saved: the fields stay empty and Advanced stays folded', () => {
-    expect(ui.fillJoinForm({ server: '', key: '' })).toEqual({ server: '', key: '' })
+    expect(ui.fillForm({ server: '', key: '' })).toEqual({ server: '', key: '' })
     expect(advanced().open).toBe(false)
   })
 
   it('the join that follows uses the filled-in server and key', () => {
-    ui.fillJoinForm({ server: 'wss://saved.example', key: 'k1' })
+    ui.fillForm({ server: 'wss://saved.example', key: 'k1' })
     typeInto(secret(), 'k7m2qx9rabcd1234')
     joinBtn().click()
     expect(onJoin).toHaveBeenCalledWith('K7M2-QX9R-ABCD-1234', { server: 'wss://saved.example', key: 'k1' })
   })
 })
 
-describe('the hint under the join form (drawStatus notice)', () => {
+describe('the hint under the join form (the notice in the store)', () => {
   it('shows a notice as an error and restores the hint with an empty one', () => {
-    ui.drawStatus({ kind: 'notice', text: 'Invalid server address' })
+    ui.set({ joinNotice: 'Invalid server address' })
     expect(hint().textContent).toBe('Invalid server address')
     expect(hint().classList.contains('err')).toBe(true) // contract
     expect(advanced().open).toBe(false) // nothing typed there
 
-    ui.drawStatus({ kind: 'notice', text: '' })
+    ui.set({ joinNotice: '' })
     expect(hint().textContent).toBe(HINT)
     expect(hint().classList.contains('err')).toBe(false)
   })
 
-  it('a notice opens Advanced when a server or a key is typed', () => {
+  it('a join notice opens Advanced when a server or a key is typed', () => {
     typeInto(key(), 'k1')
-    ui.drawStatus({ kind: 'notice', text: 'Wrong access key' })
+    ui.set({ joinNotice: 'Wrong access key' })
     expect(advanced().open).toBe(true)
   })
 
-  it('setNotice is the same notice', () => {
-    ui.setNotice('Room is full')
-    expect(hint().textContent).toBe('Room is full')
-    ui.setNotice('')
-    expect(hint().textContent).toBe(HINT)
+  it('an error that is not about the join form (the speech model) leaves Advanced folded', () => {
+    typeInto(key(), 'k1')
+    ui.set({ errors: { page: '', model: 'Download the speech model', stt: '' } })
+    expect(hint().textContent).toBe('Download the speech model')
+    expect(advanced().open).toBe(false)
   })
 })
 
-describe('setRoomView', () => {
+describe('the room in the store', () => {
   it('in a room: the join form and the name go, the code, QR, status, feed, message field and Leave come', () => {
-    ui.setRoomView('K7M2QX9RABCD1234')
+    secret().focus()
+    ui.set({ room: 'K7M2QX9RABCD1234' })
     expect(visible(secret())).toBe(false)
+    expect(document.activeElement).not.toBe(secret()) // the field lets the keyboard go
     expect(visible(joinBtn())).toBe(false)
     expect(visible($('h1'))).toBe(false)
     expect(visible(button(/Copy code/))).toBe(true)
@@ -193,8 +211,9 @@ describe('setRoomView', () => {
   })
 
   it('back outside: the join screen again, and the secret of the room just left is in the field', () => {
-    ui.setRoomView('K7M2QX9RABCD1234')
-    ui.setRoomView('')
+    ui.set({ room: 'K7M2QX9RABCD1234' })
+    redraw() // in the room for a moment (two store changes in one tick are drawn as one)
+    ui.set({ room: '' })
     expect(visible(secret())).toBe(true)
     expect(visible($('h1'))).toBe(true)
     expect(visible($('#feed'))).toBe(false)
@@ -207,18 +226,19 @@ describe('setRoomView', () => {
   })
 
   it('a room joined with a phrase gives the phrase back on leaving', () => {
-    ui.setRoomView('correct horse battery staple')
-    ui.setRoomView('')
+    ui.set({ room: 'correct horse battery staple' })
+    redraw()
+    ui.set({ room: '' })
     expect(secret().value).toBe('correct horse battery staple')
   })
 
   it('outside a room from the start the field stays empty', () => {
-    ui.setRoomView('')
+    ui.set({ room: '', members: 0 })
     expect(secret().value).toBe('')
   })
 
   it('Leave room in the settings closes the sheet and calls the leave handler', () => {
-    ui.setRoomView('K7M2QX9RABCD1234')
+    ui.set({ room: 'K7M2QX9RABCD1234' })
     button('Settings').click()
     const sheet = $<HTMLDialogElement>('#settings')
     expect(sheet.open).toBe(true)
@@ -230,21 +250,28 @@ describe('setRoomView', () => {
 })
 
 describe('scanning a room QR', () => {
+  const scanWith = (camera: () => Promise<string | null | undefined>, album: () => Promise<string | null | undefined>) =>
+    ui.connect({ ...intents(), scan: { camera, album } })
+
   it('the scan buttons appear only once the app gives the scanners', () => {
     expect(visible(button('Scan QR'))).toBe(false)
     expect(visible(button('From photo'))).toBe(false)
-    ui.setScanHandlers(
+
+    scanWith(
       async () => undefined,
       async () => undefined,
     )
+
     expect(visible(button('Scan QR'))).toBe(true)
     expect(visible(button('From photo'))).toBe(true)
   })
 
   it('a found secret goes into the field, clears the notice and joins at once', async () => {
     const album = vi.fn(async () => 'ABCD-EFGH-JKMN-PQRS')
-    ui.setScanHandlers(async () => null, album)
-    ui.setNotice('old error')
+    scanWith(async () => null, album)
+    button('Scan QR').click() // nothing found: a notice
+    await settle()
+    expect(hint().classList.contains('err')).toBe(true)
     typeInto(server(), 'wss://relay.example.com')
     button('From photo').click()
     await settle()
@@ -254,22 +281,35 @@ describe('scanning a room QR', () => {
     expect(onJoin).toHaveBeenCalledWith('ABCD-EFGH-JKMN-PQRS', { server: 'wss://relay.example.com', key: '' })
   })
 
-  it('no secret in the photo (null): the notice says so; cancelled (undefined): nothing is said', async () => {
-    let result: string | null | undefined = null
-    ui.setScanHandlers(
+  it('a scanned code is grouped like a typed one before it goes into the field and joins', async () => {
+    scanWith(
+      async () => 'abcdefghjkmnpqrs',
+      async () => undefined,
+    )
+
+    button('Scan QR').click()
+    await settle()
+    expect(secret().value).toBe('ABCD-EFGH-JKMN-PQRS')
+    expect(onJoin).toHaveBeenCalledWith('ABCD-EFGH-JKMN-PQRS', { server: '', key: '' })
+  })
+
+  it('cancelled (undefined): nothing is said; no secret in the photo (null): the notice says so', async () => {
+    let result: string | null | undefined = undefined
+
+    scanWith(
       async () => result,
       async () => undefined,
     )
+
+    button('Scan QR').click()
+    await settle()
+    expect(hint().textContent).toBe(HINT)
+
+    result = null
     button('Scan QR').click()
     await settle()
     expect(hint().textContent).toBe('No room QR code found in the photo. Take it closer, with the whole code in the frame.')
     expect(hint().classList.contains('err')).toBe(true)
-
-    ui.setNotice('')
-    result = undefined
-    button('Scan QR').click()
-    await settle()
-    expect(hint().textContent).toBe(HINT)
     expect(onJoin).not.toHaveBeenCalled()
   })
 
@@ -280,7 +320,7 @@ describe('scanning a room QR', () => {
       .fn<() => Promise<string | null | undefined>>()
       .mockImplementationOnce(() => new Promise(r => (finish = r)))
       .mockImplementationOnce(() => new Promise((_, j) => (fail = j)))
-    ui.setScanHandlers(camera, async () => undefined)
+    scanWith(camera, async () => undefined)
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
 
     button('Scan QR').click()

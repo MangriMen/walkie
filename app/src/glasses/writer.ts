@@ -38,6 +38,17 @@ const RETRY_MAX = 10_000
 
 const CONTAINER = { body: BODY, head: HEAD }
 
+/** One write over the bridge, and what came of it. */
+async function send(bridge: EvenAppBridge, which: Container, content: string): Promise<Outcome> {
+  const upgrade = new TextContainerUpgrade({ ...CONTAINER[which], content })
+
+  try {
+    return (await queued(() => bridge.textContainerUpgrade(upgrade))) ? 'ok' : 'refused'
+  } catch {
+    return 'failed' // the error is already logged by queued(); a timeout says nothing about the size limit
+  }
+}
+
 /** `again(which, delay)`: a write into `which` failed, draw the page again in `delay` ms (with the newest text). */
 export function createWriter(bridge: EvenAppBridge, again: (which: Container, delay: number) => void): Writer {
   // What is queued, not only what is acked: A -> B -> A must not skip the last A.
@@ -52,32 +63,40 @@ export function createWriter(bridge: EvenAppBridge, again: (which: Container, de
 
   async function write(which: Container, text: string) {
     const content = fit(which, text)
-    if (content === sent[which]) return
+
+    if (content === sent[which]) {
+      return
+    }
+
     sent[which] = content
 
-    const outcome = await send(which, content)
-    if (outcome === 'ok') return accepted(which)
-    if (outcome === 'refused') shrink(which, content)
-    retry(which)
-  }
+    const outcome = await send(bridge, which, content)
 
-  async function send(which: Container, content: string): Promise<Outcome> {
-    const upgrade = new TextContainerUpgrade({ ...CONTAINER[which], content })
-    try {
-      return (await queued(() => bridge.textContainerUpgrade(upgrade))) ? 'ok' : 'refused'
-    } catch {
-      return 'failed' // the error is already logged by queued(); a timeout says nothing about the size limit
+    if (outcome === 'ok') {
+      return accepted(which)
     }
+
+    if (outcome === 'refused') {
+      shrink(which, content)
+    }
+
+    retry(which)
   }
 
   function accepted(which: Container) {
     failures = 0
-    if (which === 'body') bodyAt = performance.now()
+
+    if (which === 'body') {
+      bodyAt = performance.now()
+    }
   }
 
   /** One write may be refused when the limit is lower than we think: halve the budget for the next try. */
   function shrink(which: Container, content: string) {
-    if (which !== 'body' || bytes(content) <= MIN_BODY_BYTES || limit <= MIN_BODY_BYTES) return
+    if (which !== 'body' || bytes(content) <= MIN_BODY_BYTES || limit <= MIN_BODY_BYTES) {
+      return
+    }
+
     limit = Math.max(MIN_BODY_BYTES, limit >> 1)
     console.warn('glasses refused', bytes(content), 'bytes, limit is now', limit)
   }

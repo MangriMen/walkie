@@ -1,6 +1,6 @@
-// The entry point: builds the parts and connects them, top to bottom: the store, the adapters (the bridge, the glasses
-// page and display, the phone feed), the controllers in app/, then what follows the store and the glasses. No logic
-// lives here; every part is created after the parts it needs.
+// The entry point: builds the parts and connects them, top to bottom: the store and the phone screen, the adapters (the
+// bridge, the glasses page and display, the phone feed), the controllers in app/, then what follows the store and the
+// glasses. No logic lives here; every part is created after the parts it needs.
 import { waitForEvenAppBridge } from '@evenrealities/even_hub_sdk'
 import { followBattery, openPage } from './app/glassesDevice'
 import { listenToGlasses } from './app/glassesInput'
@@ -19,23 +19,17 @@ import { createTeardown } from './shared/teardown'
 import { initialState } from './state/model'
 import { glassesHeader } from './state/status'
 import { createStore } from './state/store'
-import {
-  drawStatus,
-  fillJoinForm,
-  mountUi,
-  restoreTyped,
-  setRoomHandler,
-  setRoomView,
-  setSayHandler,
-  setScanHandlers,
-} from './ui'
+import { mountUi } from './ui'
 
 installLog(__APP_VERSION__)
-mountUi()
 
-// --- the store, and the speech model: it takes seconds to load, so it starts now, while the bridge connects ---
+// --- the store and the phone screen (it follows the store; its buttons act once the controllers exist, below) ---
 
 const store = createStore(initialState())
+const ui = mountUi(document.querySelector<HTMLElement>('#app')!, { store })
+
+// --- the speech model: it takes seconds to load, so it starts now, while the bridge connects ---
+
 const choice = loadSpeechChoice()
 const recognizer = createRecognizer({ store, choice })
 const teardown = createTeardown()
@@ -59,7 +53,7 @@ const room = createRoom({
   messages,
   ptt: talk.ptt, // the room stops the push-to-talk when it closes
   display,
-  view: { show: setRoomView, fill: fillJoinForm, putBack: restoreTyped },
+  view: { show() {}, fill: ui.fillForm, putBack: ui.putBack }, // the screen follows store.room by itself
 })
 // The one link back: transcripts go to the room, which needs the push-to-talk above, so it is handed in now.
 talk.sendTo(room)
@@ -67,17 +61,20 @@ createSpeechSettings({ choice, restart: talk.restartRecognizer })
 
 // --- what follows the store, the language and the glasses ---
 
-connectRedraw(store, { phone: drawStatus, glasses: () => display.schedule() })
-followLanguage({ feed: messages.render, menu: () => void display.relabel(glassesMenu()) }, menuLang)
+connectRedraw(store, { glasses: () => display.schedule() })
+followLanguage({ menu: () => void display.relabel(glassesMenu()) }, menuLang)
 const stopBattery = followBattery(bridge, store)
 const stopListening = listenToGlasses({ bridge, store, display, ptt: talk.ptt, recognizer, room, exit: teardown.run })
 teardown.add(() => bridge.audioControl(false), stopBattery, recognizer.close, room.close, stopListening)
 window.addEventListener('beforeunload', teardown.run)
 
-// --- the phone's forms, last: they act on everything above ---
+// --- the phone's buttons, last: they act on everything above ---
 
-setRoomHandler((code, form) => void room.submit(code, form), room.leave)
-const scans = photoScans(bridge)
-setScanHandlers(scans.camera, scans.album)
-setSayHandler(text => room.say(text, true)) // typing instead of talking; offline: false, the text stays in the field
+ui.connect({
+  join: (code, form) => void room.submit(code, form),
+  leave: room.leave,
+  say: text => room.say(text, true), // typing instead of talking; offline: false, the text stays in the field
+  scan: photoScans(bridge),
+})
+
 void room.restore()

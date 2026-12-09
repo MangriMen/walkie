@@ -130,5 +130,6 @@ export const roomLeftNow = (s: State, now = Date.now()) => (s.roomLeftDay === ut
 /** The room is within a tenth of its daily limit (or 50 messages): worth a word on the glasses. */
 export function roomLow(s: State, now = Date.now()): boolean {
   const left = roomLeftNow(s, now)
+
   return left >= 0 && s.roomCap > 0 && left <= Math.max(50, s.roomCap / 10)
 }

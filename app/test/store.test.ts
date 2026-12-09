@@ -1,5 +1,6 @@
 // Run: bun run test from the repo root. The store: get, set by patch, subscribe and stop.
 import { expect, test } from 'vitest'
+
 const { createStore } = await import('../src/state/store')
 
 test('set applies a patch: the fields given change, the others stay; get returns a new object', () => {
@@ -27,9 +28,13 @@ test('every subscriber is told after every set, with the new value; unsubscribe 
 test('a subscriber sees the value already set when it is told, also for a set made from inside another subscriber', () => {
   const store = createStore({ n: 0, m: 0 })
   const seen: string[] = []
+
   store.subscribe(s => {
-    if (s.n === 1 && s.m === 0) store.set({ m: 1 })
+    if (s.n === 1 && s.m === 0) {
+      store.set({ m: 1 })
+    }
   })
+
   store.subscribe(() => void seen.push(`${store.get().n}${store.get().m}`))
   store.set({ n: 1 })
   expect(seen.at(-1)).toBe('11')

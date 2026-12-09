@@ -2,21 +2,27 @@
 // zero), and audio frames must never look like taps. Run: bun run test from the repo root.
 import { OsEventTypeList } from '@evenrealities/even_hub_sdk'
 import { expect, test } from 'vitest'
+
 const mem = new Map<string, string>()
+
 Object.assign(globalThis, {
   window: globalThis,
   localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
 })
+
 const { routeGlassesEvents } = await import('../src/glasses/events')
 
 type Ev = Parameters<Parameters<typeof routeGlassesEvents>[0]['onEvenHubEvent']>[0]
 
 function rig() {
   const log: string[] = []
+
   let handler: (e: Ev) => void = () => {}
+
   const bridge = {
     onEvenHubEvent(h: (e: Ev) => void) {
       handler = h
+
       return () => log.push('unsubscribed')
     },
     shutDownPageContainer: (n: number) => void log.push(`shutdown ${n}`),
@@ -32,8 +38,10 @@ function rig() {
     foreground: () => void log.push('foreground'),
     exit: () => void log.push('exit'),
   })
+
   return { send: (e: unknown) => handler(e as Ev), log, unsubscribe }
 }
+
 const T = OsEventTypeList
 
 test('an audio frame is a frame, not a tap', () => {

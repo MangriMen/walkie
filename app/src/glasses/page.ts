@@ -27,6 +27,7 @@ const HEAD_H = 36
 /** The two containers and the menu the glasses raise on tap then long press (SDK 0.0.14+; older Even apps ignore it). */
 function pageOf(head: string, menu: MenuItem[]) {
   const box = { xPosition: 0, width: 576, borderWidth: 0, borderColor: 5, paddingLength: PAD }
+
   return {
     containerTotalNum: 2,
     textObject: [
@@ -41,19 +42,28 @@ function pageOf(head: string, menu: MenuItem[]) {
 export async function createPage(bridge: EvenAppBridge, head: string, menu: MenuItem[]): Promise<boolean> {
   const page = pageOf(head, menu)
   let created: number
+
   try {
     created = await bridge.createStartUpPageContainer(new CreateStartUpPageContainer(page))
   } catch (err) {
     console.error('createStartUpPageContainer failed:', err)
+
     return false
   }
-  if (created === 0) return true
+
+  if (created === 0) {
+    return true
+  }
 
   // The startup page can only be created once per app session; after a page reload (dev server HMR,
   // WebView restart) the host still holds it and rejects a second create. Rebuild instead.
   console.warn(`createStartUpPageContainer returned ${created}, rebuilding`)
   const ok = await bridge.rebuildPageContainer(new RebuildPageContainer(page)).catch(() => false)
-  if (!ok) console.error(`Cannot create glasses page (create=${created}, rebuild failed)`)
+
+  if (!ok) {
+    console.error(`Cannot create glasses page (create=${created}, rebuild failed)`)
+  }
+
   return !!ok
 }
 

@@ -15,7 +15,11 @@ type Power = { batteryLevel?: number; isCharging?: boolean } | null | undefined
 export async function openPage(bridge: EvenAppBridge, store: AppStore): Promise<string> {
   const menuLang = lang()
   const ok = await createPage(bridge, t('noRoom'), glassesMenu())
-  if (!ok) store.set(withError(store.get(), 'page', () => t('pageError')))
+
+  if (!ok) {
+    store.set(withError(store.get(), 'page', () => t('pageError')))
+  }
+
   return menuLang
 }
 
@@ -23,7 +27,12 @@ export async function openPage(bridge: EvenAppBridge, store: AppStore): Promise<
 export function followBattery(bridge: EvenAppBridge, store: AppStore): () => void {
   function take(p: Power) {
     const level = p?.batteryLevel
-    if (typeof level !== 'number' || !Number.isFinite(level)) return // not told
+
+    // Not told: the glasses sent no level.
+    if (typeof level !== 'number' || !Number.isFinite(level)) {
+      return
+    }
+
     store.set({ battery: Math.max(0, Math.min(100, Math.round(level))), charging: p?.isCharging === true })
   }
 
@@ -31,5 +40,6 @@ export function followBattery(bridge: EvenAppBridge, store: AppStore): () => voi
     info => take(info?.status),
     () => {},
   )
+
   return bridge.onDeviceStatusChanged(take)
 }

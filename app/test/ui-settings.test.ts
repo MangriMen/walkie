@@ -6,9 +6,11 @@ import { $, button, mount, radio, settle, visible, type Ui } from './ui-dom'
 const ALERT = 'Mark new messages while the text is hidden'
 
 let ui: Ui
+
 beforeEach(async () => {
   ui = await mount()
 })
+
 afterEach(() => vi.restoreAllMocks())
 
 const sheet = () => $<HTMLDialogElement>('#settings')
@@ -27,7 +29,7 @@ describe('the settings sheet', () => {
   it('Leave room is there only in a room', () => {
     button('Settings').click()
     expect(visible(button('Leave room'))).toBe(false)
-    ui.setRoomView('correct horse battery staple')
+    ui.set({ room: 'correct horse battery staple' })
     expect(visible(button('Leave room'))).toBe(true)
   })
 
@@ -108,10 +110,10 @@ describe('language', () => {
   })
 
   it('an error under the join form is kept as it is when the language changes', () => {
-    ui.drawStatus({ kind: 'notice', text: 'Invalid server address' })
+    ui.set({ joinNotice: 'Invalid server address' })
     radio('Language', 'Русский').click()
     expect($('#hint').textContent).toBe('Invalid server address')
-    ui.drawStatus({ kind: 'notice', text: '' })
+    ui.set({ joinNotice: '' })
     expect($('#hint').textContent).toMatch(/^Сообщения зашифрованы/)
   })
 })
@@ -129,7 +131,7 @@ describe('time format', () => {
   })
 
   it('the feed shows the times in the chosen format once it is drawn again', () => {
-    ui.setRoomView('correct horse battery staple')
+    ui.set({ room: 'correct horse battery staple' })
     const draw = () => ui.setFeed([{ uid: 1, name: 'A', text: 'x', ts: Date.UTC(2026, 0, 1, 15, 4) / 1000 }], 7)
     radio('Time format', '24 h').click()
     draw()
@@ -185,6 +187,7 @@ describe('the log', () => {
 
   it('Copy says "Copied" for a moment', async () => {
     vi.useFakeTimers()
+
     try {
       button('Settings').click()
       const copy = button('Copy', sheet())

@@ -8,12 +8,17 @@ export const plainIp = (a: string) => a.replace(/^::ffff:(?=\d+\.\d+\.\d+\.\d+$)
 
 export function clientIp(req: IncomingMessage, proxies: string[]): string {
   const peer = plainIp(req.socket.remoteAddress ?? '')
-  if (!proxies.includes(peer)) return peer || 'unknown'
+
+  if (!proxies.includes(peer)) {
+    return peer || 'unknown'
+  }
+
   // the last address of X-Forwarded-For is the one our own proxy appended; the first ones are the client's claim
   const fwd =
     String(req.headers['x-forwarded-for'] ?? '')
       .split(',')
       .pop()
       ?.trim() ?? ''
+
   return isIP(plainIp(fwd)) ? plainIp(fwd) : peer // not an address (a proxy that appends nothing, junk): count it as the proxy itself
 }
