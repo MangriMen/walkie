@@ -160,8 +160,8 @@ if (only === 'smoke') {
 if (only === 'gate') {
   const results = []
 
-  for (let i = 0; i < (key ? 14 : 6); i++) {
-    results.push(await refused(room())) // a valid key relaxes per-IP limits 4x
+  for (let i = 0; i < 6; i++) {
+    results.push(await refused(room())) // IP_ROOMS_10MIN=3, or 1 with a key (a valid key relaxes per-IP limits 4x)
   }
 
   ok(
@@ -227,7 +227,7 @@ if (only === 'idle') {
 }
 
 if (only === 'budget') {
-  const want = key ? 12 : 3 // IP_MSGS_DAY=3, x4 with a valid key
+  const want = key ? 8 : 3 // IP_MSGS_DAY=3, or 2 with a key (x4 with a valid key)
   const LIMIT = 'daily limit for your address'
   // two messages, then the socket closes: a Cloudflare room reports what the Gate has not heard of yet on close
   const A = await open(room())

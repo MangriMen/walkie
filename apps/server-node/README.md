@@ -62,4 +62,4 @@ IP_ROOMS_10MIN=1000 IP_CONNECTS_10MIN=1000 node src/main.ts   # and in another w
 node ../../test/e2e.mjs --url ws://127.0.0.1:8766
 ```
 
-More e2e modes: `--key K` (relay with `RELAY_KEY=K`), `--only gate` (relay with `IP_ROOMS_10MIN=3`), `--only idle` (relay with `IDLE_MS=2000 UNJOINED_MS=1000`), `--only budget` (a freshly started relay with `IP_MSGS_DAY=3`; with `--key` too).
+More e2e modes: `--key K` (relay with `RELAY_KEY=K`), `--only gate` (relay with `IP_ROOMS_10MIN=3`, or `1` with `--key`), `--only idle` (relay with `IDLE_MS=2000 UNJOINED_MS=1000`), `--only budget` (a freshly started relay with `IP_MSGS_DAY=3`, or `2` with `--key`).
