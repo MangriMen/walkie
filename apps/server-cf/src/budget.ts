@@ -1,6 +1,8 @@
 // The room side of the per-IP message budget: a socket spends its budget locally (packages/relay-core/src/room.ts) and its
 // pending messages go to the IP's Gate every BUDGET_SYNC messages, when the known budget is spent and on close;
 // the fresh budget comes back. One Gate request per BUDGET_SYNC messages instead of one per message.
+// Accuracy: an IP with k sockets open at once can exceed its budget by about BUDGET_SYNC·k; a socket that dies
+// together with its room object (a deploy) loses up to BUDGET_SYNC-1 messages not yet reported.
 import { utcDay } from 'walkie-relay-core/limits'
 
 import type { Env } from './config.ts'

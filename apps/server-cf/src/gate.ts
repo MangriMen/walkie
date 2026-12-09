@@ -18,7 +18,8 @@ export class Gate extends DurableObject<Env> {
   private loaded = false
   // Each shard enforces its share of the daily connection cap: the sum is the cap. One busy IP (or NAT) can fill
   // only its own shard, i.e. lock out about 1/GATE_SHARDS of the users, and the cap is reached a bit early when
-  // the shards are uneven. It is a backstop anyway: the real flood protection is a WAF rule (README).
+  // the shards are uneven (the hash spread is a few percent). It is a backstop anyway: the real flood protection
+  // is a WAF rule (README, "Flood: a WAF rule").
   private limits: Limits
 
   constructor(ctx: DurableObjectState, env: Env) {

@@ -4,7 +4,7 @@ A bun workspace. Requirements: [bun](https://bun.sh), Node ≥ 22.18 (runs `.ts`
 
 | Folder | What |
 |---|---|
-| [`apps/app/`](apps/app/README.md) | The G2 app: Vite + TypeScript, Even Hub SDK 0.0.16; also its release steps and the store icon, texts and screenshots in `apps/app/assets/` |
+| [`apps/app/`](apps/app/README.md) | The G2 app: Vite + TypeScript, Even Hub SDK 0.0.16; also the store icon, texts and screenshots in `apps/app/assets/` |
 | [`apps/server-node/`](apps/server-node/README.md) | The relay on Node/Bun |
 | [`apps/server-cf/`](apps/server-cf/README.md) | The same relay on Cloudflare Workers |
 | [`packages/relay-core/`](packages/relay-core/README.md) | Relay rules independent of the platform: protocol v2, rooms, limits |
@@ -32,9 +32,13 @@ IP_ROOMS_10MIN=1000 IP_CONNECTS_10MIN=1000 node apps/server-node/src/main.ts
 node test/e2e.mjs --url ws://127.0.0.1:8766
 ```
 
+### Testing the Cloudflare relay
+
+`bunx wrangler dev --var IP_ROOMS_10MIN:1000 --var IP_CONNECTS_10MIN:1000` in `apps/server-cf` (port 8787, no per-IP limits, otherwise the test runs into them), then `node test/e2e.mjs --url ws://127.0.0.1:8787`. The other modes need their own `--var`s, as listed in the header of `test/e2e.mjs`: `--only gate` with `IP_ROOMS_10MIN:3`, `--only idle` with `IDLE_MS:2000` and `UNJOINED_MS:1000`, `--only budget` with `IP_MSGS_DAY:3` (on a clean state: `--persist-to <empty folder>`, otherwise the previous run has spent the budget). With a key: `--var RELAY_KEY:secret-key-123456789` and `--key secret-key-123456789`. To keep wrangler off the network: `WRANGLER_SEND_METRICS=false WRANGLER_HIDE_BANNER=true`.
+
 ## Release
 
-Building, packing and uploading the app to Even Hub by hand: see [apps/app/README.md](apps/app/README.md#release). The normal path is a tag, handled by `.github/workflows/release.yml` (maintainer only):
+By hand: `bun run build` in `apps/app` (the default relay is `VITE_RELAY_URL` from `.env.production`; a build without it joins the WebView host, not the relay), `bunx evenhub pack app.json dist -o walkie.ehpk --sdk-ver 0.0.16`, `bunx evenhub upload walkie.ehpk -m "what changed"` (bump the version in `app.json` first). A build stays private until testers are added (`evenhub testers add`, `evenhub promote <version> --to beta`); a public release goes through review in the Even Hub portal. The normal path is a tag, handled by `.github/workflows/release.yml` (maintainer only):
 
 1. In one PR to `main`: raise `version` in `apps/app/app.json` and `apps/app/package.json`, move the `[Unreleased]` notes in `CHANGELOG.md` under `## [X.Y.Z]`. Wait for green CI and merge.
 2. Tag the merge commit `vX.Y.Z` and push the tag. Only the repository admin can create `v*` tags.

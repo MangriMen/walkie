@@ -1,4 +1,4 @@
-// The structure rules of app/src (see app/README.md, "src/"): the layers point one way, another module is reached only
+// The structure rules of app/src (see apps/app/README.md, "src/"): the layers point one way, another module is reached only
 // through its index.ts (a feature has two entries: `@/features/x` and `@/features/x/ui`), a feature has only api/ model/
 // lib/ ui/ (and test/), the UI (Solid) stays out of the first entry, and the modules form no cycles. Tests sit next to
 // the code (`x.test.ts`) or in a `test/` folder; they follow the layers, but may reach into another module's files.
