@@ -60,7 +60,7 @@ export function createRoomLink({ bridge, store, storage, events, failed }: RoomL
 
     waiting = null
     storage.saveRoom(j.code)
-    connect(j, ready)
+    connect({ ...j }, ready) // a copy: `auto` ends with the first connection (linkChanged)
   }
 
   /** null: the join was aborted (a later join or Leave took over), or the device cannot derive keys (back to the join screen). */
@@ -93,6 +93,8 @@ export function createRoomLink({ bridge, store, storage, events, failed }: RoomL
       return failed(() => t('cannotRejoin', { code: j.code, err: tr(err) }))
     }
 
+    // Once joined, a later refusal is a plain error of the room we are in, not a failed rejoin.
+    j.auto &&= !ok
     events.onState(ok, err, fatal)
   }
 

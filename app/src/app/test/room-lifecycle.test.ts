@@ -386,4 +386,21 @@ describe('a wrong access key', () => {
     expect(msg(state().joinNotice)).toBe(t('cannotRejoin', { code: A, err: 'access denied' }))
     expect(line()).toBe(`notice:${t('cannotRejoin', { code: A, err: 'access denied' })}`)
   })
+
+  test('after the saved room was rejoined fine: a later refusal is not "cannot rejoin", the room stays with the error', async () => {
+    const { room, stored, header } = rig({ stored: { room: A, relayKey: 'wrongkey0123' } })
+    await room.restore()
+    await flush()
+    sockets[0].open()
+    accept(sockets[0])
+    expect(state().room).toBe(A)
+    sockets[0].drop(4401) // later the server wants another key
+    await flush()
+    vi.advanceTimersByTime(600_000)
+    expect(state().room).toBe(A)
+    expect(stored.get('room')).toBe(A)
+    expect(state().joinNotice).toBeFalsy()
+    expect(line()).toBe(`error:access denied:${check(A)}`)
+    expect(header()).toBe(`#${check(A)} access denied`)
+  })
 })
