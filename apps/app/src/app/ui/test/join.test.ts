@@ -101,6 +101,18 @@ describe('join form', () => {
     expect(tip()).toBeNull()
   })
 
+  it('an easy-to-guess secret says why while typed, and Join does not join it', () => {
+    typeInto(secret(), 'qwertyuiop12')
+    expect(document.querySelector('#nudge')?.textContent).toContain('keys in a row')
+    joinBtn().click()
+    expect(onJoin).not.toHaveBeenCalled()
+    expect(hint().textContent).toContain('keys in a row')
+
+    typeInto(secret(), 'correct horse battery staple')
+    joinBtn().click()
+    expect(onJoin).toHaveBeenCalledTimes(1)
+  })
+
   it('Join calls the room handler with the code and the server and key as typed (trimmed)', () => {
     typeInto(secret(), 'k7m2qx9rabcd1234')
     typeInto(server(), '  wss://relay.example.com  ')

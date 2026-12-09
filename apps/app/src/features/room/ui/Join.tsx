@@ -8,6 +8,7 @@ import { Button, IconCamera, IconImage, keepFieldVisible, t } from '@/shared/ui-
 
 import { MAX_SECRET, formatSecret, generateSecret, looksGenerated, secretOk } from '../model/crypto'
 import { KEY_MAX, type PhotoScan, type JoinForm } from '../model/roomForm'
+import { weakReason } from '../model/strength'
 import { type JoinFields, followApp } from './joinForm'
 
 interface JoinProps {
@@ -53,11 +54,9 @@ export function Join(props: JoinProps) {
     e.preventDefault()
     const code = props.fields.secret().trim()
 
-    if (secretOk(code)) {
-      join(code)
-    } else {
-      setOwn('secretShort') // counted without dashes and spaces
-    }
+    const why = refusal(code)
+
+    return why ? setOwn(why) : join(code)
   }
 
   function scanned(secret: string | null) {
@@ -100,12 +99,18 @@ export function Join(props: JoinProps) {
   )
 }
 
+/** Why a typed secret is not joined ('' = it is): too short (counted without dashes and spaces) or too easy to guess.
+ *  A scanned secret is not checked for that: its room exists already. */
+function refusal(code: string): Key | '' {
+  return secretOk(code) ? weakReason(code) : 'secretShort'
+}
+
 /** A valid secret that was made up (not of the generated shape): a nudge towards "New room". */
 function Tip(props: { secret: string }) {
   return (
     <Show when={secretOk(props.secret) && !looksGenerated(props.secret)}>
       <p id="nudge" class="hint nudge">
-        {t('typedWeaker')}
+        {t((weakReason(props.secret) || 'typedWeaker') as Key)}
       </p>
     </Show>
   )

@@ -1,6 +1,8 @@
-/* The phone page. Even Hub phone-side tokens (design-guidelines): dark palette, yellow accent, 4/8 px grid. */
+/* The phone page. Even Hub phone-side tokens (design-guidelines): dark palette, yellow accent, 4/8 px grid.
+   The light theme follows the phone (prefers-color-scheme): the block below only swaps the colour tokens.
+   --accent is a fill (the text on it is --on-accent); --accent-ink is the yellow as a line or a text: it stays readable on white. */
 :root {
-  color-scheme: dark;
+  color-scheme: dark light;
   interpolate-size: allow-keywords;
   --bg: #111111;
   --surface: #1a1a1a;
@@ -9,14 +11,37 @@
   --text: #ffffff;
   --dim: #9a9a9a;
   --accent: #fef991;
+  --accent-ink: #fef991;
   --on-accent: #232323;
   --red: #ff453a;
+  --red-bg: rgba(255, 69, 58, 0.14);
   --field-2: rgba(255, 255, 255, 0.12);
   --field-focus: rgba(255, 255, 255, 0.14);
+  --field-press: rgba(255, 255, 255, 0.16);
+  --mine: rgba(254, 249, 145, 0.14);
   --mono: ui-monospace, 'SF Mono', Menlo, 'Roboto Mono', monospace;
   --r: 12px;
   --h: 48px;
   --h-sm: 48px;
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    color-scheme: light;
+    --bg: #ffffff;
+    --surface: #f2f2f2;
+    --field: rgba(0, 0, 0, 0.06);
+    --line: rgba(0, 0, 0, 0.12);
+    --text: #111111;
+    --dim: #666666;
+    --accent: #f7ec6a;
+    --accent-ink: #8a7600;
+    --red: #d70015;
+    --red-bg: rgba(215, 0, 21, 0.1);
+    --field-2: rgba(0, 0, 0, 0.1);
+    --field-focus: rgba(0, 0, 0, 0.1);
+    --field-press: rgba(0, 0, 0, 0.12);
+    --mine: rgba(247, 236, 106, 0.45);
+  }
 }
 * {
   box-sizing: border-box;
@@ -128,7 +153,7 @@ button.tool {
   padding: 6px 10px;
   border-radius: 8px;
   background: #3a3a3a;
-  color: var(--text);
+  color: #fff;
   font-size: 13px;
   line-height: 1.2;
   width: max-content; /* as wide as the label, wrapped only at the screen (the left offset must not squeeze it) */
@@ -363,7 +388,7 @@ button.code-btn {
   color: var(--text);
 }
 .bar[data-kind='paused'] .dot {
-  background: var(--accent);
+  background: var(--accent-ink);
 }
 .bar[data-kind='connecting'] .dot {
   animation: blink 1s infinite;
@@ -437,7 +462,7 @@ button.icon:active,
 .seg button:active,
 button.welcome-card:active {
   filter: none;
-  background: rgba(255, 255, 255, 0.16);
+  background: var(--field-press);
 }
 .seg button.on:active {
   background: var(--accent);
@@ -448,7 +473,7 @@ button:disabled:active {
 }
 button:focus-visible,
 summary:focus-visible {
-  outline: 2px solid var(--accent);
+  outline: 2px solid var(--accent-ink);
   outline-offset: 2px;
 }
 button.ghost,
@@ -510,7 +535,7 @@ button.small {
   background: var(--field-focus);
 }
 input {
-  caret-color: var(--accent);
+  caret-color: var(--accent-ink);
 }
 /* a field with its action inside (the secret and Join, the message and Send): one shape, 56 px, the button 48 */
 .combo {
@@ -701,7 +726,7 @@ input {
 }
 .msg.mine {
   align-self: flex-end;
-  background: rgba(254, 249, 145, 0.14);
+  background: var(--mine);
   border-radius: 16px 16px 4px 16px;
 }
 .who {
@@ -806,7 +831,7 @@ input {
 button.danger-row {
   width: 100%;
   margin-top: 16px;
-  background: rgba(255, 69, 58, 0.14);
+  background: var(--red-bg);
   color: var(--red);
 }
 .sheet-head {
@@ -854,7 +879,7 @@ button.danger-row {
   margin-bottom: 8px;
 }
 .model.active {
-  border-color: var(--accent);
+  border-color: var(--accent-ink);
 }
 .model-pick {
   all: unset;
@@ -879,8 +904,8 @@ div.model-pick .radio {
   flex: none;
 }
 .model.active .radio {
-  border-color: var(--accent);
-  background: radial-gradient(var(--accent) 40%, transparent 45%);
+  border-color: var(--accent-ink);
+  background: radial-gradient(var(--accent-ink) 40%, transparent 45%);
 }
 .model-text {
   display: flex;
@@ -1049,7 +1074,7 @@ button:disabled {
 }
 .bar-fill {
   height: 100%;
-  background: var(--accent);
+  background: var(--accent-ink);
   border-radius: 3px;
   transition: width 0.2s;
 }

@@ -31,6 +31,12 @@ export const EN = {
   accessKey: 'Access key',
   keyPh: 'only if the server asks for one',
   typedWeaker: 'A secret you made up is easier to guess. “New room” makes a stronger one.',
+  weakRepeat: 'Too easy to guess: the same characters repeat. “New room” makes a strong secret.',
+  weakSequence:
+    'Too easy to guess: a run of consecutive characters. “New room” makes a strong secret.',
+  weakKeyboard:
+    'Too easy to guess: keys in a row on the keyboard. “New room” makes a strong secret.',
+  weakCommon: 'Too easy to guess: a common password. “New room” makes a strong secret.',
   hint: 'Messages are encrypted: only people with this secret can read them. Share it only with your group. The room sees your Even account name.',
   // settings
   settings: 'Settings',
