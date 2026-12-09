@@ -1,9 +1,11 @@
 // On-phone speech recognition: same SttClient interface as stt.ts, but the audio never leaves the device.
-// A sherpa-onnx model (see modelStore.ts) runs in a Web Worker; see worker.ts.
+// A sherpa-onnx model (see modelStore.ts) runs in a Web Worker; see worker.ts. A recording is cut into chunks at pauses
+// (energy.ts); which answer belongs where, and when the text is whole: transcript.ts.
 import { PauseDetector, energy } from './energy'
 import type { SttClient } from './stt'
 import type { Reply, Request } from './worker'
 import type { ModelInfo } from './modelStore'
+import { createTranscript } from './transcript'
 
 export interface LocalStt extends SttClient {
   /** Resolves when the model is loaded (rejects with the reason if not). */
@@ -51,40 +53,18 @@ export function createPcmBuffer() {
 }
 
 /** `hint`: language code for Whisper ('' = let it detect the language). */
-// oxlint-disable-next-line eslint/max-lines-per-function -- a factory: its state and short inner functions live in one closure
 export function startLocalStt(
   model: Pick<ModelInfo, 'id' | 'kind'>,
   hint: string,
   onText: (text: string) => void,
   onError?: (err: unknown) => void,
 ): LocalStt {
-  const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
-  const send = (r: Request, transfer: Transferable[] = []) => worker.postMessage(r, transfer)
+  const worker = startWorker({ id: model.id, kind: model.kind }, hint, answered, onError)
   const buf = createPcmBuffer()
-  let nextId = 1
-  let ignoreUpTo = 0 // replies to requests up to this id were cancelled
-  // A long recording is cut at pauses and decoded phrase by phrase while the person talks; the texts are joined when the
-  // last one is in. Short recordings are one chunk, as before.
-  interface Utterance {
-    parts: (string | null)[] // null = still being decoded
-    ended: boolean
-  }
-  let utt: Utterance = { parts: [], ended: false }
+  const transcript = createTranscript(onText)
   let pause = new PauseDetector()
-  const owner = new Map<number, { utt: Utterance; at: number }>()
-  let resolveReady!: () => void
-  let rejectReady!: (e: Error) => void
-  const ready = new Promise<void>((res, rej) => ((resolveReady = res), (rejectReady = rej)))
 
-  function finish(u: Utterance) {
-    if (!u.ended || u.parts.includes(null)) {
-      return
-    }
-
-    onText(u.parts.filter(Boolean).join(' '))
-  }
-
-  /** Sends what is in the buffer as one chunk of the utterance (a pause was found, or the recording ended). */
+  /** Sends what is in the buffer as one chunk of the recording (a pause was found, or the recording ended). */
   function flush() {
     const pcm = buf.take()
     const e = energy(pcm)
@@ -94,58 +74,32 @@ export function startLocalStt(
     )
 
     if (!e.speech) {
-      return void utt.parts.push('') // silence: nothing to decode
+      return transcript.silence() // nothing to decode
     }
 
-    const id = nextId++
-    owner.set(id, { utt, at: utt.parts.push(null) - 1 })
-    send({ kind: 'recognize', id, pcm: new Int16Array(pcm.buffer) }, [pcm.buffer])
+    worker.recognize(transcript.chunk(), pcm)
   }
 
-  worker.onmessage = (e: MessageEvent<Reply>) => {
-    const r = e.data
+  function answered(r: Reply) {
+    const fill = transcript.take(r.id)
 
-    if (r.id === 0) {
-      // loading the model: reported through `ready` only
-      if ('error' in r) {
-        rejectReady(new Error(r.error))
-      } else {
-        console.log(`local STT model ready in ${Math.round(r.ms)} ms`)
-        resolveReady()
-      }
-
-      return
-    }
-
-    const o = owner.get(r.id)
-    owner.delete(r.id)
-
-    if (!o || r.id <= ignoreUpTo) {
+    if (!fill) {
       return // cancelled: dropped
     }
 
     if ('error' in r) {
-      onError?.(new Error(r.error))
-    } else {
-      console.log(`local STT: ${Math.round(r.ms)} ms -> ${r.text}`)
-      o.utt.parts[o.at] = r.text
-      finish(o.utt)
+      return onError?.(new Error(r.error))
     }
-  }
 
-  worker.onerror = e => {
-    const err = new Error(e.message || 'STT worker failed')
-    rejectReady(err)
-    onError?.(err)
+    console.log(`local STT: ${Math.round(r.ms)} ms -> ${r.text}`)
+    fill(r.text)
   }
-
-  send({ kind: 'create', model: { id: model.id, kind: model.kind }, hint })
 
   return {
-    ready,
+    ready: worker.ready,
     begin() {
       buf.clear()
-      utt = { parts: [], ended: false }
+      transcript.begin()
       pause = new PauseDetector()
     },
     sendPcm(c) {
@@ -158,15 +112,64 @@ export function startLocalStt(
     },
     end() {
       flush()
-      utt.ended = true
-      finish(utt)
+      transcript.end()
     },
     cancel() {
       buf.clear()
-      ignoreUpTo = nextId - 1
+      transcript.cancel()
     },
     close() {
-      worker.terminate()
+      worker.close()
     },
+  }
+}
+
+/**
+ * The recognizer in its Web Worker: the model starts loading at once (`ready` says how it went); recognize() sends a
+ * chunk (its buffer is handed over), and every answer to one goes to `answered`. A crashed worker rejects `ready` and
+ * goes to `onError`.
+ */
+function startWorker(
+  model: { id: string; kind: ModelInfo['kind'] },
+  hint: string,
+  answered: (r: Reply) => void,
+  onError?: (err: unknown) => void,
+) {
+  const worker = new Worker(new URL('./worker.ts', import.meta.url), { type: 'module' })
+  const send = (r: Request, transfer: Transferable[] = []) => worker.postMessage(r, transfer)
+  let resolveReady!: () => void
+  let rejectReady!: (e: Error) => void
+  const ready = new Promise<void>((res, rej) => ((resolveReady = res), (rejectReady = rej)))
+
+  worker.onmessage = (e: MessageEvent<Reply>) => {
+    const r = e.data
+
+    if (r.id !== 0) {
+      return answered(r)
+    }
+
+    // loading the model: reported through `ready` only
+    if ('error' in r) {
+      return rejectReady(new Error(r.error))
+    }
+
+    console.log(`local STT model ready in ${Math.round(r.ms)} ms`)
+    resolveReady()
+  }
+
+  worker.onerror = e => {
+    const err = new Error(e.message || 'STT worker failed')
+    rejectReady(err)
+    onError?.(err)
+  }
+
+  send({ kind: 'create', model, hint })
+
+  return {
+    ready,
+    recognize(id: number, pcm: Uint8Array) {
+      send({ kind: 'recognize', id, pcm: new Int16Array(pcm.buffer) }, [pcm.buffer])
+    },
+    close: () => worker.terminate(),
   }
 }

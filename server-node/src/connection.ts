@@ -1,181 +1,137 @@
-// One WebSocket of the Node relay, from upgrade to close: entry checks and admission, a place among the room's
-// sockets, every frame through the core rules (handleFrame), and the Result applied: message budget, frames,
-// close, room timers. A drop tells the others and leaves the room to its timer.
+// One WebSocket of the Node relay, from upgrade to close: admission (admission.ts), a place among the room's sockets,
+// every frame through the core rules (handleFrame), and the Result applied: message budget, frames, close, room
+// timers. A drop tells the others and leaves the room to its timer.
 import type { IncomingMessage } from 'node:http'
 import type { WebSocket } from 'ws'
-import { type KeyCheck, checkEntry, ipKey, keyCheck, offeredProtocols, roomParam } from '../../relay-core/src/entry.ts'
-import { type AdmissionGate, TRUSTED_FACTOR, budgetAtt } from '../../relay-core/src/gate.ts'
-import { maxSockets, utcDay } from '../../relay-core/src/limits.ts'
-import { CLOSE_BUSY, ERR_ROOM_FULL, ERR_TOO_MANY_OPEN, errorFrame, membersFrame } from '../../relay-core/src/protocol.ts'
+import { type AdmissionGate, budgetAtt } from '../../relay-core/src/gate.ts'
+import { type Limits, utcDay } from '../../relay-core/src/limits.ts'
+import { membersFrame } from '../../relay-core/src/protocol.ts'
 import { type Result, fanOut, handleFrame, newAtt } from '../../relay-core/src/room.ts'
-import { clientIp } from './clientIp.ts'
+import { type Admission, type Entry, createAdmission } from './admission.ts'
 import type { Config } from './config.ts'
 import type { Stats } from './reaper.ts'
-import { type Conn, type Rooms, joinedConns } from './rooms.ts'
+import { type Conn, type RoomState, type Rooms, joinedConns, sendJson } from './rooms.ts'
 
-/** Who an admitted socket is. */
-interface Entry {
-  /** The room id. */
-  id: string
-  ip: string
-  key: KeyCheck
-  /** What the per-IP limits count by. */
-  ipk: string
+/** What serving a socket works with: the relay's shared parts. */
+interface Relay {
+  limits: Limits
+  gate: AdmissionGate
+  rooms: Rooms
+  admission: Admission
 }
 
-const send = (ws: WebSocket, o: unknown) => {
-  if (ws.readyState === ws.OPEN) {
-    ws.send(JSON.stringify(o))
-  }
+/** One admitted socket in its room. */
+interface Served {
+  ws: WebSocket
+  entry: Entry
+  room: RoomState
+  conn: Conn
 }
 
-// oxlint-disable-next-line eslint/max-lines-per-function -- a factory: the shared state and short inner functions live in one closure
 export function connectionHandler(cfg: Config, gate: AdmissionGate, rooms: Rooms, stats: Stats) {
-  const { limits } = cfg
-  const roomSockets = maxSockets(limits) // per room, joined or not
-  const open = new Map<string, number>() // ip key -> sockets open now (gate.admit counts connection attempts, not these)
-
-  /** A browser sees only "1006" for an HTTP refusal, so: accept, say why, close with a 44xx code. */
-  function refuse(ws: WebSocket, message: string, code: number): null {
-    stats.refused++
-    send(ws, errorFrame(message))
-    ws.close(code, message.slice(0, 120))
-
-    return null
-  }
-
-  /** The entry checks, the admission gate and the socket caps; null = refused (the socket is told why and closed). */
-  function admit(ws: WebSocket, req: IncomingMessage, now: number): Entry | null {
-    const id = roomParam(new URL(req.url ?? '/', 'http://x'))
-    const offered = offeredProtocols(req.headers['sec-websocket-protocol'])
-    const bad = checkEntry(offered, id, req.headers.origin, cfg.origins)
-
-    if (bad) {
-      return refuse(ws, bad.message, bad.code)
-    }
-
-    const ip = clientIp(req, cfg.proxies)
-    const key = keyCheck(offered, cfg.key)
-    const busy = gate.admit(ip, id, now, limits, key)
-
-    if (busy) {
-      return refuse(ws, busy.message, busy.code)
-    }
-
-    if ((rooms.get(id)?.conns.size ?? 0) >= roomSockets) {
-      return refuse(ws, ERR_ROOM_FULL, CLOSE_BUSY)
-    }
-
-    const ipk = ipKey(ip)
-
-    if ((open.get(ipk) ?? 0) >= cfg.ipSockets * (key === 'ok' ? TRUSTED_FACTOR : 1)) {
-      return refuse(ws, ERR_TOO_MANY_OPEN, CLOSE_BUSY)
-    }
-
-    return { id, ip, key, ipk }
-  }
-
-  /** One socket fewer for this IP. */
-  function closed(ipk: string) {
-    const n = (open.get(ipk) ?? 1) - 1
-
-    if (n > 0) {
-      open.set(ipk, n)
-    } else {
-      open.delete(ipk)
-    }
-  }
-
-  /** The admitted socket in its room: frames through the core rules until it closes. */
-  function serve(ws: WebSocket, { id, ip, key, ipk }: Entry, now: number) {
-    const room = rooms.open(id)
-    // per-IP message budget: the gate is in this process, so every message is reported at once
-    const budget = Number.isFinite(limits.ipMsgsDay) ? budgetAtt(gate.msgsLeft(ip, now, limits, key), now) : {}
-    const conn: Conn = { ws, att: { ...newAtt(limits, now), ...budget }, last: now, since: now }
-    room.conns.add(conn)
-
-    const apply = (res: Result) => {
-      const t = Date.now()
-
-      conn.att = res.att.pend
-        ? { ...res.att, pend: 0, left: gate.spend(ip, res.att.pend, t, limits, key), day: utcDay(t) }
-        : res.att
-
-      fanOut(res, conn, joinedConns(room), (c, m) => send(c.ws, m))
-
-      if (res.close) {
-        ws.close(res.close.code, res.close.reason)
-      }
-
-      if (res.joined && !rooms.isLive(id, room)) {
-        return ws.close(1001, 'room closed') // wiped while we were joining
-      }
-
-      if (res.joined) {
-        rooms.keep(room)
-      }
-
-      if (res.left) {
-        conn.since = Date.now()
-        rooms.afterEmpty(id, room)
-      }
-    }
-
-    ws.on('message', (data, isBinary) => {
-      if (isBinary) {
-        return // the app never sends binary: it does not keep a socket alive either
-      }
-
-      conn.last = Date.now()
-
-      try {
-        apply(
-          handleFrame(data.toString(), conn.att, {
-            store: room.store,
-            room: id,
-            others: joinedConns(room, conn).length,
-            limits,
-            now: conn.last,
-          }),
-        )
-      } catch (err) {
-        // a bug in the rules must cost this socket, not the process (every room lives in its memory)
-        console.error('frame handling failed:', err)
-        ws.close(1011, 'server error')
-      }
-    })
-
-    ws.on('close', () => {
-      closed(ipk)
-      room.conns.delete(conn)
-
-      if (!conn.att.joined) {
-        return rooms.forgetIfUnused(id, room)
-      }
-
-      room.lastDrop = Date.now()
-      const left = joinedConns(room)
-
-      for (const c of left) {
-        send(c.ws, membersFrame(left.length))
-      }
-
-      rooms.afterEmpty(id, room)
-    })
-
-    ws.on('error', () => ws.terminate())
-  }
+  const relay: Relay = { limits: cfg.limits, gate, rooms, admission: createAdmission(cfg, gate, rooms, stats) }
 
   return function onConnection(ws: WebSocket, req: IncomingMessage) {
     const now = Date.now()
-    const entry = admit(ws, req, now)
+    const entry = relay.admission.admit(ws, req, now)
 
     if (!entry) {
       return
     }
 
-    open.set(entry.ipk, (open.get(entry.ipk) ?? 0) + 1)
     stats.connects++
-    serve(ws, entry, now)
+    serve(relay, ws, entry, now)
   }
+}
+
+/** The admitted socket in its room: frames through the core rules until it closes. */
+function serve(r: Relay, ws: WebSocket, entry: Entry, now: number) {
+  const { limits, gate } = r
+  const room = r.rooms.open(entry.id)
+  // per-IP message budget: the gate is in this process, so every message is reported at once
+  const budget = Number.isFinite(limits.ipMsgsDay) ? budgetAtt(gate.msgsLeft(entry.ip, now, limits, entry.key), now) : {}
+  const conn: Conn = { ws, att: { ...newAtt(limits, now), ...budget }, last: now, since: now }
+  room.conns.add(conn)
+  const s: Served = { ws, entry, room, conn }
+
+  ws.on('message', (data, isBinary) => {
+    if (isBinary) {
+      return // the app never sends binary: it does not keep a socket alive either
+    }
+
+    received(r, s, data.toString())
+  })
+
+  ws.on('close', () => closed(r, s))
+  ws.on('error', () => ws.terminate())
+}
+
+function received(r: Relay, s: Served, raw: string) {
+  const { conn, room } = s
+  conn.last = Date.now()
+
+  try {
+    apply(
+      r,
+      s,
+      handleFrame(raw, conn.att, {
+        store: room.store,
+        room: s.entry.id,
+        others: joinedConns(room, conn).length,
+        limits: r.limits,
+        now: conn.last,
+      }),
+    )
+  } catch (err) {
+    // a bug in the rules must cost this socket, not the process (every room lives in its memory)
+    console.error('frame handling failed:', err)
+    s.ws.close(1011, 'server error')
+  }
+}
+
+/** The Result of one frame: the message budget, the frames out, a close, the room's timers. */
+function apply(r: Relay, { ws, entry, room, conn }: Served, res: Result) {
+  const t = Date.now()
+
+  conn.att = res.att.pend
+    ? { ...res.att, pend: 0, left: r.gate.spend(entry.ip, res.att.pend, t, r.limits, entry.key), day: utcDay(t) }
+    : res.att
+
+  fanOut(res, conn, joinedConns(room), (c, m) => sendJson(c.ws, m))
+
+  if (res.close) {
+    ws.close(res.close.code, res.close.reason)
+  }
+
+  if (res.joined && !r.rooms.isLive(entry.id, room)) {
+    return ws.close(1001, 'room closed') // wiped while we were joining
+  }
+
+  if (res.joined) {
+    r.rooms.keep(room)
+  }
+
+  if (res.left) {
+    conn.since = Date.now()
+    r.rooms.afterEmpty(entry.id, room)
+  }
+}
+
+/** The socket closed: one fewer for its IP; a member that was in the room is gone for the others. */
+function closed(r: Relay, { entry, room, conn }: Served) {
+  r.admission.release(entry.ipk)
+  room.conns.delete(conn)
+
+  if (!conn.att.joined) {
+    return r.rooms.forgetIfUnused(entry.id, room)
+  }
+
+  room.lastDrop = Date.now()
+  const left = joinedConns(room)
+
+  for (const c of left) {
+    sendJson(c.ws, membersFrame(left.length))
+  }
+
+  r.rooms.afterEmpty(entry.id, room)
 }

@@ -27,13 +27,19 @@ export function createRoomStorage(bridge: EvenAppBridge) {
       write('room', code)
     },
 
-    /** Rejects when the bridge storage cannot be read. */
-    async load(): Promise<SavedRoom> {
-      const server = await read('server')
-      const key = await read('relayKey')
-      const room = await read('room')
+    /** What was saved; null = the bridge storage cannot be read (logged). */
+    async load(): Promise<SavedRoom | null> {
+      try {
+        const server = await read('server')
+        const key = await read('relayKey')
+        const room = await read('room')
 
-      return { server, key, room }
+        return { server, key, room }
+      } catch (err) {
+        console.error('getLocalStorage failed:', err)
+
+        return null
+      }
     },
   }
 }

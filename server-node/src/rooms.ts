@@ -21,6 +21,13 @@ export interface RoomState {
 
 export const joinedConns = (r: RoomState, except?: Conn) => [...r.conns].filter(c => c !== except && c.att.joined)
 
+/** A frame to one socket, if it is still open. */
+export function sendJson(ws: WebSocket, o: unknown) {
+  if (ws.readyState === ws.OPEN) {
+    ws.send(JSON.stringify(o))
+  }
+}
+
 export class Rooms {
   private map = new Map<string, RoomState>()
   private days = new Map<string, DayCount>() // room id -> messages today

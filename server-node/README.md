@@ -48,8 +48,9 @@ The key arrives in the `Sec-WebSocket-Protocol` header (`k.<key>`), the room id 
 | `main.ts` | composition root |
 | `config.ts` | environment, key rules, `TRUST_PROXY` |
 | `clientIp.ts` | the client's address for per-IP limits (socket peer, or `X-Forwarded-For` from a trusted proxy) |
-| `connection.ts` | one socket from upgrade to close |
-| `rooms.ts` | room registry, empty-room timers, daily counts |
+| `admission.ts` | who gets in: entry checks, the admission gate, the room's socket cap, open sockets per IP |
+| `connection.ts` | one socket from upgrade to close: admitted, its frames through the core rules, the Result applied, the drop |
+| `rooms.ts` | room registry, empty-room timers, daily counts, `sendJson` |
 | `reaper.ts` | dead sockets, counters log |
 | `static.ts` | HTTP and `STATIC_DIR` |
 

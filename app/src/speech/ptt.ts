@@ -97,7 +97,7 @@ export function isNoise(raw: string): boolean {
   return !core || /^[\p{Script=Latin}\p{Script=Cyrillic}]$/u.test(core)
 }
 
-// oxlint-disable-next-line eslint/max-lines-per-function -- a factory: its state and short inner functions live in one closure
+// oxlint-disable-next-line eslint/max-lines-per-function -- the push-to-talk state machine (the table at the top) on one screen: the one enter(), the phase timers and every transition in one closure
 export function createPtt(d: PttDeps): Ptt {
   let phase: Phase = 'idle'
   let take: Take = { startedAt: 0, limitHit: false }

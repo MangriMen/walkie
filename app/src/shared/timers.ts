@@ -30,3 +30,29 @@ export function createTimers(): Timers {
     },
   }
 }
+
+/**
+ * One run of `fn` waiting at a time: the returned function asks for a run in `delay` ms, and the sooner run wins (a
+ * later ask while one is due sooner changes nothing; a sooner one replaces it). `fn` reads everything when it runs.
+ */
+export function createSoonest(fn: () => void): (delay: number) => void {
+  const timer = createTimers()
+  let due = Infinity // when the waiting run is due (performance.now()); Infinity = none is waiting
+
+  function run() {
+    due = Infinity
+    fn()
+  }
+
+  return delay => {
+    const at = performance.now() + delay
+
+    if (at >= due) {
+      return
+    }
+
+    timer.clear()
+    due = at
+    timer.after(delay, run)
+  }
+}
