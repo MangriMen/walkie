@@ -85,7 +85,6 @@ export const EN = {
   'model.whisper-base': 'Any language, more accurate than tiny',
   'model.gigaam-v2-ru': 'Accurate, no punctuation',
   // feed
-  you: 'You',
   emptyFeed: 'No messages yet.\nTap the glasses to talk.',
   // status (phone)
   recording: 'Recording…',

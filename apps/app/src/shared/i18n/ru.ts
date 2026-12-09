@@ -81,7 +81,6 @@ export const RU: Record<Key, string> = {
   'model.whisper-tiny': 'Любой язык, знаки препинания, русский распознаёт слабо',
   'model.whisper-base': 'Любой язык, точнее Whisper tiny',
   'model.gigaam-v2-ru': 'Точная, без знаков препинания',
-  you: 'Вы',
   emptyFeed: 'Сообщений пока нет.\nКоснитесь очков и говорите.',
   recording: 'Запись…',
   transcribing: 'Распознавание…',

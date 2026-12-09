@@ -82,7 +82,7 @@ function Message(props: { row: Row }) {
     <div class={['msg', { mine: props.row.mine, cont: props.row.cont }]}>
       <Show when={!props.row.cont}>
         <div class="who">
-          <span>{props.row.mine ? t('you') : props.row.msg.name}</span>
+          <span>{props.row.msg.name}</span>
           <time>{worded(() => clockText(props.row.msg.ts))}</time>
         </div>
       </Show>

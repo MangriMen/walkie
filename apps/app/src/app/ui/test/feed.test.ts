@@ -26,7 +26,7 @@ describe('showFeed', () => {
     expect($('#feed').textContent).toBe('No messages yet.\nTap the glasses to talk.')
   })
 
-  it('shows the messages in the given order, the user own as "You", the others by name, each with its time', () => {
+  it('shows the messages in the given order, everyone by name (the user own too, never "You"), each with its time', () => {
     ui.showFeed(
       [
         { uid: 1, name: 'Anna', text: 'first', ts: T0 },
@@ -38,7 +38,7 @@ describe('showFeed', () => {
 
     const list = items()
     expect(list.map(textOf)).toEqual(['first', 'second', 'third'])
-    expect(list.map(author)).toEqual(['Anna', 'You', 'Boris'])
+    expect(list.map(author)).toEqual(['Anna', 'Me', 'Boris'])
     expect(list.map(m => m.classList.contains('mine'))).toEqual([false, true, false])
 
     for (const m of list) {
@@ -89,6 +89,6 @@ describe('showFeed', () => {
     ui.showFeed([], ME)
     expect($('#feed').textContent).toBe('Сообщений пока нет.\nКоснитесь очков и говорите.')
     ui.showFeed([{ uid: ME, name: 'Me', text: 'x', ts: T0 }], ME)
-    expect(author(items()[0])).toBe('Вы')
+    expect(author(items()[0])).toBe('Me')
   })
 })
