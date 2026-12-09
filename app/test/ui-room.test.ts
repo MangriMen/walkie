@@ -1,6 +1,6 @@
 // @vitest-environment happy-dom
 // Inside a room: the room code in the bar (copy, QR), the status line and the check code (from the store, worded by
-// state/status.ts phoneStatus), and the typed message (intents.say, putBack).
+// status/model/status.ts phoneStatus), and the typed message (intents.say, putBack).
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { $, NO_INTENTS, button, mount, pressEnter, settle, typeInto, visible, type Ui } from './ui-dom'
 
@@ -94,7 +94,7 @@ describe('the room code', () => {
     expect(icon()).toBe(before)
   })
 
-  // Was a bug: while the room key is still being derived the check code is '' (state/status.ts), and the sheet showed
+  // Was a bug: while the room key is still being derived the check code is '' (status/model/status.ts), and the sheet showed
   // a lone ": must match for everyone in this room".
   it('Show QR before the check code is known shows no stray colon, and the check once it is known', async () => {
     ui.set({ room: 'K7M2-QX9R-ABCD-1234', roomLabel: '…', conn: { kind: 'connecting' } })

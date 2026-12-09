@@ -1,7 +1,7 @@
 // Run: bun run test from the repo root. The energy check that drops silent recordings before they are decoded.
 import { readFileSync } from 'node:fs'
 import { expect, test } from 'vitest'
-import { energy } from '../src/asr/energy'
+import { energy } from '../src/features/speech/model/energy'
 
 const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()
 const RATE = 16000

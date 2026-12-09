@@ -7,9 +7,9 @@ Object.assign(globalThis, {
   location: { host: 'x' },
 })
 
-const { createDisplay } = await import('../src/glasses/display')
-const { framed } = await import('../src/state/status')
-type HeaderView = import('../src/state/status').HeaderView
+const { createDisplay } = await import('../src/features/glasses/lib/display')
+const { framed } = await import('../src/features/status/model/status')
+type HeaderView = import('../src/features/status/model/status').HeaderView
 
 const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()
 /** The header as glassesHeader() builds it, around a fixed status text (and battery corner). */
@@ -17,7 +17,7 @@ const header =
   (text: () => string, corner = '') =>
   (view: HeaderView) => ({ ...framed(text(), corner, view), wakeIn: 0 })
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
-/** An empty feed (app/messages.ts: the list, its generation, the messages added in it). */
+/** An empty feed (messages/lib/messages.ts: the list, its generation, the messages added in it). */
 const EMPTY = { list: [], generation: 0, added: 0 }
 
 test('a header that goes A -> B -> A while writes are slow ends on A', async () => {

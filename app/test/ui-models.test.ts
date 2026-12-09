@@ -1,9 +1,9 @@
 // @vitest-environment happy-dom
-// The speech model sheet (ui/screens/Models.tsx through src/ui): the chip in the bar, the first-run choices, the model list
+// The speech model sheet (app/ui/screens/Models.tsx through app/ui): the chip in the bar, the first-run choices, the model list
 // (choose, download, progress, cancel, delete), the Whisper language, the note line, and finding more models.
 // No network: the app side (the speech intents) is a stub.
 import { afterEach, beforeEach, describe, expect, it, vi, type Mock } from 'vitest'
-import { BUILTIN } from '../src/asr/modelStore'
+import { BUILTIN } from '../src/features/speech/api/modelStore'
 import { $, button, buttons, mount, pressEnter, radio, redraw, settle, typeInto, visible, type Ui } from './ui-dom'
 
 type Rows = Parameters<Ui['speech']['show']>[0]

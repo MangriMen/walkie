@@ -2,10 +2,10 @@
 // for the worst text, not for a typical one: JSON escapes control characters to 6 bytes each, an emoji is 4 bytes.
 import { DEFAULT_LIMITS } from 'walkie-relay-core/limits'
 import { expect, test } from 'vitest'
-import { deriveRoom } from '../src/room/crypto'
+import { deriveRoom } from '../src/features/room/model/crypto'
 
 Object.assign(globalThis, { location: { host: 'page.example:5173', protocol: 'http:' } }) // relay.ts reads it on load
-const { MAX_NAME, MAX_TEXT, splitText } = await import('../src/room/relay')
+const { MAX_NAME, MAX_TEXT, splitText } = await import('../src/features/room/api/relay')
 
 const cases: [string, string][] = [
   ['emoji (4 bytes each)', '😀'],

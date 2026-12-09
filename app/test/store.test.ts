@@ -1,7 +1,7 @@
 // Run: bun run test from the repo root. The store: get, set by patch, subscribe and stop.
 import { expect, test } from 'vitest'
 
-const { createStore } = await import('../src/state/store')
+const { createStore } = await import('../src/features/status/model/store')
 
 test('set applies a patch: the fields given change, the others stay; get returns a new object', () => {
   const store = createStore({ a: 1, b: 'x' })

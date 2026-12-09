@@ -1,8 +1,8 @@
-// The ping of the relay link (room/ping.ts) on its own: a fake socket and fake timers. Run: bun run test from the repo root.
+// The ping of the relay link (room/model/ping.ts) on its own: a fake socket and fake timers. Run: bun run test from the repo root.
 import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 Object.assign(globalThis, { window: globalThis, WebSocket: { OPEN: 1 } })
-const { startPing } = await import('../src/room/ping')
+const { startPing } = await import('../src/features/room/model/ping')
 
 /** A socket that only counts its pings. */
 const fakeSocket = (readyState = 1) => ({

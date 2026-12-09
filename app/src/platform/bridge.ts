@@ -1,10 +1,10 @@
 // One queue for the bridge calls that must not overlap: a page rebuild or a text update on the glasses running at the
-// same time as a bridge storage or user info call can crash the BLE link. Callers: glasses/writer.ts and display.ts, app/room.ts, app/roomStorage.ts.
+// same time as a bridge storage or user info call can crash the BLE link. Callers: glasses/api/writer.ts and glasses/lib/display.ts, room/lib/room.ts, room/api/roomStorage.ts.
 //
 // Not queued, on purpose (they call the bridge directly):
 // - audioControl (the mic): a tap must switch it at once, not wait up to 8 s behind a hung render;
-// - getDeviceInfo and onDeviceStatusChanged (battery, app/glassesDevice.ts), the camera and the album (app/roomForm.ts);
-// - the first createStartUpPageContainer (page.ts: runs before anything else is drawn) and shutDownPageContainer on exit.
+// - getDeviceInfo and onDeviceStatusChanged (battery, glasses/api/glassesDevice.ts), the camera and the album (room/model/roomForm.ts);
+// - the first createStartUpPageContainer (glasses/model/page.ts: runs before anything else is drawn) and shutDownPageContainer on exit.
 
 // A call that hangs (flaky BLE hop, up to ~30 s) must not block everything behind it, hence the cap.
 const TIMEOUT_MS = 8000

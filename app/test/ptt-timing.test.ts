@@ -8,7 +8,7 @@ Object.assign(globalThis, {
   localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
 })
 
-const { createPtt } = await import('../src/speech/ptt')
+const { createPtt } = await import('../src/features/speech/lib/ptt')
 const { setLangPref } = await import('../src/shared/i18n')
 setLangPref('en')
 

@@ -10,10 +10,10 @@ Object.assign(globalThis, {
   location: { host: 'x' },
 })
 
-const { createDisplay } = await import('../src/glasses/display')
-const { framed } = await import('../src/state/status')
-type HeaderView = import('../src/state/status').HeaderView
-const { wrap, rowsOf, INNER_W } = await import('../src/glasses/rows')
+const { createDisplay } = await import('../src/features/glasses/lib/display')
+const { framed } = await import('../src/features/status/model/status')
+type HeaderView = import('../src/features/status/model/status').HeaderView
+const { wrap, rowsOf, INNER_W } = await import('../src/features/glasses/model/rows')
 const { getTextWidth } = await import('@evenrealities/pretext')
 
 const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()
@@ -86,7 +86,7 @@ const bridge: any = { textContainerUpgrade: async (c: any) => (writes.push({ id:
 const msg = (text: string, name = 'Ann') => ({ id: 0, uid: 1, name, text, ts: 0 })
 type Msg = ReturnType<typeof msg>
 
-/** The feed as app/messages.ts keeps it: an added message is counted, clear() starts a new generation. */
+/** The feed as messages/lib/messages.ts keeps it: an added message is counted, clear() starts a new generation. */
 function feedOf(msgs: Msg[]) {
   const list = [...msgs]
   let generation = 0
@@ -104,7 +104,7 @@ function feedOf(msgs: Msg[]) {
       list.push(...m)
       added += m.length
     },
-    /** The oldest leaves a full feed (app/messages.ts keeps the last 100). */
+    /** The oldest leaves a full feed (messages/lib/messages.ts keeps the last 100). */
     shift() {
       list.shift()
     },
@@ -249,7 +249,7 @@ test('the time opens every message; one message needs no "older" hint', async ()
 })
 
 test('hint right-aligned in the header', async () => {
-  const { rightAligned } = await import('../src/glasses/rows')
+  const { rightAligned } = await import('../src/features/glasses/model/rows')
   const line = rightAligned('#G2TA EN · tap to talk', 'older ▼')
 
   ok(
@@ -277,14 +277,14 @@ test('untrusted text', async () => {
 })
 
 test('the battery sits at the right end, left of "older"', async () => {
-  const { rightAligned } = await import('../src/glasses/rows')
+  const { rightAligned } = await import('../src/features/glasses/model/rows')
   const line = rightAligned('#ABCD RU · тап — говорить · осталось 40', '85% · старые ▼')
   ok(line.endsWith('85% · старые ▼') && line.startsWith('#ABCD'), 'left status, then the corner')
   ok(getTextWidth(line) <= 556, `fits the header (${Math.round(getTextWidth(line))} px)`)
 })
 
 test('the header keeps "older" when the battery does not fit with it, and the left text when nothing does', async () => {
-  const { withRight } = await import('../src/glasses/rows')
+  const { withRight } = await import('../src/features/glasses/model/rows')
   const left = '#ABCD choose speech model on phone · 8 msgs left'
   const both = withRight(left, '100% · older ▼', 'older ▼', '100%')
   ok(both.endsWith('older ▼') && !both.includes('100%'), 'only "older" fits: it wins over the battery')

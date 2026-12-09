@@ -9,7 +9,7 @@ import {
   normalizeSecret,
   pbkdf2,
   secretOk,
-} from '../src/room/crypto'
+} from '../src/features/room/model/crypto'
 
 const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()
 

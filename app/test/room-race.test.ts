@@ -32,10 +32,10 @@ Object.assign(globalThis, {
 })
 
 const form = { server: 'ws://127.0.0.1:1', key: '' }
-const { createRoom } = await import('../src/app/room')
-const { initialState } = await import('../src/state/model')
-const { createStore } = await import('../src/state/store')
-const { secretOk } = await import('../src/room/crypto')
+const { createRoom } = await import('../src/features/room/lib/room')
+const { initialState } = await import('../src/features/status/model/model')
+const { createStore } = await import('../src/features/status/model/store')
+const { secretOk } = await import('../src/features/room/model/crypto')
 
 const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))

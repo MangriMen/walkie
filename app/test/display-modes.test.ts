@@ -12,8 +12,8 @@ Object.assign(globalThis, {
   location: { host: 'x' },
 })
 
-const { createDisplay } = await import('../src/glasses/display')
-const { framed } = await import('../src/state/status')
+const { createDisplay } = await import('../src/features/glasses/lib/display')
+const { framed } = await import('../src/features/status/model/status')
 const { setLangPref } = await import('../src/shared/i18n')
 setLangPref('en')
 
@@ -29,7 +29,7 @@ const msg = (text: string, name = 'Ann'): Msg => ({ id: 0, uid: name === 'Me' ? 
 const long = (n: number) =>
   Array.from({ length: n }, (_, i) => msg(`сообщение номер ${i + 1}, достаточно длинное чтобы занять строку`))
 
-/** The feed as app/messages.ts keeps it: an added message is counted, clear() starts a new generation. */
+/** The feed as messages/lib/messages.ts keeps it: an added message is counted, clear() starts a new generation. */
 function feedOf(msgs: Msg[]) {
   const list = [...msgs]
   let generation = 0

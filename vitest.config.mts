@@ -1,3 +1,4 @@
+import { fileURLToPath } from 'node:url'
 import { defineConfig } from 'vitest/config'
 
 // One run for every package. Some tests wait for real timers and derive keys with 600 000 PBKDF2 rounds, hence the long timeout.
@@ -7,6 +8,8 @@ import { defineConfig } from 'vitest/config'
 const UI_TESTS = 'app/test/ui-*.test.{ts,tsx}'
 
 export default defineConfig({
+  // `@/` is the app's src folder (app/tsconfig.json paths, app/vite.config.ts).
+  resolve: { alias: { '@': fileURLToPath(new URL('./app/src', import.meta.url)) } },
   test: {
     testTimeout: 60_000,
     hookTimeout: 60_000,

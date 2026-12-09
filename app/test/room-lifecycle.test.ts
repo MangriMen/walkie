@@ -69,7 +69,7 @@ const feeds: string[][] = []
 
 const A = 'A9S0-6BKP-6KWA-8EMJ'
 const B = 'BBBB-CCCC-DDDD-EEEE'
-const realCrypto = await vi.importActual<typeof import('../src/room/crypto')>('../src/room/crypto')
+const realCrypto = await vi.importActual<typeof import('../src/features/room/model/crypto')>('../src/features/room/model/crypto')
 type Keys = Awaited<ReturnType<typeof realCrypto.deriveRoom>>
 const keysOf = new Map<string, Keys>()
 
@@ -81,7 +81,7 @@ for (const s of [A, B]) {
 let held = false
 const deriving: { secret: string; release(): void }[] = []
 
-vi.doMock('../src/room/crypto', () => ({
+vi.doMock('../src/features/room/model/crypto', () => ({
   ...realCrypto,
   deriveRoom: (secret: string) =>
     new Promise<Keys>(resolve => {
@@ -95,12 +95,12 @@ vi.doMock('../src/room/crypto', () => ({
     }),
 }))
 
-const { createRoom } = await import('../src/app/room')
+const { createRoom } = await import('../src/features/room/lib/room')
 const { connectRedraw } = await import('../src/app/redraw')
-const { createMessages } = await import('../src/app/messages')
-const { initialState, msg } = await import('../src/state/model')
-const { glassesHeader, phoneStatus } = await import('../src/state/status')
-const { createStore } = await import('../src/state/store')
+const { createMessages } = await import('../src/features/messages/lib/messages')
+const { initialState, msg } = await import('../src/features/status/model/model')
+const { glassesHeader, phoneStatus } = await import('../src/features/status/model/status')
+const { createStore } = await import('../src/features/status/model/store')
 const { setLangPref, t } = await import('../src/shared/i18n')
 setLangPref('en')
 

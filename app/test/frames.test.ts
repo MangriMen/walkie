@@ -1,9 +1,9 @@
-// The relay's frames (room/frames.ts) against a fake link: what each frame does to the link and what is reported.
+// The relay's frames (room/model/frames.ts) against a fake link: what each frame does to the link and what is reported.
 // The whole client with a fake socket: relay-lifecycle.test.ts. Run: bun run test from the repo root.
 import { expect, test, vi } from 'vitest'
-import type { LinkPhase } from '../src/room/link'
+import type { LinkPhase } from '../src/features/room/model/link'
 
-const { relayFrames } = await import('../src/room/frames')
+const { relayFrames } = await import('../src/features/room/model/frames')
 vi.spyOn(console, 'log').mockImplementation(() => {})
 vi.spyOn(console, 'warn').mockImplementation(() => {})
 

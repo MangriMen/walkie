@@ -14,15 +14,15 @@ Object.assign(globalThis, {
 })
 
 const { listenToGlasses } = await import('../src/app/glassesInput')
-const { createTalk } = await import('../src/app/talk')
-const { glassesHeader } = await import('../src/state/status')
-const { initialState } = await import('../src/state/model')
-const { createStore } = await import('../src/state/store')
-type State = import('../src/state/model').State
+const { createTalk } = await import('../src/features/speech/lib/talk')
+const { glassesHeader } = await import('../src/features/status/model/status')
+const { initialState } = await import('../src/features/status/model/model')
+const { createStore } = await import('../src/features/status/model/store')
+type State = import('../src/features/status/model/model').State
 const { setLangPref, t, tr } = await import('../src/shared/i18n')
 setLangPref('en')
 
-type ModelState = import('../src/app/recognizer').ModelState
+type ModelState = import('../src/features/speech/lib/recognizer').ModelState
 const TAP = { sysEvent: {} }
 const MENU_CANCEL = { menuItemClickEvent: { itemID: 2 } }
 const BACKGROUND = { sysEvent: { eventType: OsEventTypeList.FOREGROUND_EXIT_EVENT } }

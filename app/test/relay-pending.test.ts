@@ -37,8 +37,8 @@ Object.assign(globalThis, {
 })
 
 Object.defineProperty(globalThis, 'navigator', { value: { language: 'en' }, configurable: true })
-const { startRelay } = await import('../src/room/relay')
-const { deriveRoom, generateSecret } = await import('../src/room/crypto')
+const { startRelay } = await import('../src/features/room/api/relay')
+const { deriveRoom, generateSecret } = await import('../src/features/room/model/crypto')
 
 const keys = await deriveRoom(generateSecret(), 1000)
 

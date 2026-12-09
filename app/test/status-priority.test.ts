@@ -12,12 +12,12 @@ Object.assign(globalThis, {
   document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' },
 })
 
-const { glassesHeader, phoneStatus } = await import('../src/state/status')
-const { NO_ERRORS, initialState, noteOf, withError } = await import('../src/state/model')
-const { createStore } = await import('../src/state/store')
-const { createDisplay } = await import('../src/glasses/display')
+const { glassesHeader, phoneStatus } = await import('../src/features/status/model/status')
+const { NO_ERRORS, initialState, noteOf, withError } = await import('../src/features/status/model/model')
+const { createStore } = await import('../src/features/status/model/store')
+const { createDisplay } = await import('../src/features/glasses/lib/display')
 const { setLangPref, t, tr } = await import('../src/shared/i18n')
-type State = import('../src/state/model').State
+type State = import('../src/features/status/model/model').State
 setLangPref('en')
 
 const LIMIT = 'room limit reached for today'

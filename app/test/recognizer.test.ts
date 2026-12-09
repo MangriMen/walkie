@@ -1,5 +1,5 @@
 // The recognizer glue: starting the chosen model, errors that come before anyone listens, a model change while
-// a recording is going (app/talk.ts), a slow model that finishes after the choice changed. Run: bun run test from the
+// a recording is going (speech/lib/talk.ts), a slow model that finishes after the choice changed. Run: bun run test from the
 // repo root.
 import { beforeEach, expect, test, vi } from 'vitest'
 
@@ -27,13 +27,13 @@ interface Fake {
 }
 const started: Fake[] = []
 /** The choice in the speech settings, handed to the recognizer as main.ts does. */
-type Model = NonNullable<import('../src/app/recognizer').ModelChoice['model']>
+type Model = NonNullable<import('../src/features/speech/lib/recognizer').ModelChoice['model']>
 const choice: { model: Model | null; whisperLang: string } = {
   model: null,
   whisperLang: '',
 }
 
-vi.doMock('../src/asr/localStt', () => ({
+vi.doMock('../src/features/speech/lib/localStt', () => ({
   startLocalStt(_m: unknown, _h: string, _onText: unknown, onError: (e: unknown) => void) {
     let resolve!: () => void
     let reject!: (e: unknown) => void
@@ -57,10 +57,10 @@ vi.doMock('../src/asr/localStt', () => ({
   },
 }))
 
-const { createRecognizer } = await import('../src/app/recognizer')
-const { createTalk } = await import('../src/app/talk')
-const { initialState, msg, noteOf, topError, withError } = await import('../src/state/model')
-const { createStore } = await import('../src/state/store')
+const { createRecognizer } = await import('../src/features/speech/lib/recognizer')
+const { createTalk } = await import('../src/features/speech/lib/talk')
+const { initialState, msg, noteOf, topError, withError } = await import('../src/features/status/model/model')
+const { createStore } = await import('../src/features/status/model/store')
 
 const flush = () => new Promise(r => setTimeout(r, 0))
 const MODEL: Model = { id: 'm1', kind: 'transducer', lang: 'ru' }
@@ -78,7 +78,7 @@ function storeWrites(): string[] {
   return calls
 }
 
-/** The recognizer alone; `listening`: a listener that logs a failure is bound (as app/talk.ts binds the push-to-talk). */
+/** The recognizer alone; `listening`: a listener that logs a failure is bound (as speech/lib/talk.ts binds the push-to-talk). */
 function rig(listening = true) {
   const rec = createRecognizer({ store, choice })
   const calls = storeWrites() // after the creation: its own writes are not counted

@@ -18,8 +18,8 @@ const form = { server: 'wss://relay.example.com', key: '' }
 
 let deriveFails = false
 
-vi.doMock('../src/room/crypto', async importActual => {
-  const actual = await importActual<typeof import('../src/room/crypto')>()
+vi.doMock('../src/features/room/model/crypto', async importActual => {
+  const actual = await importActual<typeof import('../src/features/room/model/crypto')>()
 
   return {
     ...actual,
@@ -34,13 +34,13 @@ vi.doMock('../src/room/crypto', async importActual => {
 })
 
 interface Started {
-  opts: Parameters<typeof import('../src/room/relay').startRelay>[0]
+  opts: Parameters<typeof import('../src/features/room/api/relay').startRelay>[0]
   closed: boolean
 }
 const relays: Started[] = []
 
-vi.doMock('../src/room/relay', async importActual => {
-  const actual = await importActual<typeof import('../src/room/relay')>()
+vi.doMock('../src/features/room/api/relay', async importActual => {
+  const actual = await importActual<typeof import('../src/features/room/api/relay')>()
 
   return {
     ...actual,
@@ -53,10 +53,10 @@ vi.doMock('../src/room/relay', async importActual => {
   }
 })
 
-const { createRoom } = await import('../src/app/room')
-const { initialState, msg } = await import('../src/state/model')
-const { createStore } = await import('../src/state/store')
-type State = import('../src/state/model').State
+const { createRoom } = await import('../src/features/room/lib/room')
+const { initialState, msg } = await import('../src/features/status/model/model')
+const { createStore } = await import('../src/features/status/model/store')
+type State = import('../src/features/status/model/model').State
 type JoinForm = import('../src/shared/types').JoinForm
 
 const SECRET = 'A9S0-6BKP-6KWA-8EMJ'

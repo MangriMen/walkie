@@ -146,7 +146,7 @@
     "**/dist",
     "**/dist-ehpk",
     "**/public",
-    "app/src/asr/sherpa",
+    "app/src/platform/sherpa",
     "**/node_modules",
     "**/.wrangler"
   ]

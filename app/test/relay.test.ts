@@ -13,8 +13,8 @@ Object.assign(globalThis, {
   location: { host: 'x' },
 })
 
-const { startRelay } = await import('../src/room/relay')
-const { deriveRoom, generateSecret } = await import('../src/room/crypto')
+const { startRelay } = await import('../src/features/room/api/relay')
+const { deriveRoom, generateSecret } = await import('../src/features/room/model/crypto')
 
 const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()
 const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))

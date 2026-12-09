@@ -1,4 +1,4 @@
-// The speech models' files (app/modelFiles.ts): a download with its progress, cancel, a failure, delete. The model
+// The speech models' files (speech/api/modelFiles.ts): a download with its progress, cancel, a failure, delete. The model
 // store is a fake. Run: bun run test from the repo root.
 import { expect, test, vi } from 'vitest'
 
@@ -6,7 +6,7 @@ const RU = { id: 'ru', kind: 'transducer', lang: 'ru', repo: 'x/ru' }
 let fetching: { chunk(f: number): void; done(): void; fail(e: Error): void; signal: AbortSignal } | null = null
 let removeFails = false
 
-vi.doMock('../src/asr/modelStore', () => ({
+vi.doMock('../src/features/speech/api/modelStore', () => ({
   allModels: () => [RU],
   findModel: (id: string) => (id === RU.id ? RU : undefined),
   isInstalled: async () => false,
@@ -23,7 +23,7 @@ vi.doMock('../src/asr/modelStore', () => ({
 }))
 
 Object.defineProperty(globalThis, 'navigator', { value: { language: 'en' }, configurable: true })
-const { createModelFiles } = await import('../src/app/modelFiles')
+const { createModelFiles } = await import('../src/features/speech/api/modelFiles')
 
 const flush = () => new Promise(r => setTimeout(r, 0))
 

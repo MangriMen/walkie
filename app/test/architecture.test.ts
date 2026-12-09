@@ -1,0 +1,176 @@
+// The structure rules of app/src (see app/README.md, "src/"): the layers point one way, another module is reached only
+// through its index.ts, a feature has only api/ model/ lib/ ui/, and the features form no cycles.
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { dirname, join, normalize, relative, sep } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { describe, expect, test } from 'vitest'
+
+const SRC = fileURLToPath(new URL('../src', import.meta.url))
+const FEATURE_FOLDERS = new Set(['api', 'model', 'lib', 'ui'])
+const SOURCE = /\.(ts|tsx)$/
+const SPECIFIER = /(?:from\s*|import\s*\(?\s*)['"]([^'"]+)['"]/g
+
+function walk(dir: string): string[] {
+  return readdirSync(dir).flatMap(name => {
+    const full = join(dir, name)
+
+    return statSync(full).isDirectory() ? walk(full) : [full]
+  })
+}
+
+const files = walk(SRC)
+  .map(f => relative(SRC, f).split(sep).join('/'))
+  .filter(f => SOURCE.test(f) && !f.endsWith('.d.ts'))
+
+/** The module a file belongs to: `features/x`, `app/ui`, `platform/sherpa`; every other file is a module of its own. */
+function moduleOf(file: string): string {
+  const feature = /^features\/([^/]+)\//.exec(file)
+
+  if (feature) {
+    return `features/${feature[1]}`
+  }
+
+  if (file.startsWith('app/ui/')) {
+    return 'app/ui'
+  }
+
+  if (file.startsWith('platform/sherpa/')) {
+    return 'platform/sherpa'
+  }
+
+  return file.startsWith('shared/') ? 'shared' : file.replace(SOURCE, '')
+}
+
+function layerOf(file: string): 'app' | 'features' | 'platform' | 'shared' {
+  if (file.startsWith('features/')) {
+    return 'features'
+  }
+
+  if (file.startsWith('platform/')) {
+    return 'platform'
+  }
+
+  return file.startsWith('shared/') ? 'shared' : 'app'
+}
+
+const MAY_IMPORT = {
+  app: ['app', 'features', 'platform', 'shared'],
+  features: ['features', 'platform', 'shared'],
+  platform: ['platform', 'shared'],
+  shared: ['shared'],
+}
+
+/** What a file imports inside src, as { spec, path } (path: the src-relative target without extension; null = alias). */
+function localImports(file: string): { spec: string; target: string }[] {
+  const text = readFileSync(join(SRC, file), 'utf8')
+  const found: { spec: string; target: string }[] = []
+
+  for (const [, spec] of text.matchAll(SPECIFIER)) {
+    if (spec.startsWith('@/')) {
+      found.push({ spec, target: spec.slice(2) })
+    } else if (spec.startsWith('.')) {
+      const target = relative(SRC, normalize(join(SRC, dirname(file), spec)))
+        .split(sep)
+        .join('/')
+
+      found.push({ spec, target })
+    }
+  }
+
+  return found
+}
+
+function layerBreaks(file: string): string[] {
+  return localImports(file)
+    .filter(({ target }) => !MAY_IMPORT[layerOf(file)].includes(layerOf(target)))
+    .map(({ spec }) => `${file} imports ${spec}`)
+}
+
+/** One import of `file` against the module rules; [] = fine. */
+function importBreak(file: string, { spec, target }: { spec: string; target: string }): string[] {
+  const theirs = moduleOf(`${target}.ts`)
+  const alias = spec.startsWith('@/')
+
+  if (theirs === moduleOf(file)) {
+    // inside the module: relative, to a file (not to the module's own index)
+    return alias || /^\.{1,2}\/(index)?$/.test(spec) || spec.endsWith('/index') ? [`${file}: ${spec}`] : []
+  }
+
+  if (!alias) {
+    return [`${file}: ${spec} (use @/ across modules)`]
+  }
+
+  // across modules: `@/features/x` and `@/app/ui` (the index), or a single-file / flat module
+  const isIndex = /^(features\/[^/]+|app\/ui)$/.test(target)
+  const deep = /^(features\/[^/]+\/|app\/ui\/)/.test(target)
+
+  return deep || (theirs.startsWith('features/') && !isIndex) ? [`${file}: ${spec} (not the index)`] : []
+}
+
+function importBreaks(file: string): string[] {
+  return localImports(file).flatMap(imp => importBreak(file, imp))
+}
+
+describe('app/src structure', () => {
+  test('a feature has index.ts and the folders api, model, lib, ui, nothing else, no nesting', () => {
+    const bad = files.filter(f => {
+      const m = /^features\/[^/]+\/(.*)$/.exec(f)
+
+      if (!m) {
+        return false
+      }
+
+      const parts = m[1].split('/')
+
+      return parts.length === 1 ? m[1] !== 'index.ts' : parts.length !== 2 || !FEATURE_FOLDERS.has(parts[0])
+    })
+
+    expect(bad).toEqual([])
+  })
+
+  test('layers point one way: app -> features -> platform, shared', () => {
+    expect(files.flatMap(layerBreaks)).toEqual([])
+  })
+
+  test('another module is imported through its index.ts only; inside a module imports are relative', () => {
+    expect(files.flatMap(importBreaks)).toEqual([])
+  })
+
+  test('the features form no cycles', () => {
+    const edges = new Map<string, Set<string>>()
+
+    for (const f of files.filter(x => x.startsWith('features/'))) {
+      const set = edges.get(moduleOf(f)) ?? new Set<string>()
+
+      edges.set(moduleOf(f), set)
+
+      for (const { target } of localImports(f)) {
+        const theirs = moduleOf(`${target}.ts`)
+
+        if (theirs.startsWith('features/') && theirs !== moduleOf(f)) {
+          set.add(theirs)
+        }
+      }
+    }
+
+    const cycles: string[] = []
+
+    function visit(node: string, path: string[]) {
+      if (path.includes(node)) {
+        cycles.push([...path.slice(path.indexOf(node)), node].join(' -> '))
+
+        return
+      }
+
+      for (const next of edges.get(node) ?? []) {
+        visit(next, [...path, node])
+      }
+    }
+
+    for (const node of edges.keys()) {
+      visit(node, [])
+    }
+
+    expect(cycles).toEqual([])
+  })
+})

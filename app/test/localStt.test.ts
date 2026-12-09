@@ -22,7 +22,7 @@ class FakeWorker {
 }
 
 Object.assign(globalThis, { Worker: FakeWorker })
-const { startLocalStt } = await import('../src/asr/localStt')
+const { startLocalStt } = await import('../src/features/speech/lib/localStt')
 
 const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()
 const RATE = 16000

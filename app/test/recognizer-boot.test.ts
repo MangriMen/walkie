@@ -1,4 +1,4 @@
-// The recognizer together with the real push-to-talk (bound by app/talk.ts), the real store, the real redraw and the
+// The recognizer together with the real push-to-talk (bound by speech/lib/talk.ts), the real store, the real redraw and the
 // real status texts, built in the order main.ts uses: the store and the recognizer first, so the model loads while the
 // bridge connects; the push-to-talk once the bridge is there (boot()). The speech model is a fake whose loading the
 // test settles. (The recognizer glue alone: recognizer.test.ts.) Run: bun run test from the repo root.
@@ -30,7 +30,7 @@ interface Fake {
 }
 const started: Fake[] = []
 
-vi.doMock('../src/asr/localStt', () => ({
+vi.doMock('../src/features/speech/lib/localStt', () => ({
   startLocalStt(m: { id: string }, _hint: string, onText: (t: string) => void, onError: (e: unknown) => void) {
     let resolve!: () => void
     let reject!: (e: unknown) => void
@@ -58,18 +58,18 @@ vi.doMock('../src/asr/localStt', () => ({
   },
 }))
 
-type Model = NonNullable<import('../src/app/recognizer').ModelChoice['model']>
+type Model = NonNullable<import('../src/features/speech/lib/recognizer').ModelChoice['model']>
 /** The choice in the speech settings, handed to the recognizer as main.ts does. */
 const speech: { model: Model | null; whisperLang: string } = { model: null, whisperLang: '' }
-const { createRecognizer } = await import('../src/app/recognizer')
+const { createRecognizer } = await import('../src/features/speech/lib/recognizer')
 const { connectRedraw } = await import('../src/app/redraw')
-const { createTalk } = await import('../src/app/talk')
-const { glassesHeader, phoneStatus } = await import('../src/state/status')
-const { initialState, msg, noteOf, topError, withError } = await import('../src/state/model')
-const { createStore } = await import('../src/state/store')
-type State = import('../src/state/model').State
-type PhoneStatus = import('../src/state/status').PhoneStatus
-type Ptt = import('../src/speech/ptt').Ptt
+const { createTalk } = await import('../src/features/speech/lib/talk')
+const { glassesHeader, phoneStatus } = await import('../src/features/status/model/status')
+const { initialState, msg, noteOf, topError, withError } = await import('../src/features/status/model/model')
+const { createStore } = await import('../src/features/status/model/store')
+type State = import('../src/features/status/model/model').State
+type PhoneStatus = import('../src/features/status/model/status').PhoneStatus
+type Ptt = import('../src/features/speech/lib/ptt').Ptt
 const { setLangPref, t } = await import('../src/shared/i18n')
 setLangPref('en')
 
@@ -278,7 +278,7 @@ describe('the header note', () => {
 
 describe('which error the phone shows: the glasses page first, then the model, then recognition', () => {
   // Was a gap: state.error was one slot and the last writer won; only a model becoming ready spared the page error. Now
-  // every source has its own slot (state/model.ts Errors) and the phone shows the first by priority.
+  // every source has its own slot (status/model/model.ts Errors) and the phone shows the first by priority.
   test('a model that fails to load does not hide the glasses page error', async () => {
     speech.model = RU
     const { store, line } = rig()

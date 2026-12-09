@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest'
 
 Object.assign(globalThis, { window: globalThis, indexedDB: undefined })
-const { readToBlob } = await import('../src/asr/modelStore')
+const { readToBlob } = await import('../src/features/speech/api/modelStore')
 
 const stream = (chunks: Uint8Array[]) => {
   let i = 0

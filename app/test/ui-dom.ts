@@ -1,6 +1,6 @@
 // Helpers for the phone screen tests (app/test/ui-*.test.ts, run in happy-dom: see vitest.config.mts).
 //
-// These tests pin the behaviour of the phone screen. They go through the public interface of `src/ui` (what main.ts
+// These tests pin the behaviour of the phone screen. They go through the public interface of `app/ui` (what main.ts
 // and app/ use: mountUi with the store, and what it returns: connect, fillForm, putBack, showFeed, speech.show /
 // speech.progress) and look at the page the way a user does: by role, accessible name, label and visible text. Where
 // that is not enough they use element ids; those ids (and the few classes and data attributes marked "contract" in
@@ -13,12 +13,12 @@
 // Solid applies updates in a microtask, as a browser does after each user event. So the helpers that look at the page
 // draw what is pending first, and the ones that type draw after typing; redraw() does it by hand.
 import { vi } from 'vitest'
-import type { Intents, Ui as Screen } from '../src/ui'
-import type { State } from '../src/state/model'
+import type { Intents, Ui as Screen } from '../src/app/ui/index'
+import type { State } from '../src/features/status/model/model'
 
 /** The page under test: what mountUi() returned and the store it follows. */
 export type Ui = Screen & {
-  store: import('../src/state/model').AppStore
+  store: import('../src/features/status/model/model').AppStore
   /** A store patch (what the app's controllers do). */
   set(patch: Partial<State>): void
 }
@@ -55,10 +55,10 @@ export async function mount(
 ): Promise<Ui> {
   vi.resetModules()
   freshPage(opts)
-  const ui = await import('../src/ui')
+  const ui = await import('../src/app/ui/index')
   const { flush } = await import('solid-js') // the instance the page uses (vi.resetModules gives a new one)
-  const { createStore } = await import('../src/state/store')
-  const { initialState } = await import('../src/state/model')
+  const { createStore } = await import('../src/features/status/model/store')
+  const { initialState } = await import('../src/features/status/model/model')
   flushNow = flush
   const store = createStore(initialState())
   const screen = ui.mountUi(document.querySelector<HTMLElement>('#app')!, { store })

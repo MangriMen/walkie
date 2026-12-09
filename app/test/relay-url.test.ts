@@ -3,7 +3,7 @@
 import { expect, test } from 'vitest'
 
 Object.assign(globalThis, { location: { host: 'page.example:5173', protocol: 'http:' } })
-const { KEY_RE, checkRelayUrl, relayUrl } = await import('../src/room/relay')
+const { KEY_RE, checkRelayUrl, relayUrl } = await import('../src/features/room/api/relay')
 
 test('an empty field uses the default: /relay on the page host', () => {
   expect(relayUrl('')).toBe('ws://page.example:5173/relay')

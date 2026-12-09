@@ -9,7 +9,7 @@
     "**/dist",
     "**/dist-ehpk",
     "**/public",
-    "app/src/asr/sherpa",
+    "app/src/platform/sherpa",
     "**/.wrangler",
     "**/*.ehpk",
     "bun.lock",

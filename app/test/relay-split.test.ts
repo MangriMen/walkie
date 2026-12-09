@@ -2,7 +2,7 @@
 import { expect, test } from 'vitest'
 
 Object.assign(globalThis, { window: globalThis, document: { addEventListener() {} }, location: { host: 'x' } })
-const { splitText } = await import('../src/room/relay')
+const { splitText } = await import('../src/features/room/api/relay')
 const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()
 
 test('splitText', () => {

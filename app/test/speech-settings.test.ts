@@ -10,11 +10,11 @@ Object.assign(globalThis, {
   localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
 })
 
-let handler!: import('../src/ui').SpeechActions // what the sheet asks for: the last rig's
+let handler!: import('@/features/speech').SpeechActions // what the sheet asks for: the last rig's
 const shown: (string | null)[] = [] // the active model id of every redraw of the sheet
 
 /** The sheet as main.ts hands it in (ui.speech). */
-const view: import('../src/ui').SpeechView = {
+const view: import('@/features/speech').SpeechView = {
   show: (_rows, active) => void shown.push(active),
   progress() {},
 }
@@ -25,7 +25,7 @@ const CUSTOM = { id: 'custom', kind: 'transducer', lang: 'de', repo: 'y/de' }
 const ALL = [RU, WHISPER, CUSTOM]
 const onPhone = new Set<string>()
 
-vi.doMock('../src/asr/modelStore', () => ({
+vi.doMock('../src/features/speech/api/modelStore', () => ({
   BUILTIN: [RU, WHISPER],
   allModels: () => ALL,
   findModel: (id: string | null) => ALL.find(m => m.id === id),
@@ -37,7 +37,7 @@ vi.doMock('../src/asr/modelStore', () => ({
   resolveRepo: async () => ({ info: CUSTOM }),
 }))
 
-const { createSpeechSettings, loadSpeechChoice } = await import('../src/app/speechSettings')
+const { createSpeechSettings, loadSpeechChoice } = await import('../src/features/speech/lib/speechSettings')
 
 const flush = () => new Promise(r => setTimeout(r, 0))
 

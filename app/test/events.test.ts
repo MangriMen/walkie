@@ -10,7 +10,7 @@ Object.assign(globalThis, {
   localStorage: { getItem: (k: string) => mem.get(k) ?? null, setItem: (k: string, v: string) => void mem.set(k, v) },
 })
 
-const { routeGlassesEvents } = await import('../src/glasses/events')
+const { routeGlassesEvents } = await import('../src/features/glasses/model/events')
 
 type Ev = Parameters<Parameters<typeof routeGlassesEvents>[0]['onEvenHubEvent']>[0]
 

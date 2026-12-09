@@ -1,6 +1,6 @@
-// The text of a recording, chunk by chunk (asr/transcript.ts): answers in any order, silence, cancel. Run: bun run test from the repo root.
+// The text of a recording, chunk by chunk (speech/model/transcript.ts): answers in any order, silence, cancel. Run: bun run test from the repo root.
 import { expect, test } from 'vitest'
-import { createTranscript } from '../src/asr/transcript'
+import { createTranscript } from '../src/features/speech/model/transcript'
 
 function setup() {
   const texts: string[] = []

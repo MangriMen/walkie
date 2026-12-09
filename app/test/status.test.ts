@@ -10,10 +10,10 @@ Object.assign(globalThis, {
   document: { addEventListener() {}, removeEventListener() {}, visibilityState: 'visible' },
 })
 
-const { glassesHeader, phoneStatus } = await import('../src/state/status')
-const { initialState, noteOf } = await import('../src/state/model')
-type State = import('../src/state/model').State
-type PhoneStatus = import('../src/state/status').PhoneStatus
+const { glassesHeader, phoneStatus } = await import('../src/features/status/model/status')
+const { initialState, noteOf } = await import('../src/features/status/model/model')
+type State = import('../src/features/status/model/model').State
+type PhoneStatus = import('../src/features/status/model/status').PhoneStatus
 const { setLangPref } = await import('../src/shared/i18n')
 setLangPref('en')
 
@@ -56,7 +56,7 @@ test('glasses header per state', () => {
 
 test('a reached limit has a short header that fits, with the battery and "older" at the right', async () => {
   const { getTextWidth } = await import('@evenrealities/pretext')
-  const { rightAligned, INNER_W } = await import('../src/glasses/rows')
+  const { rightAligned, INNER_W } = await import('../src/features/glasses/model/rows')
   const today = new Date().toISOString().slice(0, 10)
 
   for (const lang of ['en', 'ru'] as const) {
