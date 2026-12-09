@@ -294,7 +294,7 @@ describe('scanning a room QR', () => {
     expect(visible(button('From photo'))).toBe(true)
   })
 
-  it('a found secret goes into the field, clears the notice and joins at once', async () => {
+  it('a found secret goes into the field and is shown for confirmation; it joins only after "Yes, join"', async () => {
     const album = vi.fn(async () => 'ABCD-EFGH-JKMN-PQRS')
     scanWith(async () => null, album)
     button('Scan QR').click() // nothing found: a notice
@@ -306,6 +306,10 @@ describe('scanning a room QR', () => {
     expect(album).toHaveBeenCalledTimes(1)
     expect(secret().value).toBe('ABCD-EFGH-JKMN-PQRS')
     expect(hint().textContent).toBe(HINT)
+    expect(onJoin).not.toHaveBeenCalled()
+    expect($('#scanConfirm').textContent).toContain('ABCD-EFGH-JKMN-PQRS')
+
+    button('Yes, join').click()
 
     expect(onJoin).toHaveBeenCalledWith('ABCD-EFGH-JKMN-PQRS', {
       server: 'wss://relay.example.com',
@@ -313,7 +317,7 @@ describe('scanning a room QR', () => {
     })
   })
 
-  it('a scanned code is grouped like a typed one before it goes into the field and joins', async () => {
+  it('a scanned code is grouped like a typed one; "Cancel" drops the question and joins nothing', async () => {
     scanWith(
       async () => 'abcdefghjkmnpqrs',
       async () => undefined,
@@ -322,7 +326,24 @@ describe('scanning a room QR', () => {
     button('Scan QR').click()
     await settle()
     expect(secret().value).toBe('ABCD-EFGH-JKMN-PQRS')
-    expect(onJoin).toHaveBeenCalledWith('ABCD-EFGH-JKMN-PQRS', { server: '', key: '' })
+    expect(onJoin).not.toHaveBeenCalled()
+    button('Cancel').click()
+    redraw()
+    expect(document.querySelector('#scanConfirm')).toBeNull()
+    expect(onJoin).not.toHaveBeenCalled()
+  })
+
+  it('typing in the field also drops the question', async () => {
+    scanWith(
+      async () => 'ABCD-EFGH-JKMN-PQRS',
+      async () => undefined,
+    )
+
+    button('Scan QR').click()
+    await settle()
+    expect($('#scanConfirm')).toBeTruthy()
+    typeInto(secret(), 'ABCD-EFGH-JKMN-PQRT')
+    expect(document.querySelector('#scanConfirm')).toBeNull()
   })
 
   it('cancelled (undefined): nothing is said; no secret in the photo (null): the notice says so', async () => {

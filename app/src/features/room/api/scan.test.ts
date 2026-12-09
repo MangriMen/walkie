@@ -47,3 +47,8 @@ test('only something that looks like a room secret is accepted', () => {
   expect(secretFromQr(null)).toBeNull()
   expect(secretFromQr('x'.repeat(200))).toBeNull()
 })
+
+test('a phrase from a QR code keeps its letters: no blanket upper-casing ("ß" must not become "SS")', () => {
+  expect(secretFromQr('  große straße 12 \n')).toBe('große straße 12')
+  expect(secretFromQr('abcdefgh jklmnpqrs')).toBe('abcdefgh jklmnpqrs') // a phrase, not a code: as is
+})

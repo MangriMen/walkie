@@ -20,6 +20,8 @@ export const EN = {
   leaveRoom: 'Leave room',
   scanQr: 'Scan QR',
   scanAlbum: 'From photo',
+  scanConfirm: 'The QR code holds this room secret. Join?',
+  scanJoin: 'Yes, join',
   selectAll: 'Select all',
   scanNone: 'No room QR code found in the photo. Take it closer, with the whole code in the frame.',
   copied: 'Copied',

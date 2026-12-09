@@ -1,7 +1,7 @@
 // The join screen: the room secret (typed, scanned from a QR photo, or a new one), the hint or the error under the
 // form, and the folded server and access key.
 import type { JSX } from '@solidjs/web'
-import { createSignal } from 'solid-js'
+import { Show, createSignal } from 'solid-js'
 
 import type { Key } from '@/shared/i18n'
 import { Button, IconCamera, IconImage, keepFieldVisible, t } from '@/shared/ui-kit'
@@ -22,19 +22,29 @@ interface JoinProps {
   scan?: { camera: PhotoScan; album: PhotoScan }
 }
 
+/** The "or" line between the secret and a new room. */
+const Or = () => (
+  <div class="or">
+    <span>{t('or')}</span>
+  </div>
+)
+
 export function Join(props: JoinProps) {
   const [own, setOwn] = createSignal<Key | ''>('') // our own notice: a too short secret, no QR code in the photo
+  const [asked, setAsked] = createSignal('') // the scanned secret waiting for "Yes, join" ('' = no question)
   const notice = () => (own() ? t(own() as Key) : props.notice)
 
   followApp(props.fields, { room: () => props.room, formNotice: () => props.formNotice })
 
   function typed(secret: string) {
     setOwn('')
+    setAsked('')
     props.fields.setSecret(secret)
   }
 
   function join(code: string) {
     setOwn('')
+    setAsked('')
     props.onJoin(code, props.fields.form())
   }
 
@@ -56,9 +66,9 @@ export function Join(props: JoinProps) {
       return
     }
 
-    const code = formatSecret(secret)
-    props.fields.setSecret(code)
-    join(code.trim())
+    const code = formatSecret(secret).trim()
+    typed(code)
+    setAsked(code) // a QR can hold anything that looks like a secret: nothing is joined before the person agrees
   }
 
   return (
@@ -75,9 +85,8 @@ export function Join(props: JoinProps) {
         <Button type="submit">{t('join')}</Button>
       </div>
       <ScanButtons scan={props.scan} onDone={scanned} />
-      <div class="or">
-        <span>{t('or')}</span>
-      </div>
+      <ScanConfirm code={asked()} onYes={join} onNo={() => setAsked('')} />
+      <Or />
       {/* 16 random characters = 80 bits: the room id and the key are derived from it, so it must not be guessable */}
       <Button id="newRoom" class="new" onClick={() => join(generateSecret())}>
         {t('newRoom')}
@@ -163,6 +172,25 @@ function ScanButtons(props: { scan?: JoinProps['scan']; onDone(secret: string | 
         onDone={props.onDone}
       />
     </div>
+  )
+}
+
+/** The scanned secret and the question "join?": shown until it is answered or the field is edited. */
+function ScanConfirm(props: { code: string; onYes(code: string): void; onNo(): void }) {
+  return (
+    <Show when={props.code}>
+      <div id="scanConfirm" class="confirm" role="group">
+        <p>
+          {t('scanConfirm')} <b>{props.code}</b>
+        </p>
+        <div>
+          <Button onClick={() => props.onYes(props.code)}>{t('scanJoin')}</Button>
+          <Button class="plain" onClick={props.onNo}>
+            {t('cancel')}
+          </Button>
+        </div>
+      </div>
+    </Show>
   )
 }
 

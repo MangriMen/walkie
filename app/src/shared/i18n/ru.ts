@@ -21,6 +21,8 @@ export const RU: Record<Key, string> = {
   leaveRoom: 'Выйти из комнаты',
   scanQr: 'Сканировать QR',
   scanAlbum: 'Из фото',
+  scanConfirm: 'В QR-коде этот пароль комнаты. Войти?',
+  scanJoin: 'Да, войти',
   selectAll: 'Выделить всё',
   scanNone: 'На фото не найден QR-код комнаты. Снимите ближе, чтобы код был в кадре целиком.',
   copied: 'Скопировано',

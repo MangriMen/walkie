@@ -1,6 +1,6 @@
 // Reads the room secret from a photo of a QR code (the phone camera, through the Even bridge). The decoder (jsQR) loads
 // only when a photo is taken; nothing leaves the phone.
-import { MAX_SECRET, secretOk } from '../model/crypto'
+import { MAX_SECRET, formatSecret, secretOk } from '../model/crypto'
 
 /**
  * Longest sides of the picture the decoder sees, tried in turn. A 12-megapixel photo is slow and no easier to read; a
@@ -19,11 +19,15 @@ export async function decodePixels(
   return jsQR(data, width, height, { inversionAttempts: 'attemptBoth' })?.data ?? null
 }
 
-/** A secret the join form accepts, from the QR text: trimmed and upper-cased; null if the QR holds something else. */
+/**
+ * A secret the join form accepts, from the QR text: trimmed and shown as typed (formatSecret: only a code gets upper
+ * case and dashes; a phrase stays as it is, "ß" included); null if the QR holds something else. The join screen still
+ * asks before joining.
+ */
 export function secretFromQr(text: string | null): string | null {
-  const s = text?.trim().toUpperCase() ?? ''
+  const s = text?.trim() ?? ''
 
-  return s && s.length <= MAX_SECRET && secretOk(s) ? s : null
+  return s && s.length <= MAX_SECRET && secretOk(s) ? formatSecret(s) : null
 }
 
 /** What a scan found, for the log. */

@@ -599,6 +599,25 @@ input {
   width: 18px;
   height: 18px;
 }
+.confirm {
+  margin-top: 8px;
+  padding: 12px;
+  border-radius: var(--r);
+  background: var(--field);
+}
+.confirm p {
+  margin: 0 0 10px;
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.confirm div {
+  display: flex;
+  gap: 8px;
+}
+.confirm button {
+  flex: 1 1 0;
+}
 .or {
   display: flex;
   align-items: center;
