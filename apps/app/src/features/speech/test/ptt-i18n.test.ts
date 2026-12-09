@@ -1,5 +1,5 @@
 // Run: bun run test from the repo root. Push-to-talk filters (accidental taps, noise words) and the language / clock choice.
-import { expect, test } from 'vitest'
+import { afterEach, beforeEach, expect, test, vi } from 'vitest'
 
 const mem = new Map<string, string>()
 
@@ -15,7 +15,11 @@ const { createPtt } = await import('../lib/ptt')
 const { t, tr, lang, setLangPref, setClockPref, clockText } = await import('@/shared/i18n/i18n')
 
 const ok = (cond: unknown, what: string) => expect(cond, what).toBeTruthy()
-const sleep = (ms: number) => new Promise(r => setTimeout(r, ms))
+// Virtual time: the waits below are the recording lengths the filters look at, not real delays.
+const sleep = (ms: number) => vi.advanceTimersByTimeAsync(ms)
+
+beforeEach(() => void vi.useFakeTimers())
+afterEach(() => void vi.useRealTimers())
 
 setLangPref('en')
 
