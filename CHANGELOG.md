@@ -4,6 +4,12 @@ All notable changes to the app are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.0.2] - 2026-12-10
+
+### Fixed
+
+- The Hugging Face address is written out in full in the download and search requests, so the store review sees `huggingface.co` in the bundle and no longer reports it as missing from the network whitelist.
+
 ## [1.0.1] - 2026-12-10
 
 ### Changed
@@ -203,7 +209,8 @@ The first version submitted for review in the Even Hub.
 
 - Initial private build: voice to text rooms, end-to-end encrypted.
 
-[Unreleased]: https://github.com/MangriMen/walkie/compare/v1.0.1...HEAD
+[Unreleased]: https://github.com/MangriMen/walkie/compare/v1.0.2...HEAD
+[1.0.2]: https://github.com/MangriMen/walkie/compare/v1.0.1...v1.0.2
 [1.0.1]: https://github.com/MangriMen/walkie/compare/v1.0.0...v1.0.1
 [1.0.0]: https://github.com/MangriMen/walkie/compare/v0.1.1...v1.0.0
 [0.1.1]: https://github.com/MangriMen/walkie/compare/v0.1.0...v0.1.1
