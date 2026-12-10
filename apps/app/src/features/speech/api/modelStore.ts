@@ -38,7 +38,8 @@ export const rolesOf = (k: Kind) => [...ROLES[k], 'tokens']
 /** The error the worker loads a model with when one of its files is not on the phone (recognizer.ts tells it apart). */
 export const NOT_DOWNLOADED = 'model not downloaded'
 
-const HF = 'huggingface.co'
+// The host is written out in each URL below (not interpolated): the store review scans the bundle for URL origins
+// and cannot resolve a variable, so it reports the origin as missing from `network.whitelist` in app.json.
 
 /** Ready-made list. Anything else is found with the search in the picker and kept in localStorage. */
 export const BUILTIN: ModelInfo[] = [
@@ -169,7 +170,9 @@ export interface Found {
 /** Repos whose name matches the query; `sherpa` is added so only models this app can run are listed. */
 export async function searchRepos(q: string): Promise<string[]> {
   const query = /sherpa|whisper|zipformer|giga|vosk/i.test(q) ? q : `sherpa ${q}`
-  const res = await fetch(`https://${HF}/api/models?limit=25&search=${encodeURIComponent(query)}`)
+  const res = await fetch(
+    `https://huggingface.co/api/models?limit=25&search=${encodeURIComponent(query)}`,
+  )
 
   if (!res.ok) {
     throw new Error(`search failed (HTTP ${res.status})`)
@@ -236,7 +239,7 @@ export async function resolveRepo(repo: string): Promise<Found> {
 
 /** The files of a repo, without its test data. */
 async function listFiles(repo: string): Promise<Sibling[]> {
-  const res = await fetch(`https://${HF}/api/models/${repo}?blobs=true`)
+  const res = await fetch(`https://huggingface.co/api/models/${repo}?blobs=true`)
 
   if (!res.ok) {
     throw new Error(
@@ -307,7 +310,7 @@ function fileUrls(
     const f = files[r]!
 
     urls[r] =
-      `https://${HF}/${repo}/resolve/main/${f.rfilename.split('/').map(encodeURIComponent).join('/')}`
+      `https://huggingface.co/${repo}/resolve/main/${f.rfilename.split('/').map(encodeURIComponent).join('/')}`
 
     bytes += f.size ?? 0
   }
