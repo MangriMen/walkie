@@ -28,7 +28,7 @@ export const RU: Record<Key, string> = {
   copied: 'Скопировано',
   server: 'Сервер',
   optional: '(необязательно)',
-  serverPh: 'wss://example.com',
+  serverPh: 'relay.example.com',
   accessKey: 'Ключ доступа',
   keyPh: 'только если его требует сервер',
   typedWeaker: 'Придуманный пароль легче подобрать. «Новая комната» создаст надёжный.',

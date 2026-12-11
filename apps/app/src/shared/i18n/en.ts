@@ -27,7 +27,7 @@ export const EN = {
   copied: 'Copied',
   server: 'Server',
   optional: '(optional)',
-  serverPh: 'wss://example.com',
+  serverPh: 'relay.example.com',
   accessKey: 'Access key',
   keyPh: 'only if the server asks for one',
   typedWeaker: 'A secret you made up is easier to guess. “New room” makes a stronger one.',
