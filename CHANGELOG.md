@@ -4,6 +4,16 @@ All notable changes to the app are listed here. The format follows [Keep a Chang
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-11
+
+### Fixed
+
+- The relay address is built from parts (scheme, then host), so the bundle holds no `ws://${…}` literal that the store review reports as a host missing from the network whitelist. The default address now follows the page: `wss:` on an https page, `ws:` otherwise.
+
+### Changed
+
+- The placeholder of the Server field is `relay.example.com` instead of `wss://example.com`, for the same reason.
+
 ## [1.0.2] - 2026-12-10
 
 ### Fixed

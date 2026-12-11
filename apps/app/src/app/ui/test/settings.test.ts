@@ -114,7 +114,7 @@ describe('language', () => {
     expect(button('Войти')).toBeTruthy()
     expect(button('Новая комната')).toBeTruthy()
     expect(button('Настройки')).toBeTruthy()
-    expect($<HTMLInputElement>('#server').placeholder).toBe('wss://example.com')
+    expect($<HTMLInputElement>('#server').placeholder).toBe('relay.example.com')
     expect($<HTMLInputElement>('#key').placeholder).toBe('только если его требует сервер')
     expect($<HTMLInputElement>('#say').placeholder).toBe('Написать сообщение')
     expect($('#hint').textContent).toMatch(/^Сообщения зашифрованы/)
