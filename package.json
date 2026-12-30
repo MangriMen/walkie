@@ -15,11 +15,11 @@
     "check": "bun run typecheck && oxlint && oxfmt --check && bun run test"
   },
   "devDependencies": {
-    "@stylistic/eslint-plugin": "^6.1.0",
+    "@stylistic/eslint-plugin": "^6.1.1",
     "happy-dom": "^21.0.4",
-    "lefthook": "^2.3.2",
-    "oxfmt": "^0.82.0",
-    "oxlint": "^1.97.0",
+    "lefthook": "^2.3.3",
+    "oxfmt": "^0.84.0",
+    "oxlint": "^1.99.0",
     "typescript": "6.0.3",
     "vitest": "^5.1.2"
   }

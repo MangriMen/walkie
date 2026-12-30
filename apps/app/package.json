@@ -15,11 +15,11 @@
     "@evenrealities/even_hub_sdk": "^0.0.16",
     "@evenrealities/pretext": "^0.1.4",
     "@noble/ciphers": "2.5.0",
-    "@noble/hashes": "^2.4.0",
-    "@solidjs/web": "2.0.5",
+    "@noble/hashes": "^2.5.1",
+    "@solidjs/web": "2.0.6",
     "jsqr": "^1.4.0",
     "qrcode-generator": "^2.0.4",
-    "solid-js": "2.0.5",
+    "solid-js": "2.0.6",
     "walkie-relay-core": "workspace:*"
   },
   "devDependencies": {
@@ -27,6 +27,6 @@
     "@evenrealities/evenhub-simulator": "^0.9.5",
     "@solidjs/vite-plugin": "3.0.1",
     "@types/node": "24",
-    "vite": "8.4.2"
+    "vite": "8.4.5"
   }
 }
